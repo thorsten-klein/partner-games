@@ -45,7 +45,7 @@ function render({ me, players, game }) {
     <div class="gang-seats">${game.players.filter((id) => id !== me).map((id) => html`<div class="seat">
       <header>${who(players, id)}${game.ready.includes(id) && html`<small class="good">Done</small>`}</header>
       <div class="row">${game.chips[id] ? chipButton(game.chips[id], id) : html`<span class="chip-face none"></span>`}${history(id)}</div></div>`)}</div>
-    ${inGame && html`<div class="seat mine">
+    ${inGame && html`<div class="seat mine own">
       <header>You${history(me)}<small>${game.mine}</small></header>
       <div class="gang-me"><div class="row">${game.hands[me].map((card) => face(card))}</div>
         ${game.chips[me] ? chipButton(game.chips[me], me) : html`<span class="chip-face none"></span>`}</div>

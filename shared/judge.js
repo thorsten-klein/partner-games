@@ -1,0 +1,122 @@
+// One player judges, the others hand in cards, the best one wins a point.
+// Dark Cards and Meme Cards both use this.
+import { shuffle } from './random.js';
+
+export const HAND = 7;
+
+export function newGame({ players, prompts, answers, goal = 5, size = HAND, random = Math.random }) {
+  const state = {
+    players: [...players], goal, size, judge: players[0], round: 0,
+    prompts: shuffle(prompts, random), deck: shuffle(answers, random), trash: [],
+    hands: Object.fromEntries(players.map((id) => [id, []])),
+    points: Object.fromEntries(players.map((id) => [id, 0])),
+    swapped: [],
+  };
+  newRound(state, random);
+  return state;
+}
+
+function deal(state, id, random) {
+  while (state.hands[id].length < state.size) {
+    if (!state.deck.length) state.deck = shuffle(state.trash.splice(0), random);
+    if (!state.deck.length) return;
+    state.hands[id].push(state.deck.pop());
+  }
+}
+
+function newRound(state, random) {
+  state.round += 1;
+  const prompt = state.prompts.shift();
+  state.prompts.push(prompt);
+  for (const id of state.players) deal(state, id, random);
+  Object.assign(state, {
+    prompt, phase: 'play', // play -> judge -> show -> play ... -> over
+    entries: [], // { by, cards }
+    winner: null,
+  });
+}
+
+const checkEntries = (state, random) => {
+  if (state.entries.length < state.players.length - 1) return;
+  state.entries = shuffle(state.entries, random); // so nobody knows who it was
+  state.phase = 'judge';
+};
+
+export function act(state, player, action, random = Math.random) {
+  if (!state.players.includes(player)) return 'You can join the next game.';
+  const judge = player === state.judge;
+  switch (action.t) {
+    case 'hand': {
+      const { cards } = action;
+      if (state.phase !== 'play' || judge) return 'Not now.';
+      if (state.entries.some((e) => e.by === player)) return 'You already played.';
+      const hand = state.hands[player];
+      if (!Array.isArray(cards) || cards.length !== state.prompt.pick || new Set(cards).size !== cards.length
+        || cards.some((c) => !hand.includes(c))) return `Pick ${state.prompt.pick === 1 ? 'one card' : `${state.prompt.pick} cards`}.`;
+      state.hands[player] = hand.filter((c) => !cards.includes(c));
+      state.entries.push({ by: player, cards });
+      checkEntries(state, random);
+      return null;
+    }
+    case 'swap': // once per game: a new hand
+      if (state.phase !== 'play' || judge || state.entries.some((e) => e.by === player)) return 'Not now.';
+      if (state.swapped.includes(player)) return 'You can do this only once per game.';
+      state.swapped.push(player);
+      state.trash.push(...state.hands[player].splice(0));
+      deal(state, player, random);
+      return null;
+    case 'win': {
+      if (state.phase !== 'judge' || !judge) return 'Not now.';
+      const entry = state.entries[action.i];
+      if (!entry) return 'Pick a card.';
+      state.winner = action.i;
+      if (entry.by in state.points) state.points[entry.by] += 1; // they may have left
+      state.phase = 'show';
+      return null;
+    }
+    case 'next': {
+      if (state.phase !== 'show') return 'Not now.';
+      state.trash.push(...state.entries.flatMap((e) => e.cards));
+      if (Object.values(state.points).some((n) => n >= state.goal)) {
+        state.phase = 'over';
+        return null;
+      }
+      state.judge = state.players[(state.players.indexOf(state.judge) + 1) % state.players.length];
+      newRound(state, random);
+      return null;
+    }
+    default:
+      return 'Unknown action.';
+  }
+}
+
+export function viewFor(state, player) {
+  const { hands, deck, trash, prompts, entries, ...open } = state;
+  const shown = state.phase === 'judge' || state.phase === 'show' || state.phase === 'over';
+  return {
+    ...open,
+    hand: hands[player] ?? null,
+    done: state.phase === 'play' ? entries.map((e) => e.by) : [],
+    entries: shown ? entries.map(({ by, cards }) => (state.phase === 'judge' ? { cards } : { by, cards })) : [],
+    mine: entries.find((e) => e.by === player)?.cards ?? null,
+  };
+}
+
+export function removePlayer(state, player, players, random = Math.random) {
+  if (!state.players.includes(player)) return true;
+  const i = state.players.indexOf(player);
+  state.players.splice(i, 1);
+  if (state.phase === 'play' || state.phase === 'judge') {
+    if (state.judge === player) {
+      // Cards go back and the next player judges.
+      for (const { by, cards } of state.entries) if (by !== player) state.hands[by].push(...cards);
+      state.judge = state.players[i % state.players.length];
+      newRound(state, random);
+    } else if (state.phase === 'play') {
+      state.entries = state.entries.filter((e) => e.by !== player);
+      checkEntries(state, random);
+    }
+  } else if (state.judge === player) state.judge = state.players[(i || state.players.length) - 1];
+  delete state.points[player];
+  return true;
+}

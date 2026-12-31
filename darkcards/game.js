@@ -1,0 +1,23 @@
+import { html } from '../shared/screen.js';
+import { act, newGame, removePlayer, viewFor } from '../shared/judge.js';
+import { judgeOptions, judgeRules, mountJudge } from '../shared/judge-screen.js';
+import { LANGUAGES, homeLanguage } from '../shared/words.js';
+import { CARDS } from './cards.js';
+
+export { act, removePlayer, viewFor };
+export const options = [{ name: 'lang', label: 'Cards', choices: LANGUAGES, preset: homeLanguage }, ...judgeOptions];
+export const create = ({ options: { lang, goal, size }, players }) =>
+  newGame({ players, ...CARDS[lang], goal: Number(goal ?? 5), size: Number(size ?? 7) });
+export const isOver = (game) => game.phase === 'over';
+export const plays = (game, id) => game.players.includes(id);
+export const tag = (game, id) => (id === game.judge && game.phase !== 'over' ? 'Judge' : '');
+export const rules = `<p>Fill the gap with the worst possible answer. For adults with dark humor.</p>
+  ${judgeRules('Everyone sees a text with a gap.')}<p>All cards are our own.</p>`;
+
+function drawPrompt({ text }, answers) {
+  const parts = text.split('_');
+  if (parts.length === 1) return html`<p>${text}</p>${answers.map((a) => html`<p><u>${a}</u></p>`)}`;
+  return html`<p>${parts.map((part, i) => html`${part}${i < parts.length - 1 && html`<u>${answers[i] ?? '\u2003\u2003\u2003'}</u>`}`)}</p>`;
+}
+
+export const mount = (root, { send }) => mountJudge(root, { send, drawPrompt });

@@ -84,7 +84,7 @@ function render({ me, players, game }, local) {
       <p class="hint">${trick.length ? '' : lastTrick ? `${name(lastTrick.winner)} won this trick` : 'First trick'}</p>
       <div class="row center">${shown.map((play) => html`<span class="played ${trick.length ? '' : play.seat === lastTrick.winner ? 'won' : 'old'}">${face(play.card)}<small>${name(play.seat)}</small></span>`)}</div>
     </div>`}
-    ${game.counts[me] !== undefined && html`<div class="seat mine ${turn === me && phase !== 'over' ? 'turn' : ''}">
+    ${game.counts[me] !== undefined && html`<div class="seat mine own ${turn === me && phase !== 'over' ? 'turn' : ''}">
       <header>${phase === 'over' ? 'Your cards' : text}</header>
       <div class="row">${game.tasks.map((t, i) => t.owner === me && task(t, i))}
         ${game.radio[me] && html`<span class="radio">${face(game.radio[me].card, 'small')}<small>${game.radio[me].kind}</small></span>`}</div>

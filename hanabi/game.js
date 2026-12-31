@@ -87,7 +87,7 @@ function render({ me, players, game }, local) {
     ${newsLine(game.news, players, me)}
     ${game.over && html`<p class="result center">${points} of 25 points. ${ratings(points)}</p>`}
     ${game.players.filter((id) => id !== me).map(other)}
-    ${game.hands[me] && html`<div class="seat ${mine ? 'turn' : ''}">
+    ${game.hands[me] && html`<div class="seat own ${mine ? 'turn' : ''}">
       <header>Your cards<small>${game.over ? '' : mine ? 'Your turn' : `${nameOf(players, turn)}’s turn`}</small></header>
       <div class="row center">${game.hands[me].map((card) => {
     if (game.over) return face(card);

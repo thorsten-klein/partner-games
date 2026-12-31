@@ -83,7 +83,7 @@ function render({ me, players, game }, local) {
     </div>
     <div class="word-grid">${game.words.map(cell)}</div>
     ${n && !over && html`<p class="news center ${n.type === 'a' ? 'good' : ''}">${nameOf(players, n.by)}: “${n.word}” is ${n.type === 'a' ? 'an agent!' : 'nobody.'}</p>`}
-    <div class="sheet">${task}</div>
+    <div class="sheet own">${task}</div>
     <div class="row center sides">${[0, 1].map((s) => html`<div>${SIDE[s]}: ${Object.keys(game.sides).filter((id) => game.sides[id] === s).map((id) => who(players, id))}</div>`)}</div>
   </div>`;
 }

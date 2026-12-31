@@ -55,7 +55,7 @@ function render({ me, players, game }) {
       <span class="card top ${top ? 'landed' : 'empty'}">${top ?? ''}</span>
     </div>
     ${news(game, players)}
-    ${inGame && html`<div class="sheet">
+    ${inGame && html`<div class="sheet own">
       ${phase === 'ready' ? html`
         <p class="center">${pile.length ? 'Take a breath. Then go on.' : `Level ${game.level}. Look at your cards.`}</p>
         <div class="row center">${hand.map((card) => html`<span class="card">${card}</span>`)}</div>

@@ -15,10 +15,12 @@ export class Lifeline {
   #ended = false;
   #trying = false;
   #calls; // true: this side looks for the other one by itself
+  #dial; // makes a new link by the room code, see room.js
 
-  constructor({ tickets = [], calls = false } = {}) {
+  constructor({ tickets = [], calls = false, dial = null } = {}) {
     this.tickets = tickets;
     this.#calls = calls;
+    this.#dial = dial;
   }
 
   attach(peer) {
@@ -36,22 +38,23 @@ export class Lifeline {
       if (this.#calls) this.call();
     };
     this.onstate(true);
+    if (peer.room) return;
     ownPrint().then((print) => peer.send({ t: '~print', print })).catch(() => {}); // no spares then
   }
 
   send(msg) { this.#peer?.send(msg); }
 
-  // Tries the tickets, again and again, until the link is back.
+  // Tries the room or the tickets, again and again, until the link is back.
   async call() {
     if (this.#trying) return;
     this.#trying = true;
-    for (let i = 0; !this.#ended && !this.#peer && this.tickets.length; i++) {
+    for (let i = 0; !this.#ended && !this.#peer && (this.#dial || this.tickets.length); i++) {
       try {
-        const peer = await redeem(this.tickets[i % this.tickets.length], i < 4 ? 2000 : 6000);
+        const peer = await (this.#dial?.() ?? redeem(this.tickets[i % this.tickets.length], i < 4 ? 2000 : 6000));
         if (this.#peer || this.#ended) peer.close();
         else this.attach(peer);
       } catch {
-        await new Promise((done) => setTimeout(done, i < 4 ? 100 : 2000));
+        await new Promise((done) => setTimeout(done, i < 4 && !this.#dial ? 100 : 2000));
       }
     }
     this.#trying = false;

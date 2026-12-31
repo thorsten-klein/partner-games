@@ -1,0 +1,174 @@
+// So Kleever: clues for word pairs on a clover. Then the others rebuild it.
+import { shuffle } from '../shared/random.js';
+
+// Places: 0 1
+//         2 3
+//         4 5 ...
+// Each clue belongs to an outer edge and joins the outer words of two cards.
+// Card words: 0 top, 1 right, 2 bottom, 3 left. The clues go around like a clock.
+export function edgesOf(size) {
+  const middle = Array.from({ length: size / 2 - 1 }, (_, row) => row * 2);
+  return [
+    { places: [0, 1], side: 0 },
+    ...middle.map((i) => ({ places: [i + 1, i + 3], side: 1 })),
+    { places: [size - 1, size - 2], side: 2 },
+    ...middle.reverse().map((i) => ({ places: [i + 2, i], side: 3 })),
+  ];
+}
+const range = (n) => Array.from({ length: n }, (_, i) => i);
+
+export function newGame({ players, words, size = 4, extra = 1, together = true, random = Math.random }) {
+  const deck = shuffle(words, random);
+  const card = () => deck.splice(0, 4);
+  const order = shuffle(players, random);
+  const clovers = Object.fromEntries(players.map((id) => {
+    const cards = Array.from({ length: size + extra }, card); // the last ones are traps
+    // The solution uses the cards as they are. The table starts mixed and turned.
+    // `id` is a new name, because the real number tells the right place.
+    const loose = shuffle(cards.map((_, i) => i), random)
+      .map((card, id) => ({ id, card, turn: Math.floor(random() * 4) }));
+    return [id, { cards, clues: null, loose }];
+  }));
+  return {
+    players: [...players], size, clovers, order,
+    // Together: all write first. Otherwise: one writes, the others build, then the next one.
+    writers: together ? [...players] : [order[0]],
+    together,
+    phase: 'write', // write -> build -> show -> build or write ... -> over
+    owner: null, places: Array(size).fill(null), loose: [], tries: 0, locked: [], score: 0, gained: 0, scores: {},
+  };
+}
+
+const plain = (text) => text.toLocaleLowerCase();
+export const wordAt = (words, turn, side) => words[(side - turn + 4) % 4];
+export const pairsOf = (cards) => edgesOf(cards.length).map(({ places, side }) => places.map((p) => cards[p][side]));
+
+function nextClover(state) {
+  const owner = state.order[0];
+  if (!owner) {
+    state.phase = 'over';
+    return;
+  }
+  if (!state.clovers[owner].clues) {
+    Object.assign(state, { phase: 'write', writers: [owner], owner: null });
+    return;
+  }
+  state.order.shift();
+  Object.assign(state, {
+    phase: 'build', owner, places: Array(state.size).fill(null), loose: state.clovers[owner].loose, tries: 0, locked: [], gained: 0,
+  });
+}
+
+const checkWritten = (state) => {
+  if (state.writers.every((id) => state.clovers[id].clues)) nextClover(state);
+};
+
+export function act(state, player, action) {
+  if (!state.players.includes(player)) return 'You can join the next game.';
+  if (action.t === 'clues') {
+    const clover = state.clovers[player];
+    if (state.phase !== 'write' || !state.writers.includes(player) || clover.clues) return 'Not now.';
+    const clues = range(state.size).map((i) => String(action[`clue${i}`] ?? '').trim());
+    if (clues.some((c) => !c)) return 'Write a clue on every leaf.';
+    if (clues.some((c) => /\s/.test(c) || c.length > 24)) return 'Use one single word per leaf.';
+    for (const clue of clues.map(plain)) {
+      const word = clover.cards.slice(0, state.size).flat().find((w) => clue.includes(plain(w)) || (clue.length > 2 && plain(w).includes(clue)));
+      if (word) return `“${clue}” is too close to “${word}” on your cards.`;
+    }
+    clover.clues = clues;
+    checkWritten(state);
+    return null;
+  }
+  if (action.t === 'next') {
+    if (state.phase !== 'show') return 'Not now.';
+    nextClover(state);
+    return null;
+  }
+  if (state.phase !== 'build') return 'Not now.';
+  if (player === state.owner) return 'Stay quiet. The others build your clover.';
+  const { place } = action;
+  const freePlace = Number.isInteger(place) && place >= 0 && place < state.size && !state.locked.includes(place);
+  switch (action.t) {
+    case 'put': { // a loose card goes to a place, the old one comes back
+      const i = state.loose.findIndex((c) => c.id === action.card);
+      if (i < 0 || !freePlace) return 'Pick a card and a free place.';
+      const [card] = state.loose.splice(i, 1);
+      if (state.places[place]) state.loose.push(state.places[place]);
+      state.places[place] = card;
+      return null;
+    }
+    case 'swap': {
+      const { with: other } = action;
+      if (!freePlace || !Number.isInteger(other) || other < 0 || other >= state.size || state.locked.includes(other)) return 'Pick two free places.';
+      [state.places[place], state.places[other]] = [state.places[other], state.places[place]];
+      return null;
+    }
+    case 'back':
+      if (!freePlace || !state.places[place]) return 'Pick a card.';
+      state.loose.push(state.places[place]);
+      state.places[place] = null;
+      return null;
+    case 'turn':
+      if (!freePlace || !state.places[place]) return 'Pick a card.';
+      state.places[place].turn = (state.places[place].turn + 1) % 4;
+      return null;
+    case 'check': {
+      if (state.places.some((c) => !c)) return 'Fill all places first.';
+      const right = range(state.size).filter((i) => state.places[i].card === i && state.places[i].turn === 0);
+      state.tries += 1;
+      if (right.length === state.size || state.tries === 2) {
+        state.gained = right.length === state.size && state.tries === 1 ? state.size + 2 : right.length;
+        state.score += state.gained;
+        state.scores[state.owner] = state.gained;
+        state.locked = right;
+        state.phase = 'show';
+        return null;
+      }
+      // Wrong cards leave the clover. One more try.
+      state.locked = right;
+      for (let i = 0; i < state.size; i++) {
+        if (right.includes(i)) continue;
+        state.loose.push(state.places[i]);
+        state.places[i] = null;
+      }
+      return null;
+    }
+    default:
+      return 'Unknown action.';
+  }
+}
+
+export function viewFor(state, player) {
+  const { clovers, order, loose, places, ...open } = state;
+  // The words come as they lie on the table. `turn` itself would tell the answer.
+  const face = (item) => item && {
+    id: item.id, words: [0, 1, 2, 3].map((side) => wordAt(clovers[state.owner].cards[item.card], item.turn, side)),
+  };
+  const mine = clovers[player];
+  const shown = state.owner && state.phase !== 'write';
+  return {
+    ...open,
+    left: order.length,
+    mine: state.phase === 'write' && state.writers.includes(player) ? { cards: mine.cards.slice(0, state.size), clues: mine.clues } : null,
+    done: state.players.filter((id) => clovers[id]?.clues),
+    clues: shown ? clovers[state.owner].clues : null,
+    loose: shown ? loose.map(face) : [],
+    places: shown ? places.map(face) : [],
+    solution: state.phase === 'show' || (state.phase === 'build' && player === state.owner)
+      ? clovers[state.owner].cards.slice(0, state.size) : null,
+  };
+}
+
+export function removePlayer(state, player) {
+  if (!state.players.includes(player)) return true;
+  state.players = state.players.filter((id) => id !== player);
+  if (state.phase === 'write') {
+    state.order = state.order.filter((id) => id !== player);
+    state.writers = state.writers.filter((id) => id !== player);
+    checkWritten(state);
+  } else {
+    // Clues that are written stay in the game.
+    state.order = state.order.filter((id) => id !== player || state.clovers[id].clues);
+  }
+  return true;
+}

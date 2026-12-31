@@ -1,0 +1,144 @@
+// Dixit: one tells a story to a picture, the others hide it among theirs.
+import { shuffle } from '../shared/random.js';
+
+export const HAND = 6;
+
+export function newGame({ players, pictures, goal = 30, random = Math.random }) {
+  const state = {
+    players: [...players], goal, teller: players[0], round: 0,
+    deck: shuffle(Array.from({ length: pictures }, (_, i) => i), random), trash: [],
+    hands: Object.fromEntries(players.map((id) => [id, []])),
+    points: Object.fromEntries(players.map((id) => [id, 0])),
+  };
+  newRound(state, random);
+  return state;
+}
+
+// With three players the others give two pictures each.
+export const cardsEach = (state) => (state.players.length === 3 ? 2 : 1);
+
+function newRound(state, random) {
+  state.round += 1;
+  for (const id of state.players) {
+    while (state.hands[id].length < HAND) {
+      if (!state.deck.length) state.deck = shuffle(state.trash.splice(0), random);
+      if (!state.deck.length) break;
+      state.hands[id].push(state.deck.pop());
+    }
+  }
+  Object.assign(state, {
+    phase: 'tell', // tell -> hide -> vote -> show -> tell ... -> over
+    clue: null, table: [], votes: {}, gained: {},
+  });
+}
+
+const others = (state) => state.players.filter((id) => id !== state.teller);
+
+function checkHidden(state, random) {
+  if (!others(state).every((id) => state.table.filter((c) => c.by === id).length >= cardsEach(state))) return;
+  state.table = shuffle(state.table, random);
+  state.phase = 'vote';
+}
+
+function checkVotes(state) {
+  if (!others(state).every((id) => state.votes[id] !== undefined)) return;
+  const right = state.table.findIndex((c) => c.by === state.teller);
+  const found = others(state).filter((id) => state.votes[id] === right);
+  const add = (id, n) => { state.gained[id] = (state.gained[id] ?? 0) + n; };
+  // Too easy or too hard: the teller gets nothing.
+  if (found.length === 0 || found.length === others(state).length) others(state).forEach((id) => add(id, 2));
+  else [state.teller, ...found].forEach((id) => add(id, 3));
+  for (const vote of Object.values(state.votes)) {
+    const { by } = state.table[vote];
+    if (by !== state.teller) add(by, 1);
+  }
+  for (const [id, n] of Object.entries(state.gained)) if (id in state.points) state.points[id] += n;
+  state.phase = 'show';
+}
+
+export function act(state, player, action, random = Math.random) {
+  if (!state.players.includes(player)) return 'You can join the next game.';
+  const teller = player === state.teller;
+  const hand = state.hands[player];
+  switch (action.t) {
+    case 'tell': {
+      if (state.phase !== 'tell' || !teller) return 'Not now.';
+      const clue = String(action.clue ?? '').trim().slice(0, 80);
+      const card = Number(action.card);
+      if (!hand.includes(card)) return 'Pick a picture first.';
+      if (!clue) return 'Write a word or a sentence.';
+      hand.splice(hand.indexOf(card), 1);
+      Object.assign(state, { clue, table: [{ card, by: player }], phase: 'hide' });
+      return null;
+    }
+    case 'hide': {
+      if (state.phase !== 'hide' || teller) return 'Not now.';
+      if (state.table.filter((c) => c.by === player).length >= cardsEach(state)) return 'You already gave your picture.';
+      if (!hand.includes(action.card)) return 'Pick one of your pictures.';
+      hand.splice(hand.indexOf(action.card), 1);
+      state.table.push({ card: action.card, by: player });
+      checkHidden(state, random);
+      return null;
+    }
+    case 'vote':
+      if (state.phase !== 'vote' || teller) return 'Not now.';
+      if (state.votes[player] !== undefined) return 'You already voted.';
+      if (!state.table[action.i]) return 'Pick a picture.';
+      if (state.table[action.i].by === player) return 'You cannot pick your own picture.';
+      state.votes[player] = action.i;
+      checkVotes(state);
+      return null;
+    case 'next':
+      if (state.phase !== 'show') return 'Not now.';
+      state.trash.push(...state.table.map((c) => c.card));
+      if (Object.values(state.points).some((n) => n >= state.goal)) {
+        state.phase = 'over';
+        return null;
+      }
+      state.teller = state.players[(state.players.indexOf(state.teller) + 1) % state.players.length];
+      newRound(state, random);
+      return null;
+    default:
+      return 'Unknown action.';
+  }
+}
+
+export function viewFor(state, player) {
+  const { hands, deck, trash, table, votes, ...open } = state;
+  const show = state.phase === 'show' || state.phase === 'over';
+  return {
+    ...open,
+    hand: hands[player] ?? null,
+    each: cardsEach(state),
+    given: table.filter((c) => c.by === player).length,
+    done: state.phase === 'hide' ? others(state).filter((id) => table.filter((c) => c.by === id).length >= cardsEach(state)) : Object.keys(votes),
+    table: show ? table : state.phase === 'vote' ? table.map(({ card, by }) => ({ card, mine: by === player })) : [],
+    votes: show ? votes : null,
+    myVote: votes[player] ?? null,
+  };
+}
+
+export function removePlayer(state, player, _players, random = Math.random) {
+  if (!state.players.includes(player)) return true;
+  const i = state.players.indexOf(player);
+  const wasTeller = state.teller === player;
+  const back = state.table.filter((c) => c.by !== player);
+  state.players.splice(i, 1);
+  delete state.points[player];
+  delete state.votes[player];
+  state.trash.push(...state.hands[player]);
+  delete state.hands[player];
+  if (state.phase === 'over') return true;
+  if (wasTeller) state.teller = state.players[i % state.players.length];
+  if (state.phase === 'show') {
+    if (wasTeller) state.teller = state.players[(i + state.players.length - 1) % state.players.length];
+  } else if (wasTeller || state.phase === 'vote') {
+    // Pictures go back, and the round starts again.
+    for (const { card, by } of back) state.hands[by].push(card);
+    newRound(state, random);
+  } else if (state.phase === 'hide') {
+    state.table = back;
+    checkHidden(state, random);
+  }
+  return true;
+}

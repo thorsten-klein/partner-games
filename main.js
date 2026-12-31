@@ -2,7 +2,8 @@
 // It stays one page, because leaving a page cuts the connections.
 import { hostPanel, guestPanel, offerFromUrl } from './shared/pairing.js';
 import { Lifeline } from './shared/lifeline.js';
-import { badge, closeModals, el, iconSvg, modal, toast } from './shared/ui.js';
+import { joinRoom, roomFromUrl } from './shared/room.js';
+import { choice, badge, closeModals, el, iconSvg, modal, toast } from './shared/ui.js';
 import { dropGame, keepGame, listGames, matchSeats, packGame, resultText, sendFile, swapIds, unpackGame } from './shared/saves.js';
 import { GAMES, playersText } from './games.js';
 
@@ -88,17 +89,6 @@ async function showSettings() {
     actions: [{ label: 'Done', value: true, primary: true }],
   });
   if (name.value.trim()) app?.rename(name.value.trim());
-}
-
-// A row of buttons where one is chosen.
-function choice(name, options, value) {
-  const row = el('div', { className: 'choice' });
-  row.setAttribute('role', 'radiogroup');
-  row.append(...options.map(([key, label, mark]) => {
-    const input = el('input', { type: 'radio', name, value: key, checked: String(key) === String(value) });
-    return el('label', {}, input, el('span', {}, ...(mark ? [mark] : []), label));
-  }));
-  return row;
 }
 
 const inFull = () => document.fullscreenElement ?? document.webkitFullscreenElement;
@@ -204,6 +194,7 @@ function runHost() {
   const players = (saved?.players ?? [{ id: HOST }]).map(({ id, name, gone }) =>
     ({ id, gone, name: id === HOST ? localStorage.getItem('name') || 'Host' : name, online: id === HOST }));
   const lines = new Map(); // player id -> Lifeline
+  const keys = new Map(Object.entries(saved?.keys ?? {})); // player id -> secret, so nobody takes the place of another
   let stage = 'lobby'; // lobby -> menu -> setup -> game
   let gameId = saved?.gameId ?? null;
   let options = saved?.options ?? {};
@@ -216,7 +207,7 @@ function runHost() {
 
   function save() {
     const tickets = Object.fromEntries([...lines].map(([id, line]) => [id, line.tickets]));
-    writeSession(HOST_SESSION, { stage, gameId, options, playId, game, players, tickets });
+    writeSession(HOST_SESSION, { stage, gameId, options, playId, game, players, tickets, keys: Object.fromEntries(keys), room: panel.room() });
   }
 
   function saveHistory() {
@@ -276,6 +267,8 @@ function runHost() {
     peer.onmessage = (msg) => {
       const { id } = msg;
       if (msg.t !== 'hello' || typeof id !== 'string' || id === HOST || !id || id.length > 64) return;
+      if (keys.has(id) && keys.get(id) !== msg.key) return peer.close();
+      if (typeof msg.key === 'string') keys.set(id, msg.key.slice(0, 64));
       if (!players.some((p) => p.id === id)) {
         const free = stage === 'game' && players.find((p) => p.gone);
         if (free) takeOver(free, { id, name: cleanName(msg.name) });
@@ -353,7 +346,7 @@ function runHost() {
     publish();
   }
 
-  const panel = hostPanel({ onPeer });
+  const panel = hostPanel({ onPeer, room: saved?.room });
 
   function drawPlayers() {
     for (const list of document.querySelectorAll('.player-list')) {
@@ -650,10 +643,13 @@ function runHost() {
 
 // ---- Guest: shows what the host sends ----
 
-function runGuest(offer) {
+// `offer` is the host's code. `room` is set instead when the link is a PeerJS room.
+function runGuest(offer, room = null) {
   const makeId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (n) => n.toString(36)).join('');
   const id = localStorage.getItem('player-id') ?? makeId();
   localStorage.setItem('player-id', id);
+  const key = localStorage.getItem('player-key') ?? makeId();
+  localStorage.setItem('player-key', key);
   let line = null;
   let active = false;
 
@@ -679,13 +675,13 @@ function runGuest(offer) {
   function start(tickets) {
     active = true;
     line?.end();
-    const current = new Lifeline({ tickets, calls: true });
+    const current = new Lifeline({ tickets, calls: true, dial: room && (() => joinRoom(room)) });
     line = current;
-    const hello = () => current.send({ t: 'hello', id, name: localStorage.getItem('name') });
-    line.onsave = () => writeSession(GUEST_SESSION, { offer, tickets: current.tickets });
+    const hello = () => current.send({ t: 'hello', id, key, name: localStorage.getItem('name') });
+    line.onsave = () => writeSession(GUEST_SESSION, { offer, room, tickets: current.tickets });
     line.onstate = (online) => {
       document.body.classList.toggle('offline', !online);
-      if (online) hello();
+      if (online) { hello(); line.onsave(); }
       else if (!table) status('Reconnecting…', 'Keep this page open. If it takes long, scan the host’s code again.');
     };
     line.onmessage = (msg) => {
@@ -728,7 +724,7 @@ function runGuest(offer) {
 
   // After a refresh: go back in without a new scan.
   const saved = readSession(GUEST_SESSION);
-  if (saved?.offer === offer && saved.tickets?.length) {
+  if (saved?.offer === offer && (room ? saved.room === room : saved.tickets?.length)) {
     start(saved.tickets).call();
     status('Reconnecting…', 'If it takes long, scan the host’s code again.');
     return;
@@ -738,6 +734,11 @@ function runGuest(offer) {
   $('join-form').addEventListener('submit', (e) => {
     e.preventDefault();
     localStorage.setItem('name', $('guest-name').value.trim());
+    if (room) {
+      start([]).call();
+      status('Connecting…', 'If it takes long, check your internet connection.');
+      return;
+    }
     $('join-form').hidden = true;
     $('join-title').textContent = 'Show this to the host';
     const panel = guestPanel({ offer, onPeer: (peer) => start([]).attach(peer) });
@@ -749,5 +750,6 @@ function runGuest(offer) {
 }
 
 const offer = offerFromUrl();
-if (offer) runGuest(offer);
+const room = roomFromUrl();
+if (offer || room) runGuest(offer, room);
 else runHost();

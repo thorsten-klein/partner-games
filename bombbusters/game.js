@@ -112,8 +112,7 @@ function render({ me, players, game }, local) {
     ${newsLine(game.news, players, me)}
     ${phase === 'over' && action}
     ${game.players.filter((id) => id !== me).map(seat)}
-    ${phase !== 'over' && action}
-    ${game.players.includes(me) && seat(me)}
+    <div class="own side-bar">${phase !== 'over' && action}${game.players.includes(me) && seat(me)}</div>
   </div>`;
 }
 

@@ -93,3 +93,14 @@ const ICONS = {
 };
 export const iconSvg = (name) =>
   `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[name]}"/></svg>`;
+
+// A row of buttons where one is chosen.
+export function choice(name, options, value) {
+  const row = el('div', { className: 'choice' });
+  row.setAttribute('role', 'radiogroup');
+  row.append(...options.map(([key, label, mark]) => {
+    const input = el('input', { type: 'radio', name, value: key, checked: String(key) === String(value) });
+    return el('label', {}, input, el('span', {}, ...(mark ? [mark] : []), label));
+  }));
+  return row;
+}

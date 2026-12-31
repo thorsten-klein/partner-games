@@ -4,7 +4,7 @@
 
 **Play now: <https://thorsten-klein.github.io/partner-games/>**
 
-Cooperative browser games for players in the same room. No game server, no account.
+Browser games for players in the same room. No game server, no account.
 
 | Game | Players |
 | --- | --- |
@@ -16,6 +16,15 @@ Cooperative browser games for players in the same room. No game server, no accou
 | Just One | 3–7 |
 | The Crew | 2–5 |
 | The Gang | 3–6 |
+| So Kleever | 2–6 |
+| Sky Team | 2 |
+| The Game | 2–5 |
+| Tippi Toppi | 2–4 |
+| Mysterium | 2–7 |
+| Ultraviolet (team or each for yourself) | 2–6 |
+| Dixit (against each other) | 3–8 |
+| Dark Cards (against each other, for adults) | 3–8 |
+| Meme Cards (against each other) | 3–8 |
 
 ## Play
 
@@ -26,7 +35,13 @@ Cooperative browser games for players in the same room. No game server, no accou
    No camera? Copy or share the codes as text.
 5. The host chooses a game and adjusts its rules.
 
-All devices must be in the same wifi. Some guest wifis block links between
+There is a second way to connect: “PeerJS, one scan”. All players scan the same
+code, also at the same time. Nobody has to scan back. The free
+[PeerJS](https://peerjs.com) server helps the devices to find each other, so
+you need the internet. The host picks the way on the first screen.
+
+Without PeerJS, one code is for one player. Then a new code shows up.
+All devices must then be in the same wifi. Some guest wifis block links between
 devices. Those do not work.
 
 You can refresh the page at any time. Players come back without a new scan.
@@ -55,6 +70,9 @@ for trying it out. To play with phones, use a host with https.
 - `shared/pairing.js`: QR code screens
 - `shared/saves.js`: history, export, import and free places
 - `shared/screen.js`: draws game screens and sends actions
+- `shared/room.js`: the second way to connect, with PeerJS
+- `shared/dreams.js`: draws the pictures for Dixit and Mysterium
+- `shared/judge.js`: rules for Dark Cards and Meme Cards
 - `<game>/rules.js`: rules, without any page code
 - `<game>/game.js`: options, help text and screen
 
@@ -70,7 +88,8 @@ The tests include test players. They play whole games and only use their own vie
 ## Notes
 
 These are free fan versions with our own look, words and missions. If you like a
-game, buy the real one. Not included: team mode in Landmarks, equipment cards in
+game, buy the real one. The big German word list comes from
+[Bloombine](https://github.com/thorsten-klein/bloombine). Not included: team mode in Landmarks, equipment cards in
 Bomb Busters, the original missions of The Crew and extra cards in The Gang.
 
 ## License

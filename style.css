@@ -111,6 +111,8 @@ body.offline #topbar::after { content: 'Reconnecting…'; position: absolute; to
 .player-list small { color: var(--dim); font-weight: 500; }
 .player-list .badge { font-size: 1.05rem; }
 
+.ways { display: grid; gap: 1.2rem; }
+.pairing[hidden] { display: none; }
 .pairing { display: grid; gap: 1.4rem; text-align: center; }
 .pairing section, .pairing:not(:has(section)) { display: grid; justify-items: center; align-content: start; gap: .8rem; }
 .step { display: flex; align-items: center; gap: .6rem; margin: 0; font-weight: 700; text-align: left; }
@@ -145,8 +147,8 @@ button.qr { display: block; width: min(100%, 340px); min-height: 0; padding: 0; 
 .tools { display: flex; flex-wrap: wrap; gap: .6rem; }
 .tools button { background: var(--panel); }
 .tools.center { justify-content: center; }
-dialog.wide-modal { width: min(860px, calc(100vw - 1.2rem)); }
-.covers { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: .8rem; margin: 0; padding: 0; list-style: none; }
+dialog.modal.wide-modal { width: min(1280px, calc(100vw - 2rem)); }
+.covers { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .8rem; margin: 0; padding: 0; list-style: none; }
 .covers li { display: flex; flex-direction: column; gap: .2rem; padding: .8rem; border-radius: 18px; background: var(--soft); text-align: center; line-height: 1.3; }
 .covers img { width: 100%; max-width: 120px; aspect-ratio: 1; margin: 0 auto .3rem; }
 .covers b { font-size: 1.1rem; }

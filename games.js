@@ -7,10 +7,19 @@ export const GAMES = [
   game('mind', 'The Mind', 'Play your cards in order. Without a word.', 2, 4),
   game('bombbusters', 'Bomb Busters', 'Find matching wires and cut them. Stay calm.', 2, 5),
   game('hanabi', 'Hanabi', 'Build fireworks with cards that only the others see.', 2, 5),
+  game('sokleever', 'So Kleever', 'Join words with a clue. The others rebuild your clover.', 2, 6),
+  game('skyteam', 'Sky Team', 'Pilot and copilot land a plane with dice. In silence.', 2, 2),
   game('duet', 'Codenames Duet', 'Two sides, two secret keys, 15 agents to find.', 2, 8),
   game('justone', 'Just One', 'Write a clue that nobody else writes.', 3, 7),
   game('crew', 'The Crew', 'Win the right tricks in space, with little radio.', 2, 5),
   game('gang', 'The Gang', 'Rank your poker hands together. Crack three vaults.', 3, 6),
+  game('thegame', 'The Game', 'Four piles, 98 cards. Get rid of them all.', 2, 5),
+  game('tippitoppi', 'Tippi Toppi', 'Match colors and numbers to solve all tasks.', 2, 4),
+  game('ultraviolet', 'Ultraviolet', 'Draw silly sentences without seeing your lines.', 2, 6),
+  game('darkcards', 'Dark Cards', 'Fill the gap with the worst answer. For adults.', 3, 8),
+  game('memes', 'Meme Cards', 'Find the funniest line for the picture.', 3, 8),
+  game('dixit', 'Dixit', 'Tell a tiny story to a dream picture.', 3, 8),
+  game('mysterium', 'Mysterium', 'A silent ghost sends dreams. Find out what happened.', 2, 7),
 ];
 
 export const playersText = ({ min, max }) => (min === max ? `${min} players` : `${min}–${max} players`);

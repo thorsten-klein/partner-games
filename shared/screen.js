@@ -2,6 +2,7 @@
 //
 //   data-send='{"t":"play"}'  sends an action to the host
 //   data-set='{"card":3}'     changes local choices, a second click clears them
+//   data-put='{"card":3}'     the same, but a second click keeps them
 //   Both on one element: first set, then send.
 //   <form data-form="clue">   sends { t: 'clue', ...fields }
 import { initial, modal, playerColor } from './ui.js';
@@ -46,7 +47,7 @@ export function mountScreen(root, { send, render, keyOf = () => '' }) {
   }
 
   function onclick(e) {
-    const target = e.target.closest('[data-send], [data-set]');
+    const target = e.target.closest('[data-send], [data-set], [data-put]');
     if (!target || !root.contains(target) || target.disabled) return;
     const { set, send: action } = target.dataset;
     if (set) {
@@ -55,8 +56,9 @@ export function mountScreen(root, { send, render, keyOf = () => '' }) {
         else local[name] = value;
       }
     }
-    if (action) return send(JSON.parse(action));
+    if (target.dataset.put) Object.assign(local, JSON.parse(target.dataset.put));
     draw();
+    if (action) send(JSON.parse(action));
   }
   function onsubmit(e) {
     const form = e.target.closest('[data-form]');

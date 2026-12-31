@@ -1,0 +1,22 @@
+import { html } from '../shared/screen.js';
+import { act, newGame, removePlayer, viewFor } from '../shared/judge.js';
+import { judgeOptions, judgeRules, mountJudge } from '../shared/judge-screen.js';
+import { LANGUAGES, homeLanguage } from '../shared/words.js';
+import { CAPTIONS } from './captions.js';
+import { SCENES, drawScene } from './scenes.js';
+
+export { act, removePlayer, viewFor };
+export const options = [{ name: 'lang', label: 'Cards', choices: LANGUAGES, preset: homeLanguage }, ...judgeOptions];
+export const create = ({ options: { lang, goal, size }, players }) => newGame({
+  players, prompts: SCENES.map((_, scene) => ({ scene, pick: 1 })), answers: CAPTIONS[lang], goal: Number(goal ?? 5), size: Number(size ?? 7),
+});
+export const isOver = (game) => game.phase === 'over';
+export const plays = (game, id) => game.players.includes(id);
+export const tag = (game, id) => (id === game.judge && game.phase !== 'over' ? 'Judge' : '');
+export const rules = `<p>Find the funniest line for the picture.</p>
+  ${judgeRules('Everyone sees a picture.')}<p>Pictures and lines are our own.</p>`;
+
+const drawPrompt = ({ scene }, answers) => html`<figure class="meme">${drawScene(SCENES[scene])}
+  <figcaption>${answers[0] ?? '…'}</figcaption></figure>`;
+
+export const mount = (root, { send }) => mountJudge(root, { send, drawPrompt });

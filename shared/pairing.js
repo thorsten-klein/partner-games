@@ -1,7 +1,8 @@
 // Pairing screens for host and guest.
 import { createAnswer, createOffer, splitReply } from './link.js';
 import { qrSvg, startScanner } from './qr.js';
-import { copyText, el, modal } from './ui.js';
+import { newRoomCode, openRoom } from './room.js';
+import { choice, copyText, el, modal } from './ui.js';
 
 const MAX_PENDING = 3; // old codes that still work
 
@@ -35,7 +36,8 @@ function qrView(label, copied) {
 // The guest's link carries the host's code after "#j=".
 export const offerFromUrl = () => location.hash.match(/^#j=(.+)$/)?.[1] ?? null;
 
-export function hostPanel({ onPeer }) {
+// `room` is the code of a room that was open before a refresh.
+export function hostPanel({ onPeer, room = null }) {
   const pending = new Map();
   let current = null;
   let isOpen = false;
@@ -43,7 +45,7 @@ export function hostPanel({ onPeer }) {
   const qr = qrView('QR code to join', 'Link copied');
   const status = el('p', { className: 'status' });
   status.setAttribute('role', 'status');
-  const root = el('div', { className: 'pairing' },
+  const byScan = el('div', { className: 'pairing' },
     el('section', {}, step(1, 'Scan this QR code with another phone'), qr.root,
       el('div', { className: 'pairing-buttons' }, button('', 'Copy link', qr.copy),
         ...shareButton('Share link', () => ({ title: 'Partner Games', url: qr.text() })))),
@@ -51,6 +53,52 @@ export function hostPanel({ onPeer }) {
       el('div', { className: 'pairing-buttons' }, button('primary', 'Scan QR code', scan),
         button('quiet', 'No camera? Enter response code manually', enterCode)),
       status));
+
+  // ---- One code for all, with PeerJS ----
+
+  const roomQr = qrView('QR code for all players', 'Link copied');
+  const roomStatus = el('p', { className: 'status' });
+  roomStatus.setAttribute('role', 'status');
+  const byRoom = el('div', { className: 'pairing' },
+    el('p', { className: 'step', textContent: 'Everyone scans this QR code. That is all.' }), roomQr.root,
+    el('div', { className: 'pairing-buttons' }, button('', 'Copy link', roomQr.copy),
+      ...shareButton('Share link', () => ({ title: 'Partner Games', url: roomQr.text() }))),
+    el('p', { className: 'hint', textContent: 'The free PeerJS server helps the devices to find each other. You need the internet.' }),
+    roomStatus);
+  let openedRoom = null;
+  let roomUsed = Boolean(room);
+
+  function startRoom() {
+    if (openedRoom) return;
+    room ??= newRoomCode();
+    roomQr.show(`${location.origin}${location.pathname}#r=${room}`);
+    roomStatus.textContent = 'Opening the room…';
+    openedRoom = openRoom(room, {
+      onPeer(peer) { roomUsed = true; onPeer(peer); },
+      onstate(ok) { roomStatus.textContent = ok ? 'The room is open.' : 'No link to the PeerJS server. Trying again…'; },
+    });
+  }
+
+  // ---- Which way? ----
+
+  let way = localStorage.getItem('join-way') === 'room' ? 'room' : 'scan';
+  const ways = choice('join-way', [['scan', 'No server, two scans'], ['room', 'PeerJS, one scan']], way);
+  ways.setAttribute('aria-label', 'How to connect');
+  const root = el('div', { className: 'ways' }, ways, byScan, byRoom);
+  ways.addEventListener('change', (e) => {
+    way = e.target.value;
+    localStorage.setItem('join-way', way);
+    // Players who came through the room need it to come back.
+    if (way === 'scan' && !roomUsed) { openedRoom?.close(); openedRoom = null; room = null; }
+    showWay();
+  });
+
+  async function showWay() {
+    byScan.hidden = way !== 'scan';
+    byRoom.hidden = way !== 'room';
+    if (way === 'room') startRoom();
+    else if (!current) await newCode();
+  }
 
   const say = (text) => { status.textContent = text; };
   const fail = (title, body) => { say(''); modal({ title, body }); };
@@ -134,13 +182,17 @@ export function hostPanel({ onPeer }) {
     if (ok && reply.value) accept(reply.value);
   }
 
+  if (room) startRoom();
+
   return {
     root,
+    room: () => (roomUsed ? room : null),
     async open() {
       if (isOpen) return;
       isOpen = true;
       say('');
-      await newCode();
+      current = null;
+      await showWay();
     },
     close() { isOpen = false; },
   };
