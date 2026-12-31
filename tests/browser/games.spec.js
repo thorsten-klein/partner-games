@@ -74,7 +74,8 @@ for (const { id, min } of GAMES) {
     for (const name of NAMES.slice(1, Math.max(2, Math.min(4, min)))) pages.push(await table.join(host, name, { isMobile: true }));
     await table.start(host, id);
     await Promise.all(pages.map(inGame));
-    expect(await play(id, pages)).toBeGreaterThan(3);
+    // Duet can end with the first wrong word.
+    expect(await play(id, pages)).toBeGreaterThan(id === 'duet' ? 1 : 3);
   });
   test(`${id} alone with computer players`, async ({ table }) => {
     const host = await table.host(NAMES[0], { isMobile: true });

@@ -2,7 +2,9 @@
 import { defineConfig, devices } from '@playwright/test';
 
 // The players are all on one computer, so devices must find each other on it.
-const chromium = { launchOptions: { args: ['--allow-loopback-in-peer-connection', '--no-sandbox', '--disable-dev-shm-usage'] } };
+// Without a network, Chrome finds no address of its own. With camera rights it also uses 127.0.0.1.
+const rights = process.env.NO_NETWORK ? { permissions: ['camera', 'microphone'] } : {};
+const chromium = { ...rights, launchOptions: { args: ['--allow-loopback-in-peer-connection', '--no-sandbox', '--disable-dev-shm-usage'] } };
 const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, locale: 'en-US' };
 
 export default defineConfig({
