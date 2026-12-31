@@ -710,7 +710,6 @@ Foggy Island => Nebelinsel
 Long Valley => Langes Tal
 Storm Peak => Sturmgipfel
 You ran out of fuel. => Euer Treibstoff ist alle.
-<b>Fuel</b> (some airports): one die each round. You lose as much fuel as it shows. No die there costs 6. Below 0 you crash. => <b>Treibstoff</b> (manche Flughäfen): ein Würfel pro Runde. Ihr verliert so viel Treibstoff, wie er zeigt. Ohne Würfel kostet es 6. Unter 0 stürzt ihr ab.
 Fuel: {0} => Treibstoff: {0}
 the fuel => dem Treibstoff
 Extra rolls => Extrawürfe

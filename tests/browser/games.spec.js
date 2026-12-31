@@ -41,8 +41,8 @@ async function play(id, pages) {
           if (await target.count()) throw new Error(`cannot tap "${did}": ${error.message}`);
         });
       }
-      await expect(page.locator('dialog.modal')).toHaveCount(0); // no complaint after a normal step
-      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'the page is too wide').toBeLessThanOrEqual(0);
+      expect(await page.locator('dialog.modal').allInnerTexts()).toEqual([]); // no complaint after a normal step
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), 'the page is too wide').toBeLessThanOrEqual(page.viewportSize().width);
     }
     if (steps > 12 && !refreshed) {
       refreshed = true;
@@ -55,12 +55,22 @@ async function play(id, pages) {
   return steps;
 }
 
-// Other missions with their own buttons.
-for (const [id, options] of [['crew', { mission: 5 }], ['crew', { mission: 24 }], ['crew', { mission: 40 }]]) {
+// Other missions with their own buttons. BOMBS=1-42 or FLIGHTS=1-23 plays these missions of
+// Bomb Busters or airports of Sky Team.
+const range = (text, usual) => {
+  const [from, to] = (text ?? '').split('-').map(Number);
+  return to ? Array.from({ length: to - from + 1 }, (_, i) => from + i) : usual;
+};
+const MISSIONS = [
+  ...[5, 24, 40].map((mission) => ['crew', { mission }]),
+  ...range(process.env.BOMBS, [18, 20, 31, 35]).map((mission) => ['bombbusters', { mission }]),
+  ...range(process.env.FLIGHTS, [18, 22, 23]).map((airport) => ['skyteam', { airport }]),
+];
+for (const [id, options] of MISSIONS) {
   test(`${id} ${JSON.stringify(options)}`, async ({ table }) => {
     const host = await table.host(NAMES[0], { isMobile: true });
     const pages = [host, await table.join(host, NAMES[1], { isMobile: true })];
-    await host.click('#add-bot');
+    if (id !== 'skyteam') await host.click('#add-bot');
     await table.start(host, id, options);
     expect(await play(id, pages)).toBeGreaterThan(3);
     await expect(host.locator('#table')).not.toContainText('">');

@@ -57,6 +57,7 @@ export const json = (value) => JSON.stringify(value);
 export function mountScreen(root, { send, render, keyOf = () => '' }) {
   let view = null;
   let local = {};
+  let last = { action: '', at: 0 }; // a fast second tap must not send the same again
 
   function draw(keepInputs = true) {
     const inputs = new Map([...root.querySelectorAll('input[id]')].map((i) => [i.id, i.value]));
@@ -89,7 +90,9 @@ export function mountScreen(root, { send, render, keyOf = () => '' }) {
     }
     if (target.dataset.put) Object.assign(local, JSON.parse(target.dataset.put));
     draw();
-    if (action) send(JSON.parse(action));
+    if (!action || (action === last.action && performance.now() - last.at < 500)) return;
+    last = { action, at: performance.now() };
+    send(JSON.parse(action));
   }
   function onsubmit(e) {
     const form = e.target.closest('[data-form]');
@@ -103,6 +106,7 @@ export function mountScreen(root, { send, render, keyOf = () => '' }) {
   return {
     error: (text) => modal({ title: 'Not possible', body: withoutArt(tr(text)) }),
     update(next) {
+      last.action = '';
       const same = view && keyOf(view.game) === keyOf(next.game);
       if (!same) local = {};
       view = next;

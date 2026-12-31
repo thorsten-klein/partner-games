@@ -1,8 +1,8 @@
 // Sky Team: a computer pilot tries all its dice on all fields and rates them.
 // It cannot see the dice of the other one.
-import { LEAK, ROUNDS, SLOTS, canPlace } from './rules.js';
+import { LEAK, ROUNDS, SLOTS, canPlace, has, toAct, windOf } from './rules.js';
 
-const FIELD = { axis: 'the axis', engine: 'the engines', gear: 'the landing gear', flaps: 'the flaps', brakes: 'the brakes', radio: 'the radio', coffee: 'coffee', fuel: 'the fuel' };
+const FIELD = { axis: 'the axis', engine: 'the engines', gear: 'the landing gear', flaps: 'the flaps', brakes: 'the brakes', radio: 'the radio', coffee: 'coffee', fuel: 'the fuel', ice: 'the ice brakes', trainee: 'the trainee' };
 const steps = (view, sum) => (sum <= view.marks.low ? 0 : sum <= view.marks.high ? 1 : 2);
 
 function rate(view, me, { group, id }, v, left) {
@@ -10,43 +10,75 @@ function rate(view, me, { group, id }, v, left) {
   const last = view.planes.length - 1;
   const roundsLeft = ROUNDS - view.round; // rounds that still move the plane, this one included
   const flight = last - view.position;
+  const wind = windOf(view);
+  const level = view.placed['axis-p'] && view.placed['axis-c']; // the axis is done for this round
+  const moved = view.placed['engine-p'] && view.placed['engine-c'];
+  // How should the axis lean? To fly on, or level for the landing.
+  const lean = !moved && flight > 0 ? view.turns[view.position] : null;
+  const goal = lean ? [...lean].sort((a, b) => Math.abs(a) - Math.abs(b))[0] : 0;
   if (group === 'axis') {
     const o = view.placed[`axis-${other}`]?.value;
     if (o) {
       const tilt = view.axis + (me === 'p' ? v - o : o - v);
       if (Math.abs(tilt) >= 3) return -100;
-      return (view.round === ROUNDS && tilt ? -60 : 0) + 14 - Math.abs(tilt) * 7;
+      return (view.round === ROUNDS && tilt ? -60 : 0) + (lean && !lean.includes(tilt) ? -25 : 0) + 14 - Math.abs(tilt - goal) * 7;
     }
     // First on the axis: stay in the middle, and lean against the tilt.
-    const want = 3.5 - (me === 'p' ? 1 : -1) * view.axis;
+    const want = 3.5 + (me === 'p' ? 1 : -1) * (goal - view.axis);
     return 13 - Math.abs(v - want) * 3;
   }
   if (group === 'engine') {
     const o = view.placed[`engine-${other}`]?.value;
-    const danger = (n) => view.planes.slice(view.position, view.position + n).some(Boolean) || view.position + n > last;
+    const danger = (n) => view.planes.slice(view.position, view.position + n).some(Boolean) || view.position + n > last
+      || (level && view.turns.slice(view.position, view.position + n).some((t) => t && !t.includes(view.axis)));
+    // A leak: both engines should be the same.
+    const leak = has(view, 'leak') ? (o ? Math.abs(v - o) * (view.fuel < 8 ? 4 : 2) + (Math.abs(v - o) + 1 > view.fuel ? 100 : 0) : Math.abs(v - 3.5)) : 0;
+    const early = o && !level && (lean || view.turns[view.position + 1]) ? 9 : 0; // first the axis
     const need = Math.max(0, flight) / Math.max(1, roundsLeft);
-    if (view.round === ROUNDS) return o ? (v + o <= view.marks.brake ? 14 : -60) : 14 - v * 2.5;
+    if (view.round === ROUNDS) return o ? (v + o + wind <= view.marks.brake ? 14 : -60) - leak : 14 - v * 2.5;
     const value = (n) => (danger(n) ? -100 : 12 - Math.abs(n - need) * 6 - (roundsLeft === 1 && n < flight ? 90 : 0) - (flight - n > (roundsLeft - 1) * 2 ? 90 : 0));
-    if (o) return value(steps(view, v + o));
+    if (o) return value(steps(view, v + o + wind)) - leak - early;
     // The other one has some dice left and picks a good one.
-    const best = [1, 2, 3, 4, 5, 6].map((x) => value(steps(view, v + x))).sort((a, b) => b - a);
-    return (best[0] + best[1] + best[2]) / 3 - (best.filter((x) => x < -50).length) * 1.5;
+    const best = [1, 2, 3, 4, 5, 6].map((x) => value(steps(view, v + x + wind))).sort((a, b) => b - a);
+    return (best[0] + best[1] + best[2]) / 3 - (best.filter((x) => x < -50).length) * 1.5 - leak;
   }
-  if (group === 'radio') return view.planes[view.position + v - 1] ? 13 - v + (v <= 2 ? 3 : 0) : -3;
+  if (group === 'trainee') return view.tokens.length > (roundsLeft - 1) * 2 ? 15 : 9;
+  if (group === 'ice') {
+    const pair = view.placed[`ice-${other}${id.at(-1)}`];
+    // The other one needs dice left to answer. Early in the round is best.
+    const answers = view.dice[me === 'p' ? 'copilot' : 'pilot'].filter((d) => !d.used).length;
+    return pair ? 30 : answers > 2 ? 15 : answers > 1 ? 9 : -4;
+  }
+  if (group === 'radio') {
+    const n = view.planes[view.position + v - 1];
+    if (!n) return -3;
+    // A plane right here blocks the flight. The next space is soon in the way, too.
+    return 13 - v + (v === 1 && !moved ? 9 + n * 2 : v <= 2 ? 3 + n : n);
+  }
   if (group === 'fuel') {
     // What is left after this round must be enough for the others, with a small die each.
     if (v > view.fuel) return -100;
     return (view.fuel < LEAK + roundsLeft * 2 ? 24 : 13) - v * 2.4;
   }
-  if (group === 'coffee') return view.coffee < 3 ? 3 + (left > 2 ? 1 : 0) : -6;
+  if (group === 'coffee') return view.coffee < 3 ? (has(view, 'ice') ? 8 : 3) + (left > 2 ? 1 : 0) : -6;
   if (group === 'brakes') return view.switches[id] ? -5 : 8;
   return view.switches[id] ? -5 : 10 + (view.round > 4 ? 3 : 0);
+}
+
+// Skills that fit to the flight.
+function pickSkills(view) {
+  const order = has(view, 'ice') ? ['swap', 'extra'] : has(view, 'leak') ? ['swap', 'power'] : ['extra', 'swap'];
+  return order.slice(0, view.skills.length).find((id) => !view.skills.includes(id));
 }
 
 export function think(view, player, { random }) {
   const { role } = view;
   if (!role || view.phase === 'over') return null;
-  if (view.phase === 'talk') return view.ready.includes(role) ? null : { action: { t: 'ready' } };
+  if (view.phase === 'talk') {
+    if (view.ready.includes(role)) return null;
+    const id = view.round === 1 && role === 'pilot' && !view.ready.length ? pickSkills(view) : null;
+    return { action: id ? { t: 'choose', id } : { t: 'ready' } };
+  }
   const dice = view.dice[role].filter((d) => !d.used);
   const me = role === 'pilot' ? 'p' : 'c';
   const must = [`axis-${me}`, `engine-${me}`].filter((s) => !view.placed[s]);
@@ -61,7 +93,20 @@ export function think(view, player, { random }) {
     const bad = dice.filter((d) => (all([d, d, d]).find((m) => m.d === d)?.good ?? -99) < 9);
     return { action: { t: 'pick', dice: (bad.length ? bad : dice).map((d) => d.id) } };
   }
-  if (view.turn !== role) return null;
+  if (view.trade) {
+    if (view.trade.role === role) return null;
+    // Give the die with the smallest use.
+    const use = (d) => all([d, d, d]).find((m) => m.d === d)?.good ?? -99;
+    return { action: { t: 'trade', die: [...dice].sort((a, b) => use(a) - use(b))[0].id } };
+  }
+  if (toAct(view) !== role) return null;
+  if (view.held || view.bonus) {
+    const extra = view.held ? 'token' : 'bonus';
+    const value = view.held?.value ?? view.bonus;
+    const [best] = SLOTS.filter((s) => canPlace(view, role, s.id, value, extra))
+      .map((s) => ({ s, good: rate(view, s.role ? s.role[0] : me, s, value, 3) })).sort((a, b) => b.good - a.good);
+    return { action: { t: 'extra', slot: best && best.good > -10 ? best.s.id : null }, quick: true };
+  }
   // Never waste a die that the axis or the engines need.
   const moves = all(dice);
   const careful = moves.map((m) => {
@@ -76,6 +121,14 @@ export function think(view, player, { random }) {
   }).sort((a, b) => b.good - a.good);
   const [best] = careful;
   if (!best) return null;
+  if (best.good < 0 && view.skills.includes('flip') && !view.spent.includes(`flip-${role}`)) {
+    // Turn a die to its other side, if that helps.
+    const turned = dice.map((d) => ({ d, good: Math.max(...all(dice.map((x) => (x === d ? { ...x, value: 7 - x.value } : x))).map((m) => m.good)) })).sort((a, b) => b.good - a.good)[0];
+    if (turned.good > best.good + 10) return { action: { t: 'skill', id: 'flip', die: turned.d.id }, say: ['I turn a die to its other side.'] };
+  }
+  if (best.good < 0 && view.skills.includes('swap') && !view.used.includes('swap') && view.dice[role === 'pilot' ? 'copilot' : 'pilot'].some((d) => !d.used)) {
+    return { action: { t: 'skill', id: 'swap', die: best.d.id }, say: ['My dice do not fit. Let us swap one.'] };
+  }
   if (best.good < -40 && view.rerolls) return { action: { t: 'reroll' }, say: ['My dice do not fit at all. Let us roll again.'] };
   const second = careful.find((m) => m.slot.group !== best.slot.group);
   return {

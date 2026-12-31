@@ -135,7 +135,7 @@ function render({ me, players, game }, local) {
   const own = stands.filter((s) => s.owner === me).flatMap((s) => s.wires).filter((w) => !w.cut);
   const mode = local.mode ?? null;
   const tool = mode?.[0] === 'g' ? Number(mode.slice(1)) : null;
-  const chosen = Object.keys(local).filter((k) => /^w\d/.test(k)).map((k) => Number(k.slice(1)));
+  const chosen = Object.keys(local).filter((k) => /^w\d/.test(k) && local[k]).map((k) => Number(k.slice(1)));
   const { value, value2 } = local;
   const alone = value !== undefined && mode === null && canSolo(game, me, value);
   const reds = playing && phase !== 'over' && onlyReds(game, me);
@@ -146,6 +146,19 @@ function render({ me, players, game }, local) {
   const all12 = Array.from({ length: 12 }, (_, i) => i + 1);
   const liar = rule === 'liar' && me === game.captain;
   const toDo = playing && phase === 'info' && game.todo[me] > 0;
+
+  // Two wires that a label can join.
+  const fits = (a, b) => a && b && !a.cut && !b.cut && !a.x && !b.x && (tool === 12 ? a.kind === 'blue' && a.value === b.value : a.value !== b.value);
+  const canLabel = (w, { wires }) => {
+    const at = wires.indexOf(w);
+    if (!chosen.length || chosen.includes(w.id)) return fits(w, wires[at - 1]) || fits(w, wires[at + 1]);
+    return chosen.length === 1 && [wires[at - 1], wires[at + 1]].some((x) => x?.id === chosen[0] && fits(w, x));
+  };
+  // Point at a wire. The marks on other stands go away.
+  const point = (w, stand) => {
+    const away = chosen.filter((id) => !stand.wires.some((x) => x.id === id)).map((id) => [`w${id}`, null]);
+    return { ...Object.fromEntries(away), [`w${w.id}`]: 1 };
+  };
 
   // What does a tap on this wire do?
   const tapOn = (w, stand) => {
@@ -161,7 +174,7 @@ function render({ me, players, game }, local) {
     if (phase !== 'play') return '';
     if (mode === 'three' || mode === 'four') return set({ [`w${w.id}`]: 1 });
     if (tool === 4) return isMine && w.kind === 'blue' && !w.info && !w.x && go({ t: 'gear', id: 4, wire: w.id });
-    if (tool === 1 || tool === 12) return isMine && !w.x && set({ [`w${w.id}`]: 1 });
+    if (tool === 1 || tool === 12) return isMine && canLabel(w, stand) && set({ [`w${w.id}`]: 1 });
     if (tool === 2) return isMine && !w.x && set({ give: w.id });
     if (!mine) return '';
     if (mode === 'trip') return !isMine && go({ t: 'trip', wire: w.id });
@@ -174,7 +187,7 @@ function render({ me, players, game }, local) {
     }
     if (!canPoint(game, me, stand, w)) return '';
     if (tool === 5) return set({ stand: stands.indexOf(stand), whole: w.id });
-    return set({ [`w${w.id}`]: 1 });
+    return set(point(w, stand));
   };
 
   const wire = (w, stand) => {
@@ -209,7 +222,7 @@ function render({ me, players, game }, local) {
     ${stands.filter((s) => s.owner === id).map(standOf)}</div>`;
 
   // Equipment on the table.
-  const usableNow = (g) => g.open && !g.used && playing && phase === 'play' && mayUseGear(game, me, g.id) && (!OWN_TURN.includes(g.id) || mine);
+  const usableNow = (g) => g.open && !g.used && playing && phase === 'play' && mayUseGear(game, me, g.id) && (!OWN_TURN.includes(g.id) || mine) && !(g.id === 6 && game.lives >= game.maxLives);
   const gearRow = game.gear.length > 0 && html`<div class="gear-row" aria-label="Equipment">${game.gear.map((g) => (g.hidden
     ? html`<span class="gear hidden-gear" aria-label="Hidden equipment">?</span>`
     : html`<button class="gear ${g.open && !g.used ? 'open' : ''} ${g.used ? 'used' : ''} ${local.read === g.id ? 'picked' : ''}" data-set="${json({ read: g.id })}">
@@ -217,7 +230,7 @@ function render({ me, players, game }, local) {
   const reading = game.gear.find((g) => g.id && g.id === local.read && !g.hidden);
   const direct = [6, 9, 13];
   const readBox = reading && mode === null && html`<div class="sheet center"><p><b>${TOOLS[reading.id][0]}</b></p><p>${TOOLS[reading.id][1]}</p>
-    <p class="hint">${reading.used ? 'This is used up.' : reading.open ? (OWN_TURN.includes(reading.id) ? 'Use it on your own turn.' : 'You can use it at any time.')
+    <p class="hint">${reading.used ? 'This is used up.' : reading.id === 6 && game.lives >= game.maxLives ? 'You have all lives.' : reading.open ? (OWN_TURN.includes(reading.id) ? 'Use it on your own turn.' : 'You can use it at any time.')
       : reading.id === 13 ? 'Ready after two yellow wires.' : reading.tape ? `Ready after two wires of ${reading.id} and two of ${reading.tape}.` : `Ready after two wires of ${reading.id}.`}</p>
     <div class="cta">${usableNow(reading) && (direct.includes(reading.id) ? button({ t: 'gear', id: reading.id }, 'Use it') : html`<button class="primary" data-put="${json({ mode: `g${reading.id}`, read: null })}">Use it</button>`)}
       <button class="quiet" data-set="${json({ read: reading.id })}">Close</button></div></div>`;

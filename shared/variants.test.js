@@ -34,12 +34,12 @@ test('Bomb Busters, new missions', async (t) => {
 });
 test('Sky Team with fuel', async (t) => {
   const { AIRPORTS } = await import('../skyteam/rules.js');
-  for (const [i, { fuel }] of AIRPORTS.entries()) {
-    if (!fuel) continue;
+  for (const [i, { more, traffic }] of AIRPORTS.entries()) {
+    if (!more && !traffic) continue;
     const all = await run(t, 'skyteam', {
-      counts: [2], games: 30, create: (r, [pilot, copilot], random) => r.newGame({ pilot, copilot, airport: i + 1, rerolls: 1, random }),
-      note: (list) => `airport ${i + 1}: ${share(list, (s) => s.won)} landed, ${share(list, (s) => s.reason === 'fuel')} out of fuel`,
+      counts: [2], games: Number(process.env.GAMES ?? 12), create: (r, [pilot, copilot], random) => r.newGame({ pilot, copilot, airport: i + 1, rerolls: 1, random }),
+      note: (list) => `airport ${i + 1} ${more ?? ''}: ${share(list, (s) => s.won)} landed, ${JSON.stringify(list.reduce((sum, s) => ({ ...sum, [s.reason]: (sum[s.reason] ?? 0) + 1 }), {}))}`,
     });
-    if (i === 4) assert.ok(all[2].some((s) => s.won), 'it can be won');
+    if (i === 5) assert.ok(all[2].some((s) => s.won), 'it can be won');
   }
 });

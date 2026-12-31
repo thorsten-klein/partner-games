@@ -9,7 +9,7 @@ import { textsOf } from './texts.js';
 
 const root = new URL('..', import.meta.url).pathname;
 // Not for people: code, styles, addresses, names of games.
-const CODE = /^(\.\/|[MmLl]\d|data-|grid-|be-to|chip away|key-|clue\{|rocket-|axis-|engine-|modal|zoom-|options-|bot-|img\[|src=|moved-|game-card|\[data|o=|m=|c=|a=|\{0\}(::|\{|px|Deck|Pile|From|-\{1\}\.json|\.local)|[a-z]+( [a-z]+){9,}$)/;
+const CODE = /^(\.\/|[MmLl]\d|data-|grid-|be-to|chip away|key-|clue\{|rocket-|axis-|flip-|ice-|engine-|modal|zoom-|options-|bot-|img\[|src=|moved-|game-card|\[data|o=|m=|c=|a=|\{0\}(::|\{|px|Deck|Pile|From|-\{1\}\.json|\.local)|[a-z]+( [a-z]+){9,}$)/;
 const NAMES = new Set([...GAMES.map((g) => g.name), 'PeerJS did not load', 'Bad address in code', 'Bad code', 'Bad ticket', 'ECDSA', 'AbortError', 'NFD', 'AB', 'Unknown game', 'localhost:8000', 'Partner Games</strong>', ':hand: {0}', ':thumb:', ':coffee:', '{0} :cross:', ':tick:</b>', '<b>&nbsp;</b>', '(free place)', 'count {0}', 'body > :not(script)']);
 
 const files = ['index.html', 'main.js', 'games.js', ...GAMES.flatMap(({ id }) => readdirSync(root + id).filter((f) => /^(game|rules|bot)\.js$/.test(f)).map((f) => `${id}/${f}`)),

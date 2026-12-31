@@ -409,7 +409,7 @@ button.task { box-shadow: 0 0 0 3px var(--main); }
 .pa-backs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; }
 .pa-back { min-width: 0; padding: .3rem; display: grid; justify-items: center; align-content: center; gap: .3rem; aspect-ratio: 3 / 4; max-height: 190px; width: 100%; border-radius: 16px; color: #fff; }
 .pa-back span { font-size: 2.6rem; }
-.pa-back.forest, .pa-card.forest header { background: #2f7d4a; } .pa-back.river, .pa-card.river header { background: #2b7bb5; }
+.pa-back.forest, .pa-card.forest header { background: #14432a; } .pa-back.river, .pa-card.river header { background: #2b7bb5; }
 .pa-back.mountain, .pa-card.mountain header { background: #6c6a78; } .pa-back.camp, .pa-card.camp header { background: #a8642e; }
 .pa-back.danger, .pa-card.danger header { background: #b3202c; } .pa-back.dream, .pa-card.dream header { background: #6d4bd1; }
 .pa-card { overflow: hidden; border: 2px solid var(--line); border-radius: 16px; background: var(--panel); }
@@ -486,3 +486,25 @@ button.pa-tool { min-height: 44px; }
 .answer-tag.yes { background: var(--good); color: #0d2b33; }
 .none { flex-basis: 100%; }
 .stat.clock { font-variant-numeric: tabular-nums; font-weight: 700; }
+
+/* sky team: extra parts */
+.gauge.skills { grid-column: 1 / -1; }
+.skill { display: grid; justify-items: start; min-height: 44px; padding: .35rem .7rem; text-align: left; background: var(--soft); color: var(--ink); }
+.skill:disabled { opacity: .6; }
+.skill.chosen { opacity: 1; box-shadow: inset 0 0 0 2px var(--main); }
+.skill small { font-weight: 500; }
+.wind { font-size: 1.5rem; }
+.turn-sign { font-size: .68rem; font-weight: 700; white-space: nowrap; }
+.route small .art { width: .9em; height: .9em; }
+.trainee-token { flex: 1 1 0; display: grid; place-items: center; min-width: 0; height: 32px; align-self: center; border-radius: 50%; background: var(--soft); }
+
+/* bomb busters: many choices */
+.bombbusters .cta { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; }
+.bombbusters .cta > * { flex: 0 1 auto; min-height: 44px; }
+
+/* small screens: nothing may stick out */
+.fires { gap: clamp(.2rem, 1.6vw, .5rem); }
+.fires .card { flex: 0 1 auto; min-width: 0; }
+.gang-me { gap: .6rem; }
+.gang-me .row { min-width: 0; flex-wrap: wrap; }
+.own { min-width: 0; }

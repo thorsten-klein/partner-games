@@ -87,6 +87,8 @@ npm run test:browser
 npx playwright test --project=portrait -g hanabi  # only one game
 ```
 
+GitHub runs all tests after each push, see `.github/workflows/test.yml`.
+
 Open `http://localhost:8000/`. Phones cannot open `localhost`, so this is only
 for trying it out. To play with phones, use a host with https.
 
@@ -125,8 +127,8 @@ The tests include test players. They play whole games and only use their own vie
 
 These are free fan versions with our own look, words and missions. If you like a
 game, buy the real one. The big German word list comes from
-[Bloombine](https://github.com/thorsten-klein/bloombine). Not included: team mode in Landmarks, equipment cards in
-Bomb Busters, the original missions of The Crew and Bomb Busters, and the
+[Bloombine](https://github.com/thorsten-klein/bloombine). The Crew has all 50 missions, Bomb Busters has 1 to 42.
+Not included: team mode in Landmarks, missions 43 to 66 of Bomb Busters, and the
 original cards of Dixit and Mysterium.
 
 ## License

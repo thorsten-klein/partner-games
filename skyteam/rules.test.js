@@ -88,6 +88,120 @@ test('landing needs all at once', () => {
   assert.equal(land({ planes: [0, 0, 0, 0, 0, 0, 3] }), 'traffic');
 });
 
+// A flight on the airport with this name, after the talk.
+function fly(name, change = {}) {
+  const airport = rules.AIRPORTS.findIndex((a) => a.name === name) + 1;
+  const state = rules.newGame({ pilot: 'ana', copilot: 'ben', airport, random: seeded(1) });
+  Object.assign(state, { planes: state.planes.map(() => 0) }, change);
+  for (const id of ['ana', 'ben']) rules.act(state, id, { t: 'ready' }, seeded(1), 1000);
+  return state;
+}
+const both = (state, name, p, c) => {
+  set(state, 'pilot', [p, 1, 1, 1]);
+  set(state, 'copilot', [c, 1, 1, 1]);
+  state.turn = 'pilot';
+  return [rules.act(state, 'ana', { t: 'place', die: 0, slot: `${name}-p` }, seeded(1), 1000), rules.act(state, 'ben', { t: 'place', die: 0, slot: `${name}-c` }, seeded(1), 1000)];
+};
+
+test('new planes come in at the start of a round', () => {
+  const state = rules.newGame({ pilot: 'ana', copilot: 'ben', airport: 11, random: seeded(1) });
+  assert.equal(state.arrivals.length, 2);
+  assert.ok(state.arrivals.every((space) => space >= 1 && space <= 4));
+});
+
+test('a turn needs the right lean', () => {
+  for (const [axis, reason] of [[1, null], [0, 'turn']]) {
+    const state = fly('Storm Peak', { position: 1, axis });
+    both(state, 'engine', 4, 4);
+    assert.equal(state.reason, reason);
+  }
+  const state = fly('Storm Peak', { position: 1 });
+  both(state, 'engine', 1, 1);
+  assert.equal(state.phase, 'dice', 'who stays does not turn');
+});
+
+test('the wind follows the axis and changes the speed', () => {
+  const state = fly('Windy Cape');
+  assert.equal(rules.windOf(state), 3);
+  both(state, 'axis', 4, 2);
+  assert.equal(rules.windOf(state), 2);
+  both(state, 'engine', 1, 1);
+  assert.equal(state.speed, 4);
+});
+
+test('a leak costs the difference and one more', () => {
+  const state = fly('Rusty Pier');
+  both(state, 'engine', 5, 3);
+  assert.equal(state.fuel, 17);
+  assert.equal(rules.canPlace(state, 'pilot', 'fuel-1', 1), false);
+});
+
+test('ice brakes need the same number from both', () => {
+  const state = fly('Ice Lake');
+  assert.equal(rules.canPlace(state, 'pilot', 'brake-1', 2), false);
+  assert.equal(rules.canPlace(state, 'pilot', 'ice-p2', 3), false);
+  set(state, 'pilot', [2, 1, 1, 1]);
+  set(state, 'copilot', [2, 1, 1, 1]);
+  place(state, 'ana', 0, 'ice-p1');
+  assert.equal(rules.brakeMark(state), 0);
+  place(state, 'ben', 0, 'ice-c1');
+  assert.equal(rules.brakeMark(state), 2);
+  assert.equal(rules.canPlace(state, 'pilot', 'ice-p2', 3), true);
+});
+
+test('the trainee gives a token, and all must be gone', () => {
+  const state = fly('Flight School', { tokens: [4, 2, 6] });
+  set(state, 'pilot', [4, 5, 1, 1]);
+  assert.ok(place(state, 'ana', 0, 'trainee-p'), 'the die must be different');
+  assert.equal(place(state, 'ana', 1, 'trainee-p'), null);
+  assert.deepEqual([state.tokens, state.held], [[2, 6], { role: 'pilot', value: 4 }]);
+  assert.ok(place(state, 'ben', 0, 'coffee-1'), 'first the token');
+  assert.ok(rules.act(state, 'ana', { t: 'extra', slot: 'coffee-1' }), 'no coffee for tokens');
+  assert.equal(rules.act(state, 'ana', { t: 'extra', slot: 'gear-2' }), null);
+  assert.deepEqual([state.switches['gear-2'], state.turn], [true, 'copilot']);
+});
+
+test('the clock ends the round', () => {
+  const state = fly('Sky Fortress');
+  assert.equal(rules.act(state, 'ana', { t: 'time' }, seeded(1), 5000), null);
+  assert.equal(state.phase, 'dice');
+  assert.equal(rules.viewFor(state, 'ana', 31000).left, 30000);
+  rules.act(state, 'ana', { t: 'time' }, seeded(1), 61000);
+  assert.equal(state.reason, 'missing');
+});
+
+test('skills', () => {
+  const use = (state, id, name, die) => rules.act(state, id, { t: 'skill', id: name, die }, seeded(3), 1000);
+  const level = fly('Rusty Pier', { skills: ['level', 'power'] });
+  both(level, 'axis', 3, 3);
+  assert.equal(level.coffee, 1);
+  level.rerolls = 0;
+  both(level, 'engine', 2, 2);
+  assert.equal(level.rerolls, 1);
+
+  const flip = fly('Rusty Pier', { skills: ['flip', 'swap'] });
+  set(flip, 'pilot', [2, 3, 1, 1]);
+  set(flip, 'copilot', [6, 1, 1, 1]);
+  assert.equal(use(flip, 'ana', 'flip', 0), null);
+  assert.equal(flip.dice.pilot[0].value, 5);
+  assert.ok(use(flip, 'ana', 'flip', 0), 'only once');
+  assert.equal(use(flip, 'ana', 'swap', 0), null);
+  assert.ok(place(flip, 'ana', 1, 'axis-p'), 'first the swap');
+  assert.equal(rules.act(flip, 'ben', { t: 'trade', die: 0 }), null);
+  assert.deepEqual([flip.dice.pilot[0].value, flip.dice.copilot[0].value], [6, 5]);
+
+  const extra = fly('Rusty Pier', { skills: ['extra', 'first'] });
+  assert.equal(use(extra, 'ana', 'first', 0), null);
+  assert.ok(use(extra, 'ana', 'first', 0));
+  set(extra, 'pilot', [1, 1, 1, 1]);
+  set(extra, 'copilot', [1, 1, 1, 1]);
+  place(extra, 'ana', 0, 'gear-1');
+  place(extra, 'ben', 0, 'flap-1');
+  assert.ok(extra.bonus >= 2 && rules.toAct(extra) === 'copilot');
+  assert.equal(rules.act(extra, 'ben', { t: 'extra', slot: 'axis-p' }), null, 'any field');
+  assert.equal(extra.turn, 'pilot');
+});
+
 // A careful crew: first what is needed now, then switches, then radio.
 test('people can play it', (t) => {
   for (const airport of [1, 4]) {
