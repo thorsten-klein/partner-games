@@ -1,4 +1,5 @@
 // Draws the island as SVG.
+import { initial, playerColor } from '../shared/ui.js';
 import { CELLS, isOpenCell } from './rules.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -46,7 +47,7 @@ function wordText(word) {
   const cut = word.length > 11 ? Math.ceil(word.length / 2) : 0;
   const lines = cut ? [`${word.slice(0, cut)}-`, word.slice(cut)] : [word];
   const longest = Math.max(...lines.map((line) => line.length));
-  const size = Math.min(17, 128 / longest);
+  const size = Math.min(18.5, 132 / longest);
   const text = make('text', { class: 'word', 'font-size': size.toFixed(1) });
   lines.forEach((line, i) => {
     const y = (i - (lines.length - 1) / 2) * size + size * 0.35;
@@ -55,36 +56,51 @@ function wordText(word) {
   return text;
 }
 
-export function drawBoard(svg, view, { canPick, myKey, markLabels, onPick }) {
+// Sand and surf around the whole island. Always the same, so drawn once.
+const shore = make('g', { class: 'shore' }, ...['surf', 'sand'].map((name) =>
+  make('g', { class: name }, ...CELLS.map((key) => {
+    const [x, y] = center(key);
+    return make('polygon', { points: hexPoints(SIZE), transform: `translate(${x} ${y.toFixed(1)})` });
+  }))));
+
+function drawMarks(cell, ids, players) {
+  const shown = ids.slice(0, 3);
+  shown.forEach((id, i) => {
+    const x = (i - (shown.length - 1) / 2) * 27;
+    const name = players.find((p) => p.id === id)?.name ?? '?';
+    const text = make('text', { x, y: 6, class: 'mark' });
+    text.textContent = i === 2 && ids.length > 3 ? `+${ids.length - 2}` : initial(name);
+    cell.append(make('circle', { cx: x, r: 15, fill: playerColor(players, id), class: 'mark-back' }), text);
+  });
+}
+
+export function drawBoard(svg, view, { players, canPick, myKey, marks, isNew, onPick }) {
   const focused = svg.contains(document.activeElement) ? document.activeElement.dataset.key : null;
-  svg.setAttribute('viewBox', '-280 -307 560 614');
-  svg.replaceChildren(...CELLS.map((key) => {
+  svg.setAttribute('viewBox', '-298 -328 596 664');
+  const cells = CELLS.map((key) => {
     const [x, y] = center(key);
     const word = view.words[key];
     const type = view.map[key];
     const hasIcon = type && type !== 'empty';
     const open = isOpenCell(view.words, key);
-    const pickable = canPick && open;
     const classes = ['cell', word ? 'explored' : open ? 'open' : 'far'];
     if (hasIcon) classes.push('known', type);
     if (key === myKey) classes.push('mine');
     if (key === view.last?.key) classes.push('last');
+    if (key === view.last?.key && isNew) classes.push('new');
 
-    const cell = make('g', { class: classes.join(' '), transform: `translate(${x} ${y.toFixed(1)})` },
-      make('polygon', { points: hexPoints(SIZE - 1.5) }));
+    const tile = make('g', { class: 'tile' },
+      make('polygon', { class: 'edge', points: hexPoints(SIZE - 3), transform: 'translate(0 8)' }),
+      make('polygon', { class: 'top', points: hexPoints(SIZE - 3) }));
+    const cell = make('g', { class: classes.join(' '), transform: `translate(${x} ${y.toFixed(1)})` }, tile);
     cell.dataset.key = key;
-    if (word) cell.append(wordText(word));
+    if (word) tile.append(wordText(word));
     if (hasIcon) {
-      const size = word ? 20 : 38;
-      cell.append(icon(type, { x: -size / 2, y: word ? 17 : -size / 2, width: size, height: size }));
+      const size = word ? 22 : 40;
+      tile.append(icon(type, { x: -size / 2, y: word ? 13 : -size / 2, width: size, height: size }));
     }
-    const names = markLabels[key];
-    if (names) {
-      const label = make('text', { class: 'mark', y: hasIcon ? 36 : 5 });
-      label.textContent = names.length > 2 ? `${names.length} votes` : names.map((n) => n.slice(0, 6)).join(' ');
-      cell.append(label);
-    }
-    if (pickable) {
+    if (marks[key]) drawMarks(tile, marks[key], players);
+    if (canPick && open) {
       const near = CELLS.filter((k) => view.words[k] && isNeighbor(k, key)).map((k) => view.words[k]);
       cell.setAttribute('role', 'button');
       cell.setAttribute('tabindex', '0');
@@ -96,7 +112,8 @@ export function drawBoard(svg, view, { canPick, myKey, markLabels, onPick }) {
       });
     }
     return cell;
-  }));
+  });
+  svg.replaceChildren(shore, ...cells);
   if (focused) svg.querySelector(`[data-key="${focused}"][tabindex]`)?.focus();
 }
 

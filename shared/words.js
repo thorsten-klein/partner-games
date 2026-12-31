@@ -1,4 +1,6 @@
-// Start words. Three of them open each game.
+// Words for all word games.
+import { BIG_GERMAN } from './words-de.js';
+
 const split = (text) => text.trim().split(/\s+/);
 
 export const WORDS = {
@@ -35,3 +37,10 @@ export const WORDS = {
     Bäckerei Bart Höhle Kette Vorhang Traum Fossil Leder Leuchtturm Öl Parfüm Pyramide Sand
     Geheimnis Dampf Bühne Teleskop Thron Pokal Tresor Wolle`),
 };
+
+WORDS.big = BIG_GERMAN;
+
+export const LANGUAGES = [['en', 'English'], ['de', 'Deutsch']];
+// For games that only need many words.
+export const WORD_LISTS = [...LANGUAGES, ['big', 'Deutsch, 2500 words']];
+export const homeLanguage = () => (navigator.language.startsWith('de') ? 'de' : 'en');

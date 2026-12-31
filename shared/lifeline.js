@@ -1,0 +1,98 @@
+// A lasting link to one player. It survives a page refresh on either side.
+// See "Coming back after a refresh" in link.js.
+import { createSpare, ownPrint, redeem } from './link.js';
+
+const SPARES = 2; // the second one helps if someone refreshes twice
+
+export class Lifeline {
+  onmessage = () => {};
+  onstate = () => {}; // called with true (online) or false
+  onsave = () => {}; // called when the tickets change
+
+  #peer = null;
+  #spares = [];
+  #print = null; // certificate print of the other side
+  #ended = false;
+  #trying = false;
+  #calls; // true: this side looks for the other one by itself
+
+  constructor({ tickets = [], calls = false } = {}) {
+    this.tickets = tickets;
+    this.#calls = calls;
+  }
+
+  attach(peer) {
+    if (this.#ended) return peer.close();
+    const old = this.#peer;
+    this.#peer = peer;
+    old?.close();
+    peer.onmessage = (msg) => this.#receive(peer, msg);
+    peer.onstate = (state) => {
+      if (this.#peer !== peer) return;
+      if (state !== 'closed') return this.onstate(state === 'online');
+      this.#peer = null;
+      this.onstate(false);
+      this.#listen();
+      if (this.#calls) this.call();
+    };
+    this.onstate(true);
+    ownPrint().then((print) => peer.send({ t: '~print', print })).catch(() => {}); // no spares then
+  }
+
+  send(msg) { this.#peer?.send(msg); }
+
+  // Tries the tickets, again and again, until the link is back.
+  async call() {
+    if (this.#trying) return;
+    this.#trying = true;
+    for (let i = 0; !this.#ended && !this.#peer && this.tickets.length; i++) {
+      try {
+        const peer = await redeem(this.tickets[i % this.tickets.length], i < 4 ? 2000 : 6000);
+        if (this.#peer || this.#ended) peer.close();
+        else this.attach(peer);
+      } catch {
+        await new Promise((done) => setTimeout(done, i < 4 ? 100 : 2000));
+      }
+    }
+    this.#trying = false;
+  }
+
+  end() {
+    this.#ended = true;
+    this.#spares.forEach((spare) => spare.cancel());
+    const peer = this.#peer;
+    this.#peer = null;
+    setTimeout(() => peer?.close(), 300); // let the last message leave first
+  }
+
+  #receive(peer, msg) {
+    if (this.#peer !== peer) return;
+    if (msg.t === '~print') this.#refill(String(msg.print));
+    else if (msg.t === '~tickets') {
+      if (!Array.isArray(msg.list)) return;
+      this.tickets = msg.list.filter((t) => typeof t === 'string').slice(0, SPARES);
+      this.onsave();
+    } else this.onmessage(msg);
+  }
+
+  async #refill(print) {
+    if (this.#print !== print) this.#spares.forEach((spare) => spare.cancel());
+    this.#print = print;
+    this.#spares = this.#spares.filter((spare) => !spare.dead);
+    try {
+      while (this.#spares.length < SPARES && !this.#ended) {
+        this.#spares.push(await createSpare(print, {
+          onopen: (peer) => this.attach(peer),
+          onfail: () => this.#listen(),
+        }));
+      }
+    } catch { /* this browser cannot do it */ }
+    if (this.#ended) return this.#spares.forEach((spare) => spare.cancel());
+    this.send({ t: '~tickets', list: this.#spares.map((spare) => spare.ticket) });
+  }
+
+  // Wakes the next spare. Only Firefox needs this.
+  #listen() {
+    if (!this.#peer) this.#spares.find((spare) => !spare.dead)?.listen();
+  }
+}

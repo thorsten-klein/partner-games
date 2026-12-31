@@ -1,0 +1,200 @@
+// Landmarks: options and screen. The shell in main.js uses the exports.
+import { modal } from '../shared/ui.js';
+import { LANGUAGES, WORDS, homeLanguage } from '../shared/words.js';
+import { MODES, START_TILES, act, checkClue, newGame, viewFor } from './rules.js';
+import { NAMES, drawBoard, icon } from './board.js';
+
+export { act, viewFor };
+export const isOver = (game) => game.phase === 'over';
+export const tag = (game, id) => (id === game.guide ? 'Guide' : '');
+
+export const options = [
+  { name: 'guide', label: 'Who is the guide?', choices: 'players' },
+  { name: 'mode', label: 'Map', choices: [['standard', 'Standard'], ['hard', 'Hard']] },
+  { name: 'lang', label: 'Start words', choices: LANGUAGES, preset: homeLanguage },
+];
+
+export const create = ({ options: { guide, mode, lang } }) =>
+  newGame({ guide, mode, lang, words: WORDS[lang] });
+
+// Same settings. The next online player is the guide.
+export function nextOptions(game, before, players) {
+  let i = players.findIndex((p) => p.id === game.guide);
+  for (let n = 0; n < players.length; n++) {
+    i = (i + 1) % players.length;
+    if (players[i].online) break;
+  }
+  return { ...before, guide: players[i].id };
+}
+export const nextLabel = () => 'Next guide';
+
+// The game goes on if someone leaves. A new guide takes over if needed.
+export function removePlayer(game, id, players) {
+  delete game.marks[id];
+  if (game.guide === id) game.guide = (players.find((p) => p.online) ?? players[0]).id;
+  return true;
+}
+
+const EFFECTS = {
+  treasure: 'Bring it to the exit.',
+  water: 'Refill your tiles up to the water limit.',
+  trap: 'Lose one tile. The water limit drops by one.',
+  curse: 'Find the amulet before you leave. A second curse ends the game.',
+  amulet: 'It cures one curse, found before or after it.',
+  exit: 'Leave the island. The game ends.',
+};
+const NEWS = {
+  treasure: 'A treasure!',
+  water: 'Water! Your tiles are full again.',
+  trap: 'A trap! You lose a tile and the water limit drops.',
+  curse: 'A curse! You need the amulet to leave.',
+  amulet: 'The amulet! It cures one curse.',
+  exit: 'The exit!',
+  empty: 'Nothing here. Keep going.',
+};
+const LOSSES = {
+  curses: 'You lose. The second curse got you.',
+  cursed: 'You lose. You left the island with a curse.',
+  'empty-handed': 'You lose. You left without a treasure.',
+  thirst: 'You lose. You ran out of tiles.',
+};
+const WINS = ['', 'You made it out. Just about a win.', 'You win. A solid trip.',
+  'You win. Impressive work!', 'You win. A legendary trip!'];
+
+const legend = Object.entries(EFFECTS)
+  .map(([type, text]) => `<li>${icon(type).outerHTML}<span><b>${NAMES[type]}.</b> ${text}</span></li>`)
+  .join('');
+
+export const rules = `
+  <p>Get at least one treasure. Then leave by the exit before your tiles run out.</p>
+  <ol>
+    <li>The guide sees the map. The guide sends a clue of one word. Each clue uses one tile.</li>
+    <li>The clue should fit the words next to the target space.</li>
+    <li>The others talk and pick a space next to a word. The clue becomes a new word there.</li>
+    <li>The space shows what it hides.</li>
+  </ol>
+  <ul class="legend">${legend}</ul>
+  <p>The guide must not give other hints. No rhymes, no directions, no letter counts. The guide must not say which space was meant.</p>`;
+
+const SCREEN = `
+  <section id="tracker" aria-label="Progress"></section>
+  <svg id="board" aria-label="Island"></svg>
+  <section id="panel" class="sheet">
+    <p id="news" role="status"></p>
+    <p id="task"></p>
+    <form id="clue-form" class="send" hidden>
+      <input id="clue" aria-label="Your clue" placeholder="One word" maxlength="20" autocomplete="off" autocapitalize="words" enterkeyhint="send">
+      <button class="primary">Send</button>
+    </form>
+    <div class="cta">
+      <button id="undo" type="button" hidden>Take clue back</button>
+      <button id="explore" class="primary" type="button" hidden>Explore here</button>
+    </div>
+  </section>`;
+
+export function mount(root, { send }) {
+  root.innerHTML = SCREEN;
+  const $ = (id) => root.querySelector(`#${id}`);
+  let view = null; // { me, players, game }
+
+  function renderTracker(game) {
+    const pips = Array.from({ length: START_TILES }, (_, i) => {
+      const pip = document.createElement('i');
+      pip.className = i >= game.limit ? 'gone' : i < game.tiles ? 'full' : '';
+      return pip;
+    });
+    const tiles = document.createElement('div');
+    tiles.className = 'tiles';
+    tiles.setAttribute('role', 'img');
+    tiles.setAttribute('aria-label', `${game.tiles} tiles left, limit ${game.limit}`);
+    const text = document.createElement('b');
+    text.textContent = `${game.tiles} ${game.tiles === 1 ? 'tile' : 'tiles'}`;
+    tiles.append(text, ...pips);
+    const counts = ['treasure', 'curse', 'amulet', 'water', 'trap'].map((type) => {
+      const item = document.createElement('span');
+      item.className = `count ${game.found[type] ? 'some' : ''}`;
+      item.title = NAMES[type];
+      item.setAttribute('role', 'img');
+      item.setAttribute('aria-label', `${NAMES[type]}: ${game.found[type]} of ${MODES[game.mode][type]}`);
+      item.append(icon(type), `${game.found[type]}/${MODES[game.mode][type]}`);
+      return item;
+    });
+    $('tracker').replaceChildren(tiles, ...counts);
+  }
+
+  function render(isNew) {
+    const { me, players, game } = view;
+    const nameOf = (id) => players.find((p) => p.id === id)?.name ?? 'Someone';
+    const isGuide = me === game.guide;
+    const isOver = game.phase === 'over';
+    const placing = game.phase === 'place';
+    const myKey = game.marks[me];
+
+    renderTracker(game);
+    const marks = {};
+    for (const [id, key] of Object.entries(game.marks)) (marks[key] ??= []).push(id);
+    drawBoard($('board'), game, {
+      players,
+      canPick: placing && !isGuide,
+      myKey,
+      marks,
+      isNew,
+      onPick: (key) => send({ t: 'mark', key }),
+    });
+
+    if (isOver) {
+      $('news').textContent = game.result.won
+        ? `${WINS[game.found.treasure]} Treasures: ${game.found.treasure} of ${MODES[game.mode].treasure}.`
+        : LOSSES[game.result.reason];
+    } else {
+      $('news').textContent = game.last ? NEWS[game.last.type] : '';
+    }
+    $('news').className = isOver ? (game.result.won ? 'won' : 'lost') : (game.last?.type ?? '');
+
+    const task = $('task');
+    if (placing) {
+      const word = document.createElement('strong');
+      word.className = 'clue-word';
+      word.textContent = game.clue;
+      task.replaceChildren(word, isGuide
+        ? 'The others pick a space. Stay quiet!'
+        : myKey ? 'Do you all agree? Then explore.' : 'Which space fits? Tap it.');
+    } else if (isOver) {
+      task.textContent = 'The map is open now.';
+    } else {
+      task.textContent = isGuide
+        ? 'Send a word that fits the words next to your target.'
+        : `${nameOf(game.guide)} is thinking of a clue.`;
+    }
+
+    $('clue-form').hidden = !(isGuide && game.phase === 'clue');
+    $('explore').hidden = !(placing && !isGuide);
+    $('explore').disabled = !myKey;
+    $('undo').hidden = !(placing && isGuide);
+  }
+
+  async function showError(text) {
+    await modal({ title: 'Not possible', body: text });
+    if (!$('clue-form').hidden) $('clue').focus();
+  }
+
+  $('clue-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const word = $('clue').value.trim();
+    const problem = checkClue(view.game, word);
+    if (problem) showError(problem);
+    else send({ t: 'clue', word });
+  });
+  $('explore').addEventListener('click', () => send({ t: 'explore', key: view.game.marks[view.me] }));
+  $('undo').addEventListener('click', () => send({ t: 'undo' }));
+
+  return {
+    error: showError,
+    update(next) {
+      const before = view?.game;
+      view = next;
+      if (before?.phase !== 'clue' && next.game.phase === 'clue') $('clue').value = '';
+      render(Boolean(before) && before.last?.key !== next.game.last?.key);
+    },
+  };
+}

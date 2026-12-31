@@ -1,139 +1,81 @@
-:root {
-  color-scheme: dark;
-  --sea: #0f3d4c;
-  --deep: #0a2c38;
-  --line: #2b6374;
-  --foam: #e9f1ea;
-  --dim: #a9c4c4;
-  --paper: #f5ecd6;
-  --ink: #26322c;
-  --leaf: #5f8f4e;
-  --shade: #37603f;
-  --treasure: #f0b429;
-  --water: #4db5e6;
-  --trap: #e0703a;
-  --curse: #b98be8;
-  --amulet: #45c595;
-  --exit: #f3f3f3;
-  font: 17px/1.45 "Avenir Next", Avenir, "Segoe UI", Roboto, sans-serif;
-}
-* { box-sizing: border-box; }
-[hidden] { display: none !important; }
-body { margin: 0; min-height: 100dvh; background: var(--sea); color: var(--foam); }
-h1 { margin: 0; font-size: 2.4rem; line-height: 1.1; letter-spacing: -.02em; color: var(--treasure); }
-h2 { margin: 0 0 .7rem; font-size: 1.15rem; }
-p { margin: 0 0 .7rem; }
-.hint { color: var(--dim); font-size: .9rem; }
+#table.landmarks { display: flex; flex-direction: column; gap: .5rem; width: 100%; max-width: 1200px; margin: 0 auto; padding: .3rem .7rem .8rem; }
+.landmarks #tracker { display: flex; flex-wrap: wrap; justify-content: center; gap: .4rem .5rem; }
+.landmarks .tiles, .landmarks .count { display: flex; align-items: center; gap: 4px; padding: .25rem .7rem; border-radius: 99px; background: var(--panel); font-weight: 700; font-variant-numeric: tabular-nums; }
+.landmarks .tiles b { margin-right: .3rem; }
+.landmarks .tiles i { width: 17px; height: 15px; clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); background: var(--line); }
+.landmarks .tiles i.full { background: var(--sky); }
+.landmarks .tiles i.gone { background: var(--bad); clip-path: polygon(15% 0, 50% 35%, 85% 0, 100% 15%, 65% 50%, 100% 85%, 85% 100%, 50% 65%, 15% 100%, 0 85%, 35% 50%, 0 15%); }
+.landmarks .count { padding-left: .35rem; color: var(--dim); }
+.landmarks .count.some { color: var(--ink); }
 
-button, input, select { font: inherit; min-height: 44px; border-radius: 8px; }
-button { padding: .4rem 1rem; border: 1px solid var(--dim); background: transparent; color: inherit; cursor: pointer; }
-button.primary { border-color: var(--treasure); background: var(--treasure); color: #2a1f00; font-weight: 700; }
-button:disabled { opacity: .45; cursor: default; }
-input, select { width: 100%; padding: .4rem .7rem; border: 1px solid var(--line); background: var(--deep); color: inherit; }
-:focus-visible { outline: 3px solid var(--water); outline-offset: 2px; }
-.field { display: grid; gap: .25rem; margin-bottom: .8rem; }
-summary { cursor: pointer; padding: .4rem 0; }
+/* Icons on a round colored back */
+.icon { fill: none; stroke: #0d2b33; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.count .icon, .legend .icon { flex: none; width: 26px; height: 26px; padding: 4px; border-radius: 50%; }
+.icon.treasure { background: var(--sun); }
+.icon.water { background: var(--sky); }
+.icon.trap { background: var(--rust); }
+.icon.curse { background: var(--plum); stroke: #fff; }
+.icon.amulet { background: var(--mint); }
+.icon.exit { background: #123b45; stroke: #fff; }
+.legend.legend { padding: 0; list-style: none; }
+.legend li { display: flex; gap: .7rem; }
 
-/* Lobby and join */
-.page {
-  max-width: 940px; margin: auto; display: grid; gap: 1rem;
-  padding: max(1.2rem, env(safe-area-inset-top)) 1rem 2rem;
-}
-.page.narrow { max-width: 460px; }
-.page > * { min-width: 0; }
-.page header p { margin: .3rem 0 0; color: var(--dim); }
-.card { margin: 0; padding: 1rem; border: 1px solid var(--line); border-radius: 12px; }
-.pairing .step { margin-bottom: 1rem; }
-.pairing .qr svg { display: block; width: 100%; max-width: 340px; margin: auto; border-radius: 8px; }
-.pairing video { display: block; width: 100%; max-width: 340px; max-height: 260px; margin: auto; object-fit: cover; border-radius: 8px; background: #000; }
-.pairing .status { min-height: 1.45em; font-weight: 600; color: var(--treasure); }
-.pairing .warning { color: var(--treasure); }
-#players { margin: 0 0 1.2rem; padding: 0; list-style: none; }
-#players li { padding: .35rem 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
-#start { width: 100%; }
-@media (min-width: 760px) {
-  #lobby { grid-template-columns: 1fr 1fr; align-items: start; }
-  #lobby header, #lobby .rules, #resume { grid-column: 1 / -1; }
-}
-
-/* Icons */
-.icon { width: 1.5em; height: 1.5em; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-.icon.treasure { color: var(--treasure); }
-.icon.water { color: var(--water); }
-.icon.trap { color: var(--trap); }
-.icon.curse { color: var(--curse); }
-.icon.amulet { color: var(--amulet); }
-.icon.exit { color: var(--exit); }
-.legend { padding: 0; list-style: none; }
-.legend li { display: flex; gap: .7rem; margin-bottom: .5rem; }
-
-/* Game */
-#game {
-  display: grid; gap: .5rem; max-width: 1200px; margin: auto;
-  padding: max(.6rem, env(safe-area-inset-top)) .6rem max(.8rem, env(safe-area-inset-bottom));
-}
-#game > * { min-width: 0; }
-#tracker { display: flex; flex-wrap: wrap; gap: .3rem 1rem; align-items: center; justify-content: center; }
-.tiles { display: flex; align-items: center; gap: 4px; }
-.tiles b { margin-right: .3rem; min-width: 3.6em; }
-.tiles i { width: 15px; height: 17px; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); background: var(--line); }
-.tiles i.full { background: var(--paper); }
-.tiles i.gone { background: var(--trap); clip-path: polygon(15% 0, 50% 35%, 85% 0, 100% 15%, 65% 50%, 100% 85%, 85% 100%, 50% 65%, 15% 100%, 0 85%, 35% 50%, 0 15%); }
-.count { display: flex; align-items: center; gap: .25rem; font-variant-numeric: tabular-nums; color: var(--dim); }
-.count.some { color: var(--foam); font-weight: 700; }
-.count .icon { width: 1.2em; height: 1.2em; }
-
-#board { display: block; width: 100%; max-height: 62dvh; touch-action: manipulation; }
-.cell polygon { stroke: var(--sea); stroke-width: 2; }
-.cell.far polygon { fill: var(--shade); }
-.cell.open polygon { fill: var(--leaf); }
-.cell.explored polygon { fill: var(--paper); }
-.cell.known:not(.explored) polygon { fill: var(--deep); }
-.cell.known.open:not(.explored) polygon { stroke: var(--leaf); stroke-width: 4; }
-.cell.last polygon { stroke: var(--treasure); stroke-width: 5; }
+.landmarks #board { display: block; width: 100%; max-height: 64dvh; touch-action: manipulation; user-select: none; }
+.shore polygon { stroke-linejoin: round; }
+.surf polygon { fill: #fff; stroke: #fff; stroke-width: 44; }
+.sand polygon { fill: #f6dfa4; stroke: #f6dfa4; stroke-width: 26; }
+[data-look=dark] .surf polygon { fill: #2b6f78; stroke: #2b6f78; }
+[data-look=dark] .sand polygon { fill: #c9ae74; stroke: #c9ae74; }
+.cell { outline: none; }
+.cell .icon { background: none; }
+.cell .top { fill: #4f9b5a; }
+.cell .edge { fill: #2f6b43; }
+.cell.open .top { fill: #9bd65b; }
+.cell.open .edge { fill: #609a35; }
+.cell.treasure .top { fill: var(--sun); }
+.cell.treasure .edge { fill: #b98612; }
+.cell.water .top { fill: var(--sky); }
+.cell.water .edge { fill: #1f6fae; }
+.cell.trap .top { fill: var(--rust); }
+.cell.trap .edge { fill: #a93c17; }
+.cell.curse .top { fill: var(--plum); }
+.cell.curse .edge { fill: #57339c; }
+.cell.amulet .top { fill: var(--mint); }
+.cell.amulet .edge { fill: #0b7a5e; }
+.cell.exit .top { fill: #123b45; }
+.cell.exit .edge { fill: #04161b; }
+.cell.known.open .top { stroke: #fff; stroke-width: 3; }
+.cell.explored .top { fill: #fffaf0; stroke: none; }
+.cell.explored .edge { fill: #cbb98f; }
+.cell.explored .icon { stroke-width: 2.6; }
+.cell.explored.treasure .icon { stroke: #8a6100; }
+.cell.explored.water .icon { stroke: #0f69ad; }
+.cell.explored.trap .icon { stroke: #b23c12; }
+.cell.explored.curse .icon { stroke: #6638bb; }
+.cell.explored.amulet .icon { stroke: #08785a; }
+.cell.explored.exit .icon { stroke: #123b45; }
+.cell.last .top { stroke: var(--main); stroke-width: 5; }
 .cell[role=button] { cursor: pointer; }
-.cell[role=button]:hover polygon { fill: #76a963; }
-.cell.mine polygon, .cell.mine:hover polygon { fill: #8fc27a; stroke: var(--treasure); stroke-width: 5; }
-.cell, .cell:focus-visible { outline: none; }
-.cell:focus-visible polygon { stroke: var(--water); stroke-width: 6; }
-.cell .icon { width: auto; height: auto; overflow: visible; }
-.cell.explored .icon { color: #6d4a12; }
-.cell.explored.water .icon { color: #0b6795; }
-.cell.explored.trap .icon { color: #a83d0c; }
-.cell.explored.curse .icon { color: #6b35a5; }
-.cell.explored.amulet .icon { color: #0c7350; }
-.cell.explored.exit .icon { color: var(--ink); }
-.word { text-anchor: middle; font-weight: 700; fill: var(--ink); }
-.mark { text-anchor: middle; font-size: 14px; font-weight: 700; fill: #10240c; pointer-events: none; }
-.known:not(.explored) .mark { fill: #fff; }
-
-#panel { width: 100%; max-width: 560px; margin: auto; }
-#news { margin: 0 0 .3rem; font-weight: 700; }
-#news:empty, #error:empty { display: none; }
-#news.treasure, #news.won { color: var(--treasure); }
-#news.water { color: var(--water); }
-#news.trap, #news.lost { color: #ff9a68; }
-#news.curse { color: var(--curse); }
-#news.amulet { color: var(--amulet); }
-#news.won, #news.lost { font-size: 1.25rem; }
-#error { color: #ffb08a; }
-.clue-word { display: block; font-size: 1.7rem; line-height: 1.2; color: var(--paper); overflow-wrap: anywhere; }
-#clue-form { display: flex; gap: .5rem; margin-bottom: .7rem; }
-#clue-form button { flex: none; }
-.actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .7rem; }
-.actions > .primary { flex: 1; }
-.actions.small button { border-color: var(--line); font-size: .9rem; }
-#crew { color: var(--dim); font-size: .9rem; overflow-wrap: anywhere; }
-@media (min-width: 900px) {
-  #game { grid-template-columns: minmax(0, 1fr) 360px; grid-template-rows: auto 1fr; column-gap: 1.5rem; min-height: 100dvh; }
-  #board { grid-row: 1 / 3; max-height: calc(100dvh - 1.6rem); }
-  #tracker { grid-column: 2; grid-row: 1; justify-content: start; padding-top: 1rem; }
-  #panel { grid-column: 2; margin: 0; }
+.cell.mine .top { stroke: #0d2b33; stroke-width: 5; }
+.cell:focus-visible .top { stroke: var(--focus); stroke-width: 6; }
+.word { text-anchor: middle; font-weight: 700; fill: #0d2b33; }
+.mark { text-anchor: middle; font-size: 17px; font-weight: 800; fill: #0d2b33; }
+.mark-back { stroke: #0d2b33; stroke-width: 2.5; }
+@media (hover: hover) { .cell[role=button]:hover .top { fill: #b4e87a; } }
+@media (prefers-reduced-motion: no-preference) {
+  .cell.new .tile { animation: drop .45s cubic-bezier(.3, 1.5, .5, 1); }
+  @keyframes drop { from { transform: translateY(-46px) scale(1.15); opacity: 0; } }
 }
 
-dialog { width: min(480px, calc(100vw - 1.5rem)); padding: 1rem; border: 1px solid var(--line); border-radius: 12px; background: var(--sea); color: inherit; }
-dialog::backdrop { background: rgb(0 0 0 / .6); }
-dialog .card { border: 0; padding: 0; }
-@media (prefers-reduced-motion: no-preference) {
-  .cell polygon { transition: fill .15s; }
+.landmarks #news { margin-bottom: .3rem; font-weight: 700; }
+.landmarks #news:empty { display: none; }
+.landmarks #news:is(.won, .lost) { font-size: 1.4rem; font-weight: 800; line-height: 1.2; }
+.landmarks #news:is(.won, .treasure, .amulet, .water) { color: var(--good); }
+.landmarks #news:is(.lost, .trap, .curse) { color: var(--bad); }
+.clue-word { display: block; font-size: 2.1rem; font-weight: 800; line-height: 1.15; letter-spacing: -.02em; overflow-wrap: anywhere; }
+@media (min-width: 900px) {
+  #table.landmarks { display: grid; grid-template-columns: minmax(0, 1fr) 370px; grid-template-rows: auto 1fr; column-gap: 1.5rem; }
+  .landmarks #board { grid-row: 1 / 3; max-height: calc(100dvh - 130px); }
+  .landmarks #tracker { grid-column: 2; justify-content: start; }
+  .landmarks #panel { grid-column: 2; align-self: start; }
 }

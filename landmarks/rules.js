@@ -1,5 +1,7 @@
 // Game rules. No page code here, so this runs in tests too.
 
+import { shuffle } from '../shared/random.js';
+
 export const START_TILES = 7;
 export const MAX_WORD = 20;
 
@@ -30,15 +32,6 @@ export const isOpenCell = (words, key) =>
   CELL_SET.has(key) && !words[key] && neighbors(key).some((k) => words[k]);
 
 // ---- Map cards ----
-
-function shuffle(list, random) {
-  const a = [...list];
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
 
 // Shortest safe way from the explored cells to a target.
 function safePath(map, explored, target) {

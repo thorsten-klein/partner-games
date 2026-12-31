@@ -2,21 +2,95 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Partner games</title>
-  <style>
-    body { margin: 0; padding: 2rem 1.2rem; background: #0f3d4c; color: #e9f1ea; font: 18px/1.5 "Avenir Next", "Segoe UI", sans-serif; }
-    main { max-width: 520px; margin: auto; }
-    a { color: #f0b429; font-size: 1.4rem; font-weight: 700; }
-    ul { padding: 0; list-style: none; }
-  </style>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#d5f0ea">
+  <title>Partner Games</title>
+  <link rel="icon" href="logo.svg">
+  <link rel="preload" href="shared/fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="shared/table.css">
+  <link rel="stylesheet" href="shared/games.css">
+  <link rel="stylesheet" href="landmarks/style.css">
+  <script>
+    // Sets the look before the first paint.
+    function applyLook() {
+      const look = localStorage.getItem('look') || 'auto';
+      const dark = look === 'dark' || (look === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.dataset.look = dark ? 'dark' : 'light';
+      document.querySelector('meta[name=theme-color]').content = dark ? '#0b2228' : '#d5f0ea';
+    }
+    applyLook();
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyLook);
+  </script>
+  <script type="module" src="main.js"></script>
 </head>
 <body>
-  <main>
-    <h1>Partner games</h1>
-    <ul>
-      <li><a href="landmarks/">Landmarks</a><br>Guide your team over an island with one-word clues.</li>
-    </ul>
+  <header id="topbar">
+    <button id="back" class="icon-button" type="button" aria-label="Back" hidden></button>
+    <div id="brand"><img id="brand-logo" src="logo.svg" alt=""><strong id="brand-name">Partner Games</strong></div>
+    <nav aria-label="Tools">
+      <button id="show-players" class="icon-button" type="button" aria-label="Players" title="Players" hidden></button>
+      <button id="help" class="icon-button" type="button" aria-label="Rules" title="Rules" hidden></button>
+      <button id="fullscreen" class="icon-button" type="button" aria-label="Full screen" title="Full screen" hidden></button>
+      <button id="settings" class="icon-button" type="button" aria-label="Settings" title="Settings"></button>
+    </nav>
+  </header>
+
+  <main id="no-server" class="page narrow" hidden>
+    <h1>One step is missing</h1>
+    <p>The games cannot run from a file. They need a web server.</p>
+    <p>Run <code>npm start</code> in the project folder. Then open
+      <a href="http://localhost:8000/">localhost:8000</a>.</p>
   </main>
+  <script>
+    // Browsers block module scripts on file:// pages.
+    document.getElementById('no-server').hidden = location.protocol !== 'file:';
+  </script>
+
+  <main id="lobby" class="page" hidden>
+    <h1>Who is playing?</h1>
+    <section id="lobby-pairing" class="panel" aria-label="Invite players"></section>
+    <form id="lobby-form" class="panel">
+      <label class="field">Your name <input id="host-name" maxlength="14" autocomplete="off"></label>
+      <ul class="player-list"></ul>
+    </form>
+    <div class="tools center"><button id="all-games" type="button">Show all games</button></div>
+    <p id="lobby-hint" role="status"></p>
+    <div class="cta"><button id="to-menu" form="lobby-form" class="primary">Choose a game</button></div>
+  </main>
+
+  <main id="menu" class="page" hidden>
+    <h1>Choose a game</h1>
+    <div class="tools"><button id="history" type="button">Game history</button><button id="import" type="button">Import game</button></div>
+    <div id="games"></div>
+  </main>
+
+  <main id="setup" class="page narrow" hidden>
+    <div id="setup-head"></div>
+    <form id="setup-form">
+      <div id="options"></div>
+      <div class="cta"><button id="start" class="primary">Start game</button></div>
+    </form>
+  </main>
+
+  <main id="join" class="page narrow" hidden>
+    <h1 id="join-title">Join the game</h1>
+    <form id="join-form" class="panel">
+      <label class="field">Your name <input id="guest-name" maxlength="14" autocomplete="off" required></label>
+      <button class="primary wide">Join</button>
+    </form>
+    <section id="join-pairing" class="panel" hidden></section>
+    <p id="join-status" role="status" hidden></p>
+  </main>
+
+  <main id="game" hidden>
+    <div id="table"></div>
+    <div id="after" class="cta" hidden></div>
+  </main>
+
+  <footer id="footer">
+    <div id="crew" aria-label="Players"></div>
+    <button id="about" class="quiet" type="button">About</button>
+  </footer>
 </body>
 </html>

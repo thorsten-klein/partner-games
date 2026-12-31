@@ -72,6 +72,71 @@ export function unpackSdp(code, type) {
   ].join('\r\n');
 }
 
+// ---- Short codes ----
+//
+// The login (ICE name and password) is made from the certificate print.
+// So the code only needs the print and the packed addresses.
+
+const toUrl64 = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const fromUrl64 = (text) => [...atob(text.replace(/-/g, '+').replace(/_/g, '/'))].map((c) => c.charCodeAt(0));
+const loginOf = (print) => {
+  const text = print.replace(/-/g, '+').replace(/_/g, '/');
+  return [text.slice(0, 8), text.slice(8, 40)];
+};
+const setLogin = (sdp, [ufrag, pwd]) => sdp
+  .replace(/^a=ice-ufrag:.*$/gm, `a=ice-ufrag:${ufrag}`)
+  .replace(/^a=ice-pwd:.*$/gm, `a=ice-pwd:${pwd}`);
+
+// Falls back to the long code if something does not fit.
+export function shortCode(sdp) {
+  const long = packSdp(sdp);
+  const [ufrag, pwd, print, list] = long.split('~');
+  const login = loginOf(print);
+  if (ufrag !== login[0] || pwd !== login[1]) return long;
+  const bytes = [];
+  let count = 0;
+  for (const text of list ? list.split(',') : []) {
+    const [port, ip] = [Number(text.slice(0, text.indexOf('-'))), text.slice(text.indexOf('-') + 1)];
+    const name = ip[0] === 'm';
+    if ((!name && !/^\d+\.\d+\.\d+\.\d+$/.test(ip)) || count === 4) continue;
+    count += 1;
+    bytes.push(name ? 1 : 0, port >> 8, port & 255,
+      ...(name ? ip.slice(1).match(/../g).map((h) => parseInt(h, 16)) : ip.split('.').map(Number)));
+  }
+  if (list && !count) return long; // only IPv6
+  return print + toUrl64(bytes);
+}
+
+// Turns a short code into a long one.
+export function longCode(code) {
+  if (code.includes('~')) return code;
+  const print = code.slice(0, 43);
+  if (!FINGERPRINT.test(print) || !/^[A-Za-z0-9_-]*$/.test(code)) throw new Error('Bad code');
+  const bytes = fromUrl64(code.slice(43));
+  const list = [];
+  while (bytes.length) {
+    const [name, high, low] = bytes.splice(0, 3);
+    const size = name ? 16 : 4;
+    const ip = bytes.splice(0, size);
+    if (name > 1 || ip.length < size) throw new Error('Bad address in code');
+    list.push(`${high * 256 + low}-${name ? `m${ip.map((n) => n.toString(16).padStart(2, '0')).join('')}` : ip.join('.')}`);
+  }
+  return [...loginOf(print), print, list.join(',')].join('~');
+}
+
+const ID = 4; // a reply starts with this much of the offer
+export const splitReply = (reply) => [reply.slice(0, ID), reply.slice(ID)];
+
+async function setShortLogin(pc, { type, sdp }) {
+  const print = toBase64(sdp.match(/^a=fingerprint:sha-256 (\S+)/im)[1]);
+  try {
+    await pc.setLocalDescription({ type, sdp: setLogin(sdp, loginOf(print)) });
+  } catch {
+    // This browser wants its own login. The code gets longer then.
+    await pc.setLocalDescription({ type, sdp });
+  }
+}
+
 // ---- Connection ----
 
 function gathered(pc, ms = 2000) {
@@ -118,12 +183,12 @@ export async function createOffer() {
   const pc = new RTCPeerConnection();
   const channel = pc.createDataChannel('game');
   const peer = wrap(pc, channel);
-  await pc.setLocalDescription(await pc.createOffer());
+  await setShortLogin(pc, await pc.createOffer());
   await gathered(pc);
-  const code = packSdp(pc.localDescription.sdp);
+  const code = shortCode(pc.localDescription.sdp);
   return {
     code,
-    id: code.split('~')[0],
+    id: splitReply(code)[0],
     cancel: () => pc.close(),
     async accept(answer, ms = 20000) {
       const open = new Promise((done, fail) => {
@@ -135,7 +200,7 @@ export async function createOffer() {
       });
       open.catch(() => {});
       try {
-        await pc.setRemoteDescription({ type: 'answer', sdp: unpackSdp(answer, 'answer') });
+        await pc.setRemoteDescription({ type: 'answer', sdp: unpackSdp(longCode(answer), 'answer') });
         return await open;
       } catch (error) {
         pc.close();
@@ -158,8 +223,119 @@ export async function createAnswer(offer, { onopen, onfail }) {
   pc.addEventListener('connectionstatechange', () => {
     if (pc.connectionState === 'failed' && !opened) { pc.close(); onfail(); }
   });
-  await pc.setRemoteDescription({ type: 'offer', sdp: unpackSdp(offer, 'offer') });
-  await pc.setLocalDescription(await pc.createAnswer());
+  await pc.setRemoteDescription({ type: 'offer', sdp: unpackSdp(longCode(offer), 'offer') });
+  await setShortLogin(pc, await pc.createAnswer());
   await gathered(pc);
-  return { code: `${offer.split('~')[0]}~${packSdp(pc.localDescription.sdp)}` };
+  return { code: splitReply(offer)[0] + shortCode(pc.localDescription.sdp) };
+}
+
+// ---- Coming back after a refresh, without a new scan ----
+//
+// A refresh ends the link. So while two devices are linked, each one keeps
+// spare connections open and sends the other a ticket for each.
+// After a refresh, a device uses a ticket to reach the spare on the other side.
+// For this, the spare must know the answer in advance: the ticket sets the
+// ICE name and password, and the certificate is kept in the browser.
+
+let certificate; // promise, one per browser
+
+function openStore() {
+  return new Promise((done, fail) => {
+    const request = indexedDB.open('partner-games', 1);
+    request.onupgradeneeded = () => request.result.createObjectStore('keys');
+    request.onsuccess = () => done(request.result);
+    request.onerror = () => fail(request.error);
+  });
+}
+
+const asPromise = (request) => new Promise((done, fail) => {
+  request.onsuccess = () => done(request.result);
+  request.onerror = () => fail(request.error);
+});
+
+async function loadCertificate() {
+  const db = await openStore();
+  const saved = await asPromise(db.transaction('keys').objectStore('keys').get('certificate'));
+  const day = 24 * 60 * 60 * 1000;
+  if (saved && saved.expires > Date.now() + day) return saved;
+  const fresh = await RTCPeerConnection.generateCertificate({
+    name: 'ECDSA', namedCurve: 'P-256', expires: 90 * day,
+  });
+  await asPromise(db.transaction('keys', 'readwrite').objectStore('keys').put(fresh, 'certificate'));
+  return fresh;
+}
+
+const getCertificate = () => (certificate ??= loadCertificate());
+
+// The short print of our certificate. The other side needs it for its spares.
+export async function ownPrint() {
+  const pc = new RTCPeerConnection({ certificates: [await getCertificate()] });
+  pc.createDataChannel('x');
+  const { sdp } = await pc.createOffer();
+  pc.close();
+  return toBase64(sdp.match(/^a=fingerprint:sha-256 (\S+)/im)[1]);
+}
+
+const randomText = (length) =>
+  Array.from(crypto.getRandomValues(new Uint8Array(length)), (n) => (n % 36).toString(36)).join('');
+
+// Firefox drops a spare that hears nothing for 5 seconds.
+// So there a spare only starts to listen when the link is lost.
+const LISTEN_LATE = /Firefox/.test(globalThis.navigator?.userAgent ?? '');
+
+// Keeps a connection open for the device with this print.
+export async function createSpare(print, { onopen, onfail }) {
+  const pc = new RTCPeerConnection();
+  const channel = pc.createDataChannel('game');
+  const peer = wrap(pc, channel);
+  const login = `${randomText(8)}~${randomText(24)}`;
+  let listening = false;
+  const spare = {
+    ticket: null,
+    dead: false,
+    cancel() { spare.dead = true; pc.close(); },
+    async listen() {
+      if (listening || spare.dead) return;
+      listening = true;
+      await pc.setRemoteDescription({ type: 'answer', sdp: unpackSdp(`${login}~${print}~`, 'answer') });
+    },
+  };
+  channel.addEventListener('open', () => { spare.dead = true; onopen(peer); });
+  pc.addEventListener('connectionstatechange', () => {
+    if (pc.connectionState === 'failed' && !spare.dead) { spare.dead = true; onfail(); }
+  });
+  await pc.setLocalDescription(await pc.createOffer());
+  await gathered(pc);
+  if (!LISTEN_LATE) await spare.listen();
+  spare.ticket = `${login}~${packSdp(pc.localDescription.sdp)}`;
+  return spare;
+}
+
+// Uses a ticket. Gives the peer, or fails after `ms`.
+export async function redeem(ticket, ms = 6000) {
+  const [ufrag, pwd, ...offer] = ticket.split('~');
+  if (!ICE.test(ufrag) || !ICE.test(pwd)) throw new Error('Bad ticket');
+  const pc = new RTCPeerConnection({ certificates: [await getCertificate()] });
+  try {
+    const opened = new Promise((done, fail) => {
+      pc.addEventListener('datachannel', ({ channel }) => {
+        const peer = wrap(pc, channel);
+        if (channel.readyState === 'open') done(peer);
+        else channel.addEventListener('open', () => done(peer));
+      });
+      pc.addEventListener('connectionstatechange', () => {
+        if (pc.connectionState === 'failed') fail(new Error('No connection'));
+      });
+      setTimeout(() => fail(new Error('No connection')), ms);
+    });
+    opened.catch(() => {});
+    await pc.setRemoteDescription({ type: 'offer', sdp: unpackSdp(offer.join('~'), 'offer') });
+    const answer = await pc.createAnswer();
+    const sdp = setLogin(answer.sdp, [ufrag, pwd]);
+    await pc.setLocalDescription({ type: 'answer', sdp });
+    return await opened;
+  } catch (error) {
+    pc.close();
+    throw error;
+  }
 }

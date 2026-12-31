@@ -1,0 +1,148 @@
+// The Gang: poker together. Take chips to show who has the best hand.
+import { shuffle } from '../shared/random.js';
+
+export const SUITS = ['spade', 'heart', 'club', 'diamond'];
+export const ROUNDS = 4; // cards on the table: 0, 3, 4, 5
+const GOAL = 3;
+
+const DECK = SUITS.flatMap((suit) => Array.from({ length: 13 }, (_, i) => ({ suit, rank: i + 2 })));
+
+export function newGame({ players, maxAlarms = GOAL, random = Math.random }) {
+  const state = { players, vaults: 0, alarms: 0, maxAlarms, heist: 0, phase: 'chips' }; // chips -> reveal -> chips ... -> over
+  newHeist(state, random);
+  return state;
+}
+
+function newHeist(state, random) {
+  const deck = shuffle(DECK, random);
+  Object.assign(state, {
+    heist: state.heist + 1,
+    phase: 'chips',
+    round: 0,
+    hands: Object.fromEntries(state.players.map((id) => [id, deck.splice(0, 2)])),
+    river: deck.splice(0, 5),
+    chips: {}, // player -> number, 1 is the weakest hand
+    history: [], // chips of the earlier rounds
+    ready: [],
+    result: null, // { success, order: [{ player, chip, name, ok }] }
+  });
+}
+
+export const tableCards = (state) => state.river.slice(0, [0, 3, 4, 5][state.round]);
+
+// ---- Poker hands ----
+
+const NAMES = ['High card', 'Pair', 'Two pairs', 'Three of a kind', 'Straight', 'Flush',
+  'Full house', 'Four of a kind', 'Straight flush'];
+
+function rankFive(cards) {
+  const ranks = cards.map((c) => c.rank).sort((a, b) => b - a);
+  const count = {};
+  for (const r of ranks) count[r] = (count[r] ?? 0) + 1;
+  const groups = Object.entries(count).map(([r, n]) => [n, Number(r)]).sort((a, b) => b[0] - a[0] || b[1] - a[1]);
+  const flush = cards.every((c) => c.suit === cards[0].suit);
+  const low = ranks.join() === '14,5,4,3,2'; // ace, 2, 3, 4, 5
+  const straight = groups.length === 5 && (ranks[0] - ranks[4] === 4 || low);
+  const shape = groups.map(([n]) => n).join('');
+  let type = { 41: 7, 32: 6, 311: 3, 221: 2, 2111: 1 }[shape] ?? 0;
+  if (flush) type = Math.max(type, 5);
+  if (straight) type = flush ? 8 : 4;
+  return [type, ...(low ? [5] : groups.map(([, r]) => r))];
+}
+
+export function compareHands(a, b) {
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) - (b[i] ?? 0);
+  }
+  return 0;
+}
+
+// The best five of all cards.
+export function bestHand(cards) {
+  if (cards.length < 5) {
+    const ranks = cards.map((c) => c.rank).sort((a, b) => b - a);
+    return ranks[0] === ranks[1] ? [1, ...ranks] : [0, ...ranks];
+  }
+  let best = null;
+  const pick = (from, chosen) => {
+    if (chosen.length === 5) {
+      const rank = rankFive(chosen);
+      if (!best || compareHands(rank, best) > 0) best = rank;
+      return;
+    }
+    for (let i = from; i <= cards.length - (5 - chosen.length); i++) pick(i + 1, [...chosen, cards[i]]);
+  };
+  pick(0, []);
+  return best;
+}
+
+export const handName = (hand) => NAMES[hand[0]];
+
+// ---- Actions ----
+
+function reveal(state) {
+  const order = state.players
+    .map((player) => ({ player, chip: state.chips[player], hand: bestHand([...state.hands[player], ...state.river]) }))
+    .sort((a, b) => a.chip - b.chip)
+    .map((entry, i, all) => ({
+      player: entry.player,
+      chip: entry.chip,
+      name: handName(entry.hand),
+      // Equal hands may stand in any order.
+      ok: i === 0 || compareHands(entry.hand, all[i - 1].hand) >= 0,
+    }));
+  const success = order.every((entry) => entry.ok);
+  state.result = { success, order };
+  state.phase = 'reveal';
+  if (success) state.vaults += 1;
+  else state.alarms += 1;
+}
+
+export function act(state, player, action, random = Math.random) {
+  if (!state.players.includes(player)) return 'You can join the next game.';
+  switch (action.t) {
+    case 'take': {
+      const { chip } = action;
+      if (state.phase !== 'chips') return 'Not now.';
+      if (!Number.isInteger(chip) || chip < 1 || chip > state.players.length) return 'Pick a chip.';
+      const owner = state.players.find((id) => state.chips[id] === chip);
+      if (owner) delete state.chips[owner];
+      if (owner !== player) state.chips[player] = chip; // a tap on your own chip gives it back
+      state.ready = [];
+      return null;
+    }
+    case 'ready': {
+      if (state.phase !== 'chips') return 'Not now.';
+      if (state.players.some((id) => !state.chips[id])) return 'First all players need a chip.';
+      if (!state.ready.includes(player)) state.ready.push(player);
+      if (state.ready.length < state.players.length) return null;
+      state.ready = [];
+      if (state.round === ROUNDS - 1) reveal(state);
+      else {
+        state.history.push(state.chips);
+        state.chips = {};
+        state.round += 1;
+      }
+      return null;
+    }
+    case 'next':
+      if (state.phase !== 'reveal') return 'Not now.';
+      if (state.vaults === GOAL || state.alarms === state.maxAlarms) state.phase = 'over';
+      else newHeist(state, random);
+      return null;
+    default:
+      return 'Unknown action.';
+  }
+}
+
+export function viewFor(state, player) {
+  const { hands, river, ...open } = state;
+  const all = state.phase !== 'chips';
+  const table = tableCards(state);
+  return {
+    ...open,
+    table,
+    hands: Object.fromEntries(state.players.map((id) => [id, all || id === player ? hands[id] : null])),
+    mine: hands[player] ? handName(bestHand([...hands[player], ...table])) : null,
+  };
+}

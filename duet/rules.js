@@ -1,0 +1,138 @@
+// Codenames Duet: two sides. Each side sees its own key and gives clues for it.
+import { shuffle } from '../shared/random.js';
+
+// How the two keys fit together: a = agent, k = killer, n = nobody.
+const PAIRS = [['aa', 3], ['an', 5], ['na', 5], ['ak', 1], ['ka', 1], ['kk', 1], ['kn', 1], ['nk', 1], ['nn', 7]];
+export const AGENTS = 15;
+export const TURNS = 9;
+
+export function newGame({ players, words, turns = TURNS, random = Math.random }) {
+  const pairs = shuffle(PAIRS.flatMap(([pair, n]) => Array(n).fill(pair)), random);
+  return {
+    sides: Object.fromEntries(players.map((id, i) => [id, i % 2])),
+    words: shuffle(words, random).slice(0, 25),
+    keys: [0, 1].map((side) => pairs.map((pair) => pair[side])),
+    found: Array(25).fill(false),
+    // Wrong guesses, per side that gave the clue.
+    missed: [Array(25).fill(false), Array(25).fill(false)],
+    turns,
+    maxTurns: turns,
+    giver: 0, // side that gives the clue
+    phase: 'clue', // clue -> guess -> clue ... -> sudden -> over
+    clue: null, // { word, number }
+    guesses: 0,
+    picks: {}, // player -> word index, shown to all
+    news: null,
+    won: false,
+  };
+}
+
+export const leftFor = (state, side) =>
+  state.keys[side].filter((type, i) => type === 'a' && !state.found[i]).length;
+
+const plain = (word) => word.toLocaleLowerCase();
+
+export function checkClue(state, word) {
+  if (!word) return 'Enter a word.';
+  if (word.length > 24 || !/^\p{L}[\p{L}\p{M}\p{N}'’-]*$/u.test(word)) return 'Use one single word.';
+  const clash = state.words.find((other, i) => !state.found[i]
+    && (plain(other).includes(plain(word)) || plain(word).includes(plain(other))));
+  return clash ? `“${clash}” is on the table. Do not use it or parts of it.` : null;
+}
+
+function endTurn(state) {
+  state.turns -= 1;
+  state.clue = null;
+  state.guesses = 0;
+  state.picks = {};
+  if (state.turns === 0) {
+    state.phase = 'sudden';
+    return;
+  }
+  state.phase = 'clue';
+  const other = 1 - state.giver;
+  if (leftFor(state, other)) state.giver = other;
+}
+
+function guess(state, player, i) {
+  // In the last round both sides may guess, each with the key of the other side.
+  const giver = 1 - state.sides[player];
+  const type = state.keys[giver][i];
+  state.picks = {};
+  state.news = { by: player, word: state.words[i], type };
+  if (type === 'a') {
+    state.found[i] = true;
+    state.guesses += 1;
+    if (state.found.filter(Boolean).length === AGENTS) {
+      state.phase = 'over';
+      state.won = true;
+    } else if (state.phase === 'guess' && !leftFor(state, giver)) endTurn(state);
+    return;
+  }
+  state.missed[giver][i] = true;
+  if (type === 'k' || state.phase === 'sudden') {
+    state.phase = 'over';
+    state.news.end = type === 'k' ? 'killer' : 'time';
+  } else endTurn(state);
+}
+
+export function act(state, player, action) {
+  const side = state.sides[player];
+  if (side === undefined) return 'You can join the next game.';
+  const guessing = state.phase === 'sudden' || (state.phase === 'guess' && side !== state.giver);
+  switch (action.t) {
+    case 'clue': {
+      if (state.phase !== 'clue' || side !== state.giver) return 'Not now.';
+      const word = String(action.word ?? '').trim();
+      const number = Number(action.number);
+      const error = checkClue(state, word);
+      if (error) return error;
+      if (!Number.isInteger(number) || number < 0 || number > 9) return 'Pick a number from 0 to 9.';
+      Object.assign(state, { clue: { word, number }, phase: 'guess', guesses: 0, picks: {}, news: null });
+      return null;
+    }
+    case 'pick': {
+      const { i } = action;
+      if (!guessing) return 'Not now.';
+      if (!canGuess(state, side, i)) return 'Pick another word.';
+      if (state.picks[player] === i) delete state.picks[player];
+      else state.picks[player] = i;
+      return null;
+    }
+    case 'guess':
+      if (!guessing) return 'Not now.';
+      if (state.picks[player] !== action.i || !canGuess(state, side, action.i)) return 'Pick a word first.';
+      guess(state, player, action.i);
+      return null;
+    case 'stop':
+      if (state.phase !== 'guess' || side === state.giver) return 'Not now.';
+      if (!state.guesses) return 'You must guess at least once.';
+      state.news = null;
+      endTurn(state);
+      return null;
+    default:
+      return 'Unknown action.';
+  }
+}
+
+export const canGuess = (state, side, i) =>
+  Number.isInteger(i) && i >= 0 && i < 25 && !state.found[i] && !state.missed[1 - side][i];
+
+export function viewFor(state, player) {
+  const side = state.sides[player];
+  const { keys, ...open } = state;
+  const over = state.phase === 'over';
+  return {
+    ...open,
+    side: side ?? null,
+    keys: keys.map((key, i) => (over || i === side ? key : null)),
+    left: [leftFor(state, 0), leftFor(state, 1)],
+  };
+}
+
+export function removePlayer(state, player) {
+  const side = state.sides[player];
+  delete state.sides[player];
+  delete state.picks[player];
+  return side === undefined || Object.values(state.sides).includes(side);
+}

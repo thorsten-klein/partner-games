@@ -1,0 +1,95 @@
+// Small shared parts: modals, player badges, icons.
+
+export function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+
+// Shows a modal. Resolves with the value of the clicked button,
+// or null if it is closed in another way.
+// `body` is a text or an element.
+export function modal({ title, body = '', actions = [{ label: 'OK', value: true, primary: true }], className = '' }) {
+  return new Promise((done) => {
+    let result = null;
+    const heading = el('h2', { textContent: title, id: `modal-${Math.random().toString(36).slice(2)}` });
+    const close = el('button', { type: 'button', className: 'icon-button', innerHTML: iconSvg('close') });
+    close.setAttribute('aria-label', 'Close');
+    const dialog = el('dialog', { className: `modal ${className}` },
+      el('header', {}, heading, close),
+      el('div', { className: 'modal-body' }, typeof body === 'string' ? el('p', { textContent: body }) : body));
+    dialog.setAttribute('aria-labelledby', heading.id);
+    if (actions.length) {
+      dialog.append(el('footer', {}, ...actions.map(({ label, value, primary, danger }) =>
+        el('button', {
+          type: 'button',
+          textContent: label,
+          className: primary ? 'primary' : danger ? 'danger' : '',
+          autofocus: Boolean(primary),
+          onclick: () => { result = value; dialog.close(); },
+        }))));
+    }
+    close.onclick = () => dialog.close();
+    // A click on the dark area around the modal closes it.
+    dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
+    dialog.addEventListener('close', () => { dialog.remove(); done(result); });
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+}
+
+// Shows a short message for a moment.
+export function toast(text) {
+  document.querySelector('.toast')?.remove();
+  const note = el('p', { className: 'toast', textContent: text });
+  note.setAttribute('role', 'status');
+  // An open modal covers the page, so the message must be inside of it.
+  ([...document.querySelectorAll('dialog[open]')].at(-1) ?? document.body).append(note);
+  setTimeout(() => note.remove(), 2200);
+}
+
+export async function copyText(text, done = 'Copied') {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    // Pages without https have no clipboard. This old way still works.
+    const field = el('textarea', { value: text, readOnly: true, className: 'copy-field' });
+    ([...document.querySelectorAll('dialog[open]')].at(-1) ?? document.body).append(field);
+    field.select();
+    const ok = document.execCommand('copy');
+    field.remove();
+    if (!ok) return toast('Copy did not work');
+  }
+  toast(done);
+}
+
+export function closeModals() {
+  for (const dialog of document.querySelectorAll('dialog.modal')) dialog.close();
+}
+
+const COLORS = ['#ffb84d', '#7cc6fe', '#ff94a6', '#9ddb7e', '#c9a4ff', '#5fd6c4', '#ffe066', '#f7a8e4'];
+
+// Each player keeps one color, also on the board.
+export const playerColor = (players, id) =>
+  COLORS[Math.max(0, players.findIndex((p) => p.id === id)) % COLORS.length];
+
+export const initial = (name) => [...name][0]?.toUpperCase() ?? '?';
+
+export function badge(players, player) {
+  const node = el('span', { className: 'badge', textContent: initial(player.name) });
+  node.style.setProperty('--color', playerColor(players, player.id));
+  node.setAttribute('aria-hidden', 'true');
+  return node;
+}
+
+const ICONS = {
+  back: 'M15 5l-7 7 7 7',
+  close: 'M6 6l12 12M18 6 6 18',
+  help: 'M9 9a3 3 0 1 1 4.200 2.700c-.900.400-1.200 1-1.200 2M12 17v.010M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',
+  players: 'M9 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM2.500 20c0-3.500 2.500-6 6.500-6s6.500 2.500 6.500 6M19 8v6M16 11h6',
+  settings: 'M4 7h9M19 7h1M4 17h1M11 17h9M16 9.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5zM8 19.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z',
+  full: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
+  small: 'M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5',
+};
+export const iconSvg = (name) =>
+  `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[name]}"/></svg>`;

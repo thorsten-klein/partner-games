@@ -1,76 +1,63 @@
-// Pairing screens for host and guest. Any game can use them.
-import { createOffer, createAnswer } from './link.js';
+// Pairing screens for host and guest.
+import { createAnswer, createOffer, splitReply } from './link.js';
 import { qrSvg, startScanner } from './qr.js';
+import { copyText, el, modal } from './ui.js';
 
 const MAX_PENDING = 3; // old codes that still work
 
-function el(tag, props = {}, ...children) {
-  const node = Object.assign(document.createElement(tag), props);
-  node.append(...children);
-  return node;
-}
+const button = (className, textContent, onclick) => el('button', { type: 'button', className, textContent, onclick });
 
-function textField(label, value) {
-  const input = el('input', { value, readOnly: true });
-  input.addEventListener('focus', () => input.select());
-  return { input, row: el('label', { className: 'field' }, label, input) };
+const step = (number, text) => el('p', { className: 'step' },
+  el('b', { textContent: number }), el('span', { textContent: text }));
+
+// Opens the share menu of the phone. Not all browsers have one.
+const shareButton = (label, data) => (navigator.share
+  ? [button('', label, () => navigator.share(data()).catch(() => {}))] : []);
+
+// A QR code. A click shows it as big as possible, a second click copies its text.
+function qrView(label, copied) {
+  let text = '';
+  const root = el('button', { type: 'button', className: 'qr' });
+  root.setAttribute('aria-label', `${label}. Make it bigger.`);
+  root.onclick = () => {
+    const big = el('button', { type: 'button', className: 'qr-big', onclick: () => copyText(text, copied) }, qrSvg(text, label));
+    big.setAttribute('aria-label', 'Copy');
+    modal({ title: label, body: big, actions: [], className: 'qr-modal' });
+  };
+  return {
+    root,
+    text: () => text,
+    copy: () => copyText(text, copied),
+    show(next) { text = next; root.replaceChildren(qrSvg(text, label)); },
+  };
 }
 
 // The guest's link carries the host's code after "#j=".
 export const offerFromUrl = () => location.hash.match(/^#j=(.+)$/)?.[1] ?? null;
 
-const isLocal = () => ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
-
 export function hostPanel({ onPeer }) {
   const pending = new Map();
   let current = null;
-  let stopCamera = null;
   let isOpen = false;
-  let cameraWanted = false;
-  let lastCode = '';
 
-  const qrBox = el('div', { className: 'qr' });
-  const video = el('video', { muted: true, playsInline: true, hidden: true });
-  video.setAttribute('playsinline', '');
-  const cameraButton = el('button', { type: 'button', textContent: 'Turn on camera' });
+  const qr = qrView('QR code to join', 'Link copied');
   const status = el('p', { className: 'status' });
   status.setAttribute('role', 'status');
-  const link = textField('Link for them', '');
-  const reply = el('input', { autocomplete: 'off', spellcheck: false });
-  const replyForm = el('form', {},
-    el('label', { className: 'field' }, 'Their reply', reply),
-    el('button', { textContent: 'Connect' }));
-  const address = el('input', {
-    type: 'url',
-    placeholder: `http://192.168.1.20:${location.port || 80}`,
-    value: localStorage.getItem('guest-address') ?? '',
-  });
-
   const root = el('div', { className: 'pairing' },
-    el('div', { className: 'step' },
-      el('p', { textContent: '1. They scan this code with their phone camera.' }), qrBox),
-    el('div', { className: 'step' },
-      el('p', { textContent: '2. Their phone shows a code. Point this camera at it.' }),
-      cameraButton, video),
-    status);
-
-  if (isLocal()) {
-    root.prepend(el('label', { className: 'field warning' },
-      'Phones cannot open “localhost”. Enter an address of this computer that they can open.',
-      address));
-  }
-  root.append(el('details', {},
-    el('summary', { textContent: 'No camera? Send the codes as text' }), link.row, replyForm));
+    el('section', {}, step(1, 'Scan this QR code with another phone'), qr.root,
+      el('div', { className: 'pairing-buttons' }, button('', 'Copy link', qr.copy),
+        ...shareButton('Share link', () => ({ title: 'Partner Games', url: qr.text() })))),
+    el('section', {}, step(2, 'Scan back the response QR code'),
+      el('div', { className: 'pairing-buttons' }, button('primary', 'Scan QR code', scan),
+        button('quiet', 'No camera? Enter response code manually', enterCode)),
+      status));
 
   const say = (text) => { status.textContent = text; };
+  const fail = (title, body) => { say(''); modal({ title, body }); };
 
   function showCode() {
     if (!current) return;
-    let base = location.origin;
-    try { if (isLocal() && address.value) base = new URL(address.value).origin; } catch { /* still typing */ }
-    const url = `${base}${location.pathname}#j=${current.code}`;
-    qrBox.replaceChildren(qrSvg(url, 'QR code to join'));
-    link.input.value = url;
+    qr.show(`${location.origin}${location.pathname}#j=${current.code}`);
   }
 
   async function newCode() {
@@ -87,55 +74,65 @@ export function hostPanel({ onPeer }) {
 
   async function accept(text) {
     const code = text.trim();
-    const cut = code.indexOf('~');
-    const offer = pending.get(code.slice(0, cut));
-    if (cut < 0 || code.includes('#j=')) return say('That is not a reply code.');
-    if (!offer) return say('That code is old. Ask them to scan the code above again.');
+    const [id, answer] = splitReply(code);
+    const offer = pending.get(id);
+    if (code.length < 40 || code.includes('#j=')) return fail('Wrong code', 'This is not a reply code from another player.');
+    if (!offer) return fail('Old code', 'Ask the player to scan your code again.');
     pending.delete(offer.id);
     say('Connecting…');
     if (offer === current) newCode();
     try {
-      onPeer(await offer.accept(code.slice(cut + 1)));
-      say('Connected. The next player can scan now.');
-      reply.value = '';
+      onPeer(await offer.accept(answer));
+      say('Connected. Next player, please.');
     } catch {
-      say('No connection. Are both devices in the same wifi? Scan the new code to try again.');
+      fail('No connection', 'Check that both devices are in the same wifi. Then scan the new code.');
     }
   }
 
-  async function startCamera() {
-    if (stopCamera) return;
+  // Opens the camera in a modal. It closes when it sees a reply code.
+  async function scan() {
     if (!navigator.mediaDevices) {
-      say('The camera needs an https address. You can send the codes as text.');
+      fail('No camera here', 'The camera needs an https address. Enter the response code as text.');
       return;
     }
+    const video = el('video', { muted: true, playsInline: true });
+    const body = el('div', {},
+      el('p', { textContent: 'Point the camera at the code on the other phone.' }),
+      el('div', { className: 'viewfinder' }, video));
+    let open = true;
+    let stop = null;
+    const close = () => body.closest('dialog')?.close();
+    modal({ title: 'Scan QR code', body, actions: [], className: 'scan-modal' }).then(() => { open = false; stop?.(); });
     try {
-      const stop = await startScanner(video, (text) => {
-        if (text === lastCode) return; // the same code stays in view
-        lastCode = text;
+      let seen = false;
+      stop = await startScanner(video, (text) => {
+        if (seen || !open) return;
+        seen = true;
+        close();
         accept(text);
       });
-      if (!isOpen) return stop();
-      stopCamera = stop;
-      cameraWanted = true;
-      video.hidden = false;
-      cameraButton.hidden = true;
+      if (!open) return stop();
+      // With camera access the browser shares its real wifi address.
+      // A new code then connects more easily.
+      await newCode();
     } catch {
-      say('The camera did not start. Allow it in the browser, or send the codes as text.');
+      if (!open) return;
+      close();
+      fail('The camera did not start', 'Allow the camera in your browser. Or enter the response code as text.');
     }
   }
 
-  cameraButton.addEventListener('click', async () => {
-    await startCamera();
-    // With camera access the browser shares its real wifi address.
-    // A new code then connects more easily.
-    if (stopCamera) await newCode();
-  });
-  replyForm.addEventListener('submit', (e) => { e.preventDefault(); accept(reply.value); });
-  address.addEventListener('input', () => {
-    localStorage.setItem('guest-address', address.value);
-    showCode();
-  });
+  async function enterCode() {
+    const reply = el('input', { autocomplete: 'off', spellcheck: false, id: 'reply-code' });
+    const ok = await modal({
+      title: 'Enter response code',
+      body: el('div', {},
+        el('p', { textContent: 'The other player opens your link. Their screen then has a “Copy response” button. Paste that code here.' }),
+        el('label', { className: 'field' }, 'Response code', reply)),
+      actions: [{ label: 'Connect', value: true, primary: true }],
+    });
+    if (ok && reply.value) accept(reply.value);
+  }
 
   return {
     root,
@@ -143,38 +140,26 @@ export function hostPanel({ onPeer }) {
       if (isOpen) return;
       isOpen = true;
       say('');
-      const allowed = await navigator.permissions?.query({ name: 'camera' })
-        .then((p) => p.state === 'granted', () => false);
-      if (cameraWanted || allowed) await startCamera();
-      if (isOpen) await newCode();
+      await newCode();
     },
-    close() {
-      isOpen = false;
-      stopCamera?.();
-      stopCamera = null;
-      video.hidden = true;
-      cameraButton.hidden = false;
-    },
+    close() { isOpen = false; },
   };
 }
 
 export function guestPanel({ offer, onPeer }) {
-  const qrBox = el('div', { className: 'qr' });
-  const reply = textField('Reply', '');
+  const qr = qrView('QR code with your reply', 'Response copied');
   const root = el('div', { className: 'pairing' },
-    el('div', { className: 'step' },
-      el('p', { textContent: 'Show this code to the host’s camera. Keep this page open.' }), qrBox),
-    el('p', { className: 'hint', textContent: 'Nothing happens? Scan the host’s code again.' }),
-    el('details', {}, el('summary', { textContent: 'Send the reply as text' }), reply.row));
+    qr.root,
+    el('div', { className: 'pairing-buttons' }, button('', 'Copy response', qr.copy),
+      ...shareButton('Share response', () => ({ text: qr.text() }))),
+    el('p', { className: 'hint', textContent: 'Nothing happens? Scan the host’s code again.' }));
 
   async function answer() {
     try {
       // The browser may give up while it waits. Then make a new reply.
-      const { code } = await createAnswer(offer, { onopen: onPeer, onfail: answer });
-      qrBox.replaceChildren(qrSvg(code, 'QR code with your reply'));
-      reply.input.value = code;
+      qr.show((await createAnswer(offer, { onopen: onPeer, onfail: answer })).code);
     } catch {
-      root.replaceChildren(el('p', { textContent: 'This link does not work. Scan the host’s code again.' }));
+      modal({ title: 'This link does not work', body: 'Scan the host’s code again.' });
     }
   }
   return { root, open: answer };

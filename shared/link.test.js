@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { packSdp, unpackSdp } from './link.js';
+import { longCode, packSdp, shortCode, unpackSdp } from './link.js';
 
 const print = Array.from({ length: 32 }, (_, i) => (i * 7).toString(16).padStart(2, '0').toUpperCase()).join(':');
 const sdp = [
@@ -26,5 +26,28 @@ test('broken codes are refused', () => {
   const [ufrag, pwd, fp] = packSdp(sdp).split('~');
   for (const code of ['', 'a~b~c~d', `${ufrag}~${pwd}\r\na=x~${fp}~`, `${ufrag}~${pwd}~${fp}~1-evil host`]) {
     assert.throws(() => unpackSdp(code, 'offer'), undefined, code);
+  }
+});
+
+test('short codes give the same connection data', () => {
+  const [, , fp] = packSdp(sdp).split('~');
+  const text = fp.replace(/-/g, '+').replace(/_/g, '/');
+  const own = sdp.replace('ab+/', text.slice(0, 8)).replace('abcdefghijklmnopqrstuvwx', text.slice(8, 40));
+  const code = shortCode(own);
+  assert.ok(!code.includes('~') && code.length <= 43 + 35, code);
+  assert.equal(longCode(code), packSdp(own));
+  const wifi = own.replace(/^.*\.local.*\r\n/m, '');
+  assert.equal(shortCode(wifi).length, 43 + 10);
+  assert.equal(longCode(shortCode(wifi)), packSdp(wifi));
+});
+
+test('a browser with its own login gets the long code', () => {
+  assert.equal(shortCode(sdp), packSdp(sdp));
+  assert.equal(longCode(packSdp(sdp)), packSdp(sdp));
+});
+
+test('broken short codes are refused', () => {
+  for (const code of ['abc', 'x'.repeat(60), `${'a'.repeat(43)}AMNQ`, `${'a'.repeat(43)}<b>`]) {
+    assert.throws(() => unpackSdp(longCode(code), 'offer'), undefined, code);
   }
 });

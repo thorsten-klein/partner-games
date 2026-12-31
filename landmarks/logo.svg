@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-54 -52 108 108">
+  <!-- Three island tiles, one with a treasure -->
+  <defs><path id="h" d="M26 0 13 22.500h-26L-26 0l13-22.500h26z" stroke-width="3" stroke-linejoin="round"/></defs>
+  <g fill="#0f3d3a" stroke="#0f3d3a"><use href="#h" x="-21" y="-19"/><use href="#h" x="-21" y="30"/><use href="#h" x="22" y="6"/></g>
+  <use href="#h" x="-21" y="-26" fill="#9bd65b" stroke="#9bd65b"/>
+  <use href="#h" x="-21" y="23" fill="#fff6e0" stroke="#fff6e0"/>
+  <use href="#h" x="22" y="-1.500" fill="#ffc83d" stroke="#ffc83d"/>
+  <g fill="none" stroke="#0d2b33" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M15-13h14l6 7-13 15L9-6zM9-6h26"/><path d="M-32 18h22M-28 28h14"/>
+  </g>
+</svg>

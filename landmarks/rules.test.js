@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CELLS, MODES, act, isSolvable, makeMap, neighbors, newGame, viewFor } from './rules.js';
-import { WORDS } from './words.js';
+import { CELLS, MODES, act, isOpenCell, isSolvable, makeMap, neighbors, newGame, viewFor } from './rules.js';
+import { WORDS } from '../shared/words.js';
+import { seeded } from '../shared/random.js';
+import { PEOPLE, playOut, report } from '../shared/testplay.js';
 
 // A fixed game: starts in the middle, and a chosen type at 1,0.
 function gameWith(type, extra = {}) {
@@ -110,4 +112,45 @@ test('only the guide sees the map until the end', () => {
 
 test('word lists have no repeats', () => {
   for (const list of Object.values(WORDS)) assert.equal(new Set(list).size, list.length);
+});
+
+test('people can play it: the group finds the right space four of five times', (t) => {
+  for (const mode of ['standard', 'hard']) {
+    let wins = 0;
+    let treasures = 0;
+    for (let seed = 0; seed < 80; seed++) {
+      const random = seeded(seed);
+      let target = null; // the space the guide thinks of
+      const think = (view, id) => {
+        if (view.phase === 'clue') {
+          if (id !== view.guide) return null;
+          // The guide wants treasure, water when it gets low, then the exit.
+          const open = CELLS.filter((k) => isOpenCell(view.words, k));
+          const goals = CELLS.filter((k) => !view.words[k] && (
+            view.found.treasure >= 2 ? view.map[k] === 'exit'
+              : view.map[k] === (view.tiles <= 3 && view.found.water < MODES[mode].water ? 'water' : 'treasure')));
+          const steps = (a, b) => {
+            const [[q, r], [s, u]] = [a, b].map((k) => k.split(',').map(Number));
+            return Math.max(Math.abs(q - s), Math.abs(r - u), Math.abs(q + r - s - u));
+          };
+          const cost = (k) => Math.min(...goals.map((g) => steps(k, g)))
+            + ({ trap: 4, curse: 9 }[view.map[k]] ?? 0) + (view.map[k] === 'exit' && !goals.includes(k) ? 20 : 0);
+          target = open.sort((a, b) => cost(a) - cost(b))[0];
+          return { t: 'clue', word: `${String.fromCharCode(97 + Object.keys(view.words).length)}qx` };
+        }
+        if (id === view.guide) return null;
+        if (view.marks[id]) return { t: 'explore', key: view.marks[id] };
+        const open = CELLS.filter((k) => isOpenCell(view.words, k));
+        return { t: 'mark', key: random() < 0.8 ? target : open[Math.floor(random() * open.length)] };
+      };
+      const state = newGame({ mode, lang: 'en', guide: 'ana', words: WORDS.en, random });
+      const end = playOut({
+        rules: { act, viewFor }, ids: PEOPLE.slice(0, 4), random, think, state, isOver: (s) => s.phase === 'over',
+      });
+      wins += end.result.won;
+      treasures += end.found.treasure;
+    }
+    report(t, `${mode}: ${wins} of 80 won, ${(treasures / 80).toFixed(1)} treasures on average`);
+    assert.ok(wins > 10 && wins < 80);
+  }
 });
