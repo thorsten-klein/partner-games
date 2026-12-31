@@ -1,4 +1,8 @@
+<img src="logo.svg" alt="Partner Games logo" width="140">
+
 # Partner Games
+
+**Play now: <https://thorsten-klein.github.io/partner-games/>**
 
 Cooperative browser games for players in the same room. No game server, no account.
 
@@ -68,3 +72,8 @@ The tests include test players. They play whole games and only use their own vie
 These are free fan versions with our own look, words and missions. If you like a
 game, buy the real one. Not included: team mode in Landmarks, equipment cards in
 Bomb Busters, the original missions of The Crew and extra cards in The Gang.
+
+## License
+
+[MIT](LICENSE). The font and the QR code libraries have their own licenses. See
+`shared/fonts` and `shared/vendor`.
