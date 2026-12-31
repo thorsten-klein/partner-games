@@ -18,7 +18,7 @@ export const rules = `
   <p>Do not say colors or numbers of your cards. You may say which pile is good for you, or which one the others should leave: use the buttons under the piles.</p>
   <p>You lose when a player cannot play. “Exactly three” means three, not four.</p>`;
 
-const SIGNS = { orange: '●', purple: '◆', green: '▲', pink: '♥' };
+const SIGNS = { orange: ':circle:', purple: ':diamond:', green: ':up:', pink: ':heart:' };
 
 function render({ me, players, game }, local) {
   const mine = !game.over && game.players[game.turn] === me;
@@ -32,9 +32,9 @@ function render({ me, players, game }, local) {
       <button class="card tt ${top.color} ${ok ? 'target' : card && mine ? 'dull' : ''} ${game.last?.pile === i ? 'fresh' : ''}" ${ok ? '' : 'disabled'}
         data-send="${json({ t: 'play', card: card?.id, pile: i })}" data-set='{"card":null}' aria-label="Pile ${i + 1}: ${top.color} ${top.number}">${face(top)}</button>
       ${!game.over && hand && !mine && html`<span class="tt-talk">
-        <button data-send="${json({ t: 'hint', pile: i, good: true })}" aria-label="Pile ${i + 1} is good for me">👍</button>
-        <button data-send="${json({ t: 'hint', pile: i, good: false })}" aria-label="Leave pile ${i + 1}">✋</button></span>`}
-      ${hints.map(([id, h]) => html`<small>${h.good ? '👍' : '✋'} ${nameOf(players, id)}</small>`)}</div>`;
+        <button data-send="${json({ t: 'hint', pile: i, good: true })}" aria-label="Pile ${i + 1} is good for me">:thumb:</button>
+        <button data-send="${json({ t: 'hint', pile: i, good: false })}" aria-label="Leave pile ${i + 1}">:hand:</button></span>`}
+      ${hints.map(([id, h]) => html`<small>${h.good ? ':thumb:' : ':hand:'} ${nameOf(players, id)}</small>`)}</div>`;
   };
   return html`<div class="felt">
     <div class="stats">${stat('Tasks', `${game.done} of ${game.total}`)}${stat('Deck', game.deck)}</div>

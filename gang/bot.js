@@ -1,0 +1,56 @@
+// The Gang: a computer player tries many possible cards of the others
+// and counts how often its own hand is better.
+import { shuffle } from '../shared/random.js';
+import { SUITS, bestHand, compareHands } from './rules.js';
+
+const TRIES = 100;
+const same = (a, b) => a.suit === b.suit && a.rank === b.rank;
+
+// Share of other hands that are weaker than mine, from 0 to 1.
+export function strength(own, table, random) {
+  const known = [...own, ...table];
+  const rest = SUITS.flatMap((suit) => Array.from({ length: 13 }, (_, i) => ({ suit, rank: i + 2 })))
+    .filter((card) => !known.some((k) => same(k, card)));
+  let wins = 0;
+  for (let i = 0; i < TRIES; i++) {
+    const cards = shuffle(rest, random);
+    const river = [...table, ...cards.slice(2, 7 - table.length)];
+    const result = compareHands(bestHand([...own, ...river]), bestHand([...cards.slice(0, 2), ...river]));
+    wins += result > 0 ? 1 : result === 0 ? 0.5 : 0;
+  }
+  return wins / TRIES;
+}
+
+export function think(view, me, { memory, random }) {
+  if (view.phase !== 'chips' || !view.players.includes(me)) return null;
+  const step = `${view.heist}/${view.round}`;
+  if (memory.step !== step) Object.assign(memory, { step, power: strength(view.hands[me], view.table, random), swaps: 0 });
+  const { power } = memory;
+  const n = view.players.length;
+  const want = 1 + power * (n - 1);
+  const mine = view.chips[me];
+  const all = Array.from({ length: n }, (_, i) => i + 1);
+  const owner = (chip) => view.players.find((id) => view.chips[id] === chip);
+  const near = (list) => list.sort((a, b) => Math.abs(a - want) - Math.abs(b - want))[0];
+  const free = all.filter((chip) => !owner(chip));
+  const best = near([...all]);
+  const percent = `${Math.round(power * 100)} %`;
+
+  if (!mine) {
+    // Take a chip from someone at most once a round. Else it never ends.
+    const sure = (power > 0.85 || power < 0.15) && view.challenge !== 'hold';
+    const chip = !free.includes(best) && sure && memory.swaps < 1 ? best : near(free);
+    if (owner(chip)) memory.swaps += 1;
+    return {
+      action: { t: 'take', chip },
+      say: owner(chip) ? ['I take chip {0}, although it was taken. I am quite sure about it.', chip]
+        : chip === best ? null : ['Chip {0} would fit me better, but it is gone. So I take {1}.', best, chip],
+    };
+  }
+  // A better chip became free.
+  if (free.length && Math.abs(near([...free]) - want) + 0.6 < Math.abs(mine - want)) return { action: { t: 'take', chip: near([...free]) } };
+  if (view.players.every((id) => view.chips[id]) && !view.ready.includes(me)) {
+    return { action: { t: 'ready' }, say: view.round === (view.challenge === 'short' ? 2 : 3) ? ['I beat about {0} of all hands, so chip {1} is right for me.', percent, mine] : null };
+  }
+  return null;
+}

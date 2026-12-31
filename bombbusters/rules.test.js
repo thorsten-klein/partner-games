@@ -12,10 +12,10 @@ function table(stands, extra = {}) {
   return Object.assign(state, {
     phase: 'play',
     stands: Object.entries(stands).map(([owner, text]) => ({
-      owner,
+      owner, has: [], none: [], labels: [],
       wires: text.split(' ').map((w) => {
         const [kind, value, size] = kinds[w] ?? ['blue', Number(w), Number(w)];
-        return { id: id++, kind, value, size, cut: false, info: null };
+        return { id: id++, kind, value, size, cut: false, info: null, not: [], seen: [] };
       }),
     })),
   }, extra);
@@ -72,9 +72,9 @@ test('closed wires of the others stay secret', () => {
 });
 
 test('missions have the right wires', () => {
-  const state = rules.newGame({ players: ['a', 'b'], mission: 9, random: seeded(1) });
+  const state = rules.newGame({ players: ['a', 'b'], mission: 8, random: seeded(1) });
   const count = (kind) => state.stands.flatMap((s) => s.wires).filter((w) => w.kind === kind).length;
-  assert.deepEqual([count('blue'), count('yellow'), count('red')], [48, 4, 2]);
+  assert.deepEqual([count('blue'), count('yellow'), count('red')], [48, 4, 1]);
   assert.equal(state.markers.red.sizes.length, 3);
   assert.equal(state.stands.length, 4);
 });
@@ -83,8 +83,8 @@ test('missions have the right wires', () => {
 function think(view, id) {
   const mine = view.stands.filter((s) => s.owner === id);
   if (view.phase === 'info') {
-    const stand = mine.find((s) => !s.wires.some((w) => w.info));
-    if (!stand) return null;
+    const [stand] = mine;
+    if (!view.todo[id]) return null;
     const blue = stand.wires.filter((w) => w.kind === 'blue');
     return { t: 'info', wire: blue[Math.floor(blue.length / 2)].id };
   }
@@ -129,7 +129,7 @@ function think(view, id) {
 test('people can play it', (t) => {
   for (const relaxed of [false, true]) {
     for (const n of [2, 3, 4, 5]) {
-      const wins = [1, 2, 4, 9].map((mission) => {
+      const wins = [1, 2, 4, 8].map((mission) => {
         let won = 0;
         for (let game = 0; game < 40; game++) {
           const random = seeded(game + n * 100);

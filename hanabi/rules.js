@@ -5,19 +5,25 @@ export const COLORS = ['red', 'yellow', 'green', 'blue', 'white'];
 export const COPIES = { 1: 3, 2: 2, 3: 2, 4: 2, 5: 1 };
 export const MAX_CLUES = 8;
 export const MAX_FUSES = 3;
+// A rainbow card counts as every color. Nobody can name "rainbow" as a clue.
+export const touches = (card, kind, value) => card[kind] === value || (kind === 'color' && card.color === 'rainbow');
+export const narrow = (card, kind, value, hit) =>
+  card[`${kind}s`].filter((v) => (v === value || (kind === 'color' && v === 'rainbow')) === hit);
 
-export function newGame({ players, fuses = MAX_FUSES, random = Math.random }) {
-  const cards = COLORS.flatMap((color) => Object.entries(COPIES)
+export function newGame({ players, fuses = MAX_FUSES, rainbow = false, random = Math.random }) {
+  const all = rainbow ? [...COLORS, 'rainbow'] : COLORS;
+  const cards = all.flatMap((color) => Object.entries(COPIES)
     .flatMap(([number, copies]) => Array.from({ length: copies }, () => ({ color, number: Number(number) }))));
   // `colors` and `numbers` hold what the card can still be for its owner.
   const deck = shuffle(cards, random).map((card, id) =>
-    ({ id, ...card, colors: [...COLORS], numbers: [1, 2, 3, 4, 5], hinted: false }));
+    ({ id, ...card, colors: [...all], numbers: [1, 2, 3, 4, 5], hinted: false }));
   const size = players.length > 3 ? 4 : 5;
   return {
     players,
+    colors: all,
     hands: Object.fromEntries(players.map((id) => [id, deck.splice(0, size)])),
     deck,
-    fires: Object.fromEntries(COLORS.map((c) => [c, 0])),
+    fires: Object.fromEntries(all.map((c) => [c, 0])),
     trash: [],
     clues: MAX_CLUES,
     fuses,
@@ -37,7 +43,7 @@ function endTurn(state) {
   if (state.last !== null) state.last -= 1;
   else if (!state.deck.length) state.last = state.players.length;
   state.turn = (state.turn + 1) % state.players.length;
-  if (!state.fuses || score(state) === 25 || state.last === 0) state.over = true;
+  if (!state.fuses || score(state) === 5 * Object.keys(state.fires).length || state.last === 0) state.over = true;
 }
 
 export function act(state, player, action) {
@@ -49,14 +55,13 @@ export function act(state, player, action) {
     const { to, kind, value } = action;
     if (!state.clues) return 'No clue tokens left. Discard a card to get one.';
     if (to === player || !state.players.includes(to)) return 'Pick another player.';
-    if (kind !== 'color' && kind !== 'number') return 'Pick a color or a number.';
-    const hits = state.hands[to].filter((card) => card[kind] === value);
+    if ((kind !== 'color' && kind !== 'number') || value === 'rainbow') return 'Pick a color or a number.';
+    const hits = state.hands[to].filter((card) => touches(card, kind, value));
     if (!hits.length) return 'A clue must fit at least one card.';
-    const list = `${kind}s`;
     for (const card of state.hands[to]) {
-      const hit = card[kind] === value;
+      const hit = touches(card, kind, value);
       if (hit) card.hinted = true;
-      card[list] = card[list].filter((v) => (v === value) === hit);
+      card[`${kind}s`] = narrow(card, kind, value, hit);
     }
     state.clues -= 1;
     state.news = { type: 'clue', by: player, to, kind, value, cards: hits.map((c) => c.id) };

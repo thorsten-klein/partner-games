@@ -5,18 +5,18 @@ export const KINDS = ['person', 'place', 'item'];
 export const HAND = 7;
 export const HOURS = 7;
 export const CARDS = [
-  [['👩‍🍳', 'Cook'], ['🧑‍🌾', 'Gardener'], ['💂', 'Guard'], ['🧑‍⚕️', 'Doctor'], ['🧑‍🎨', 'Painter'], ['🤹', 'Juggler'], ['👸', 'Countess'], ['🧑‍✈️', 'Captain'],
-    ['🕵️', 'Detective'], ['👵', 'Grandmother'], ['🧑‍🏫', 'Teacher'], ['🧑‍🚒', 'Fireman'], ['💃', 'Dancer'], ['🧑‍🔬', 'Chemist'], ['🤵', 'Butler'], ['🎅', 'Santa']],
-  [['🏰', 'Tower'], ['⛪', 'Chapel'], ['🌲', 'Forest'], ['🎪', 'Circus'], ['📚', 'Library'], ['🛁', 'Bathroom'], ['⛵', 'Harbor'], ['🎭', 'Theater'],
-    ['🪦', 'Graveyard'], ['🚂', 'Station'], ['🍷', 'Wine cellar'], ['🌾', 'Farm'], ['🏝️', 'Island'], ['⛰️', 'Mountain'], ['🎡', 'Fair'], ['🛏️', 'Bedroom']],
-  [['🗡️', 'Dagger'], ['🧪', 'Poison'], ['🕯️', 'Candle'], ['🪢', 'Rope'], ['🔨', 'Hammer'], ['🧶', 'Wool'], ['🎻', 'Violin'], ['🏺', 'Vase'],
-    ['✂️', 'Scissors'], ['🍎', 'Apple'], ['🔥', 'Torch'], ['⚓', 'Anchor'], ['🪞', 'Mirror'], ['☂️', 'Umbrella'], ['🕰️', 'Clock'], ['🐍', 'Snake']],
+  [[':cook:', 'Cook'], [':farmer:', 'Gardener'], [':guard:', 'Guard'], [':doctor:', 'Doctor'], [':painter:', 'Painter'], [':juggler:', 'Juggler'], [':princess:', 'Countess'], [':pilot:', 'Captain'],
+    [':detective:', 'Detective'], [':granny:', 'Grandmother'], [':teacher:', 'Teacher'], [':fireman:', 'Fireman'], [':dancer:', 'Dancer'], [':scientist:', 'Chemist'], [':groom:', 'Butler'], [':santa:', 'Santa']],
+  [[':castle:', 'Tower'], [':church:', 'Chapel'], [':pine:', 'Forest'], [':circus:', 'Circus'], [':books:', 'Library'], [':bathtub:', 'Bathroom'], [':sailboat:', 'Harbor'], [':masks:', 'Theater'],
+    [':grave:', 'Graveyard'], [':train:', 'Station'], [':wineglass:', 'Wine cellar'], [':field:', 'Farm'], [':island:', 'Island'], [':mountain:', 'Mountain'], [':wheel:', 'Fair'], [':bed:', 'Bedroom']],
+  [[':dagger:', 'Dagger'], [':flask:', 'Poison'], [':candle:', 'Candle'], [':rope:', 'Rope'], [':hammer:', 'Hammer'], [':yarn:', 'Wool'], [':violin:', 'Violin'], [':vase:', 'Vase'],
+    [':scissors:', 'Scissors'], [':apple:', 'Apple'], [':fire:', 'Torch'], [':anchor:', 'Anchor'], [':mirror:', 'Mirror'], [':umbrella:', 'Umbrella'], [':clock:', 'Clock'], [':snake:', 'Snake']],
 ];
 
 // More cards on the table make it harder.
 export const LEVELS = [['1', 'Easy'], ['2', 'Normal'], ['4', 'Hard']];
 
-export function newGame({ ghost, players, pictures, extra = 2, random = Math.random }) {
+export function newGame({ ghost, players, pictures, own = false, extra = 2, random = Math.random }) {
   const seers = players.filter((id) => id !== ghost);
   // A single seer plays two cases.
   const owners = seers.length === 1 ? [seers[0], seers[0]] : seers;
@@ -25,7 +25,7 @@ export function newGame({ ghost, players, pictures, extra = 2, random = Math.ran
   const answers = rows.map((row) => shuffle(row, random));
   const deck = shuffle(Array.from({ length: pictures }, (_, i) => i), random);
   return {
-    ghost, rows, deck, trash: [],
+    ghost, own, rows, deck, trash: [],
     hand: deck.splice(0, HAND),
     swaps: 3, // times the ghost can change the whole hand
     // `step` counts what is found: person, place, item.

@@ -1,4 +1,4 @@
-import { html, json, mountScreen, nameOf, stat, who } from '../shared/screen.js';
+import { html, json, mountScreen, nameOf, plain, stat, who } from '../shared/screen.js';
 import { WORDS, WORD_LISTS, homeLanguage } from '../shared/words.js';
 import { act, cluesEach, newGame, removePlayer, viewFor } from './rules.js';
 
@@ -12,6 +12,7 @@ export const create = ({ options: { lang, cards }, players }) =>
 export const isOver = (game) => game.phase === 'over';
 export const plays = (game, id) => game.players.includes(id);
 export const tag = (game, id) => (game.phase !== 'over' && id === game.guesser ? 'Guesser' : '');
+export const decided = (game, id) => (game.phase === 'write' && game.players.includes(id) && id !== game.guesser ? game.done.includes(id) : null);
 
 export const rules = `
   <p>One player guesses a secret word. All others help with a clue of one word. But equal clues are removed!</p>
@@ -41,7 +42,7 @@ function render({ me, players, game }) {
 
   const notes = (list, tap) => html`<div class="notes">${list.map((clue, i) => html`
     <button class="note ${clue.out ? 'out' : ''}" ${tap ? '' : 'disabled'} data-send="${json({ t: 'toggle', i })}" aria-pressed="${!clue.out}">
-      <b>${clue.text}</b><small>${nameOf(players, clue.by)}${clue.out ? ' · out' : ''}</small></button>`)}</div>`;
+      <b>${plain(clue.text)}</b><small>${nameOf(players, clue.by)}${clue.out ? ' · out' : ''}</small></button>`)}</div>`;
 
   let body;
   if (phase === 'over') {
@@ -56,7 +57,7 @@ function render({ me, players, game }) {
     const need = cluesEach(game);
     const mine = game.clues.length;
     body = html`
-      ${writer && html`<div class="sheet center"><p>The word is</p><p class="big-word">${game.word}</p>
+      ${writer && html`<div class="sheet center"><p>The word is</p><p class="big-word">${plain(game.word)}</p>
         ${game.clues.length > 0 && notes(game.clues, false)}
         ${mine < need ? html`<form class="send" data-form="write">
             <input id="clue-${game.round}-${mine}" name="text" aria-label="Your clue" placeholder="${need > 1 ? `Clue ${mine + 1} of ${need}` : 'Your clue'}" maxlength="24" autocomplete="off" autocapitalize="words">
@@ -64,14 +65,14 @@ function render({ me, players, game }) {
           ${!mine && game.banned.length < 4 && html`<button class="quiet" data-send="${json({ t: 'unknown' })}">I do not know this word</button>`}`
       : html`<p>Sent. Wait for the others.</p>`}</div>`}
       ${guesser && html`<div class="sheet center"><p class="result">No peeking!</p><p>The others are writing.</p></div>`}
-      <div class="row center">${writers.map((id) => html`<span class="stat">${who(players, id)} ${game.done.includes(id) ? '✓' : '…'}</span>`)}</div>`;
+      <div class="row center">${writers.map((id) => html`<span class="stat">${who(players, id)}</span>`)}</div>`;
   } else if (phase === 'compare') {
     body = guesser ? html`<div class="sheet center"><p class="result">Almost there</p><p>The others compare their clues.</p></div>`
-      : html`<p class="big-word center">${game.word}</p>${notes(game.clues, writer)}
+      : html`<p class="big-word center">${plain(game.word)}</p>${notes(game.clues, writer)}
         ${writer && html`<div class="sheet"><p>Equal clues are out. Tap a clue to take it out or put it back.</p>
           <div class="cta"><button class="primary" data-send="${json({ t: 'show' })}">Show to ${guesserName}</button></div></div>`}`;
   } else if (phase === 'guess') {
-    body = html`${!guesser && writer && html`<p class="big-word center">${game.word}</p>`}
+    body = html`${!guesser && writer && html`<p class="big-word center">${plain(game.word)}</p>`}
       ${notes(game.clues, false)}
       ${guesser && game.removed > 0 && html`<p class="hint center">${game.removed} removed</p>`}
       ${guesser ? html`<div class="sheet">
@@ -85,7 +86,7 @@ function render({ me, players, game }) {
     const text = { right: 'Right!', wrong: 'Not quite.', pass: 'Passed.' }[game.outcome];
     body = html`<div class="sheet center">
         <p class="result ${game.outcome === 'right' ? 'good' : game.outcome === 'wrong' ? 'bad' : ''}">${text}</p>
-        <p>The word was</p><p class="big-word">${game.word}</p>
+        <p>The word was</p><p class="big-word">${plain(game.word)}</p>
         ${game.guess && game.outcome !== 'right' && html`<p>${guesserName} said “${game.guess}”.</p>`}
         <div class="cta">
           ${writer && game.outcome === 'wrong' && html`<button data-send="${json({ t: 'accept' })}">Count it as right</button>`}

@@ -2,6 +2,7 @@
 export const ROLES = ['pilot', 'copilot'];
 export const ROUNDS = 7;
 export const MAX_COFFEE = 3;
+export const LEAK = 6; // fuel that is lost if nobody looks after it
 const REROLL_ROUNDS = [1, 5];
 
 // Our own airports: planes on each space of the way. The last space is the airport.
@@ -10,6 +11,9 @@ export const AIRPORTS = [
   { name: 'Green Hills', planes: [0, 0, 1, 2, 1, 1, 1] },
   { name: 'Old Harbor', planes: [0, 1, 1, 2, 1, 2, 1] },
   { name: 'Big City', planes: [0, 1, 2, 2, 2, 1, 2] },
+  { name: 'Foggy Island', planes: [0, 0, 1, 0, 1, 1, 1], fuel: 20 },
+  { name: 'Long Valley', planes: [0, 0, 1, 1, 1, 1, 1], fuel: 18 },
+  { name: 'Storm Peak', planes: [0, 1, 1, 2, 1, 1, 1], fuel: 18 },
 ];
 
 const slot = (id, role, values, group) => ({ id, role, values, group });
@@ -23,6 +27,7 @@ export const SLOTS = [
   slot('flap-3', 'copilot', [4, 5], 'flaps'), slot('flap-4', 'copilot', [5, 6], 'flaps'),
   slot('brake-1', 'pilot', [2], 'brakes'), slot('brake-2', 'pilot', [4], 'brakes'), slot('brake-3', 'pilot', [6], 'brakes'),
   slot('coffee-1', null, ANY, 'coffee'), slot('coffee-2', null, ANY, 'coffee'), slot('coffee-3', null, ANY, 'coffee'),
+  slot('fuel-1', null, ANY, 'fuel'),
 ];
 const slotOf = (id) => SLOTS.find((s) => s.id === id);
 
@@ -36,6 +41,7 @@ export function newGame({ pilot, copilot, airport = 1, rerolls = 0, random = Mat
     axis: 0, // above 0 leans to the pilot, 3 is a crash
     switches: {}, // open gear, flaps and brakes
     coffee: 0,
+    fuel: AIRPORTS[airport - 1].fuel ?? null, // only on some airports
     rerolls,
     phase: 'talk', // talk -> dice -> talk ... -> over
     ready: [],
@@ -77,6 +83,7 @@ function crash(state, reason) {
 export function canPlace(state, role, id, value) {
   const s = slotOf(id);
   if (!s || state.placed[id] || (s.role && s.role !== role) || !s.values.includes(value)) return false;
+  if (s.group === 'fuel' && !Number.isInteger(state.fuel)) return false;
   // Flaps and brakes go in order.
   if (s.group === 'flaps' || s.group === 'brakes') {
     const [name, n] = id.split('-');
@@ -115,12 +122,17 @@ function apply(state, s, value) {
     state.news = [hit ? 'radio-hit' : 'radio-miss'];
   }
   if (['gear', 'flaps', 'brakes'].includes(s.group)) state.switches[s.id] = true;
+  if (s.group === 'fuel') state.fuel -= value;
   if (s.group === 'coffee') state.coffee = Math.min(MAX_COFFEE, state.coffee + 1);
 }
 
 function endRound(state, random) {
   for (const name of ['axis', 'engine']) {
     if (!state.placed[`${name}-p`] || !state.placed[`${name}-c`]) return crash(state, 'missing');
+  }
+  if (Number.isInteger(state.fuel)) {
+    if (!state.placed['fuel-1']) state.fuel -= LEAK;
+    if (state.fuel < 0) return crash(state, 'fuel');
   }
   const last = state.planes.length - 1;
   if (state.round === ROUNDS) {

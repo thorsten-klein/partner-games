@@ -172,7 +172,8 @@ function wrap(pc, channel) {
     const state = pc.connectionState;
     if (state === 'connected') peer.onstate?.('online');
     if (state === 'disconnected') peer.onstate?.('offline');
-    if (state === 'failed') { pc.close(); peer.onstate?.('closed'); }
+    // Later, so that other listeners still see "failed".
+    if (state === 'failed') setTimeout(() => { pc.close(); peer.onstate?.('closed'); });
   });
   addEventListener('pagehide', () => pc.close());
   return peer;
@@ -223,7 +224,10 @@ export async function createAnswer(offer, { onopen, onfail }) {
   pc.addEventListener('connectionstatechange', () => {
     if (pc.connectionState === 'failed' && !opened) { pc.close(); onfail(); }
   });
-  await pc.setRemoteDescription({ type: 'offer', sdp: unpackSdp(longCode(offer), 'offer') });
+  // The guest waits for the host's call. If two guests called with the same
+  // code, they would block each other.
+  const sdp = unpackSdp(longCode(offer), 'offer');
+  await pc.setRemoteDescription({ type: 'offer', sdp: sdp.replace(/^a=candidate:.*\r\n/gm, '') });
   await setShortLogin(pc, await pc.createAnswer());
   await gathered(pc);
   return { code: splitReply(offer)[0] + shortCode(pc.localDescription.sdp) };
@@ -281,7 +285,7 @@ const randomText = (length) =>
 
 // Firefox drops a spare that hears nothing for 5 seconds.
 // So there a spare only starts to listen when the link is lost.
-const LISTEN_LATE = /Firefox/.test(globalThis.navigator?.userAgent ?? '');
+export const LISTEN_LATE = /Firefox/.test(globalThis.navigator?.userAgent ?? '');
 
 // Keeps a connection open for the device with this print.
 export async function createSpare(print, { onopen, onfail }) {

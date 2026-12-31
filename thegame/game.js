@@ -33,8 +33,8 @@ function render({ me, players, game }, local) {
       : !mine && !game.over && hand ? html`data-send="${json({ t: 'hint', pile: i })}"` : 'disabled';
     return html`<button class="tg-pile ${up ? 'up' : 'down'} ${ok ? 'target' : ''} ${card !== null && mine && !ok ? 'dull' : ''} ${game.last?.pile === i ? 'fresh' : ''}" ${action}
       aria-label="Pile going ${up ? 'up' : 'down'}, ${game.piles[i]}">
-      <small>${up ? '▲ up' : '▼ down'}</small><b>${game.piles[i]}</b>
-      <span>${back ? '10 back!' : hints.length ? `✋ ${hints.map((id) => nameOf(players, id)).join(', ')}` : ''}</span></button>`;
+      <small>${up ? ':up: up' : ':down: down'}</small><b>${game.piles[i]}</b>
+      <span>${back ? '10 back!' : hints.length ? `:hand: ${hints.map((id) => nameOf(players, id)).join(', ')}` : ''}</span></button>`;
   };
   const end = game.left === 0 ? 'You beat The Game!' : game.left < 10 ? 'Very good!' : 'The Game wins.';
   return html`<div class="felt">

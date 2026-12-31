@@ -79,8 +79,11 @@ test('people can play it: they get four of five clues right', (t) => {
         }
         if (view.phase === 'guess' && view.giver === mine) return null;
         const can = view.words.map((_, i) => i).filter((i) => rules.canGuess(view, mine, i));
-        const picked = view.picks[id];
-        if (picked !== undefined) return { t: 'guess', i: picked };
+        const first = rules.sideOf(view, id).map((p) => view.picks[p]).find((i) => i !== undefined);
+        if (first !== undefined) {
+          if (view.picks[id] !== first) return { t: 'pick', i: first };
+          return rules.missing(view, id, first).length ? null : { t: 'guess', i: first };
+        }
         const next = idea.find((i) => can.includes(i));
         if (view.phase === 'guess' && next === undefined && view.guesses) return { t: 'stop' };
         const sure = next !== undefined && random() < 0.8;

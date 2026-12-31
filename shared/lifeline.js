@@ -1,7 +1,9 @@
 // A lasting link to one player. It survives a page refresh on either side.
 // See "Coming back after a refresh" in link.js.
-import { createSpare, ownPrint, redeem } from './link.js';
+import { LISTEN_LATE, createSpare, ownPrint, redeem } from './link.js';
+import { pause } from './room.js';
 
+const QUICK = LISTEN_LATE ? 4000 : 2000; // ms for the first tries, Firefox needs about 3000
 const SPARES = 2; // the second one helps if someone refreshes twice
 
 export class Lifeline {
@@ -50,11 +52,11 @@ export class Lifeline {
     this.#trying = true;
     for (let i = 0; !this.#ended && !this.#peer && (this.#dial || this.tickets.length); i++) {
       try {
-        const peer = await (this.#dial?.() ?? redeem(this.tickets[i % this.tickets.length], i < 4 ? 2000 : 6000));
+        const peer = await (this.#dial?.() ?? redeem(this.tickets[i % this.tickets.length], i < 4 ? QUICK : 6000));
         if (this.#peer || this.#ended) peer.close();
         else this.attach(peer);
       } catch {
-        await new Promise((done) => setTimeout(done, i < 4 && !this.#dial ? 100 : 2000));
+        await new Promise((done) => setTimeout(done, this.#dial ? pause(i) : i < 4 ? 100 : 2000));
       }
     }
     this.#trying = false;

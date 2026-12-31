@@ -5,6 +5,8 @@
 //   data-put='{"card":3}'     the same, but a second click keeps them
 //   Both on one element: first set, then send.
 //   <form data-form="clue">   sends { t: 'clue', ...fields }
+import { art, artAt, withArt, withoutArt } from './art.js';
+import { tr, translateParts } from './lang.js';
 import { initial, modal, playerColor } from './ui.js';
 
 class Html { constructor(text) { this.text = text; } }
@@ -13,12 +15,41 @@ const escape = (value) => String(value).replace(/[&<>"']/g, (c) => `&#${c.charCo
 const toText = (value) => {
   if (value instanceof Html) return value.text;
   if (Array.isArray(value)) return value.map(toText).join('');
-  return value === null || value === undefined || value === false ? '' : escape(value);
+  return value === null || value === undefined || value === false ? '' : escape(tr(value));
 };
+// The same for a text on the page: names like :apple: become pictures.
+const toPage = (value) => (Array.isArray(value) ? value.map(toPage).join('') : value instanceof Html ? value.text : withArt(toText(value)));
+
+// Splits a template once, in the language of this device. A piece is a fixed text or
+// { n, place }: value n goes into a text, into a text inside of a tag, or into the code of a tag.
+const templates = new WeakMap();
+function prepare(parts) {
+  let before = '';
+  const pieces = translateParts(parts).map((piece) => {
+    if (typeof piece === 'string') { before += piece; return withArt(piece); }
+    const tag = before.slice(before.lastIndexOf('<'));
+    const inTag = tag.startsWith('<') && !tag.includes('>');
+    before += '?';
+    return { n: piece, place: !inTag ? 'text' : /\s(aria-label|title|placeholder|alt)="[^"]*$/.test(tag) ? 'spoken' : 'code' };
+  });
+  templates.set(parts, pieces);
+  return pieces;
+}
 
 // All values are escaped. Nested html`` parts and lists stay as they are.
-export const html = (parts, ...values) =>
-  new Html(parts.reduce((text, part, i) => text + toText(values[i - 1]) + part));
+// Texts are translated, see lang.js. Names like :apple: become pictures.
+export function html(parts, ...values) {
+  return new Html((templates.get(parts) ?? prepare(parts)).map((piece) => {
+    if (typeof piece === 'string') return piece;
+    const value = values[piece.n];
+    if (piece.place === 'code') return typeof value === 'string' ? escape(value) : toText(value);
+    return piece.place === 'spoken' ? withoutArt(toText(value)) : toPage(value);
+  }).join(''));
+}
+// Text of players and cards. It is never translated.
+export const plain = (text) => new Html(escape(text ?? ''));
+export const picture = (name) => new Html(art(name));
+export const pictureAt = (...args) => new Html(artAt(...args));
 
 export const json = (value) => JSON.stringify(value);
 
@@ -70,7 +101,7 @@ export function mountScreen(root, { send, render, keyOf = () => '' }) {
   root.addEventListener('submit', onsubmit);
 
   return {
-    error: (text) => modal({ title: 'Not possible', body: text }),
+    error: (text) => modal({ title: 'Not possible', body: withoutArt(tr(text)) }),
     update(next) {
       const same = view && keyOf(view.game) === keyOf(next.game);
       if (!same) local = {};
@@ -90,8 +121,8 @@ const player = (players, id) => players.find((p) => p.id === id);
 
 export const nameOf = (players, id) => (id === 'robot' ? 'Robot' : player(players, id)?.name ?? 'Someone');
 
-export const who = (players, id) => html`<span class="who"><span class="badge" aria-hidden="true"
-  style="--color:${id === 'robot' ? '#c6d3d6' : playerColor(players, id)}">${initial(nameOf(players, id))}</span>${nameOf(players, id)}</span>`;
+export const who = (players, id) => html`<span class="who" data-who="${id}"><span class="badge" aria-hidden="true"
+  style="--color:${id === 'robot' ? '#c6d3d6' : playerColor(players, id)}">${initial(nameOf(players, id))}</span>${plain(nameOf(players, id))}</span>`;
 
 export const dots = (label, on, all, color = 'var(--main)') => html`<span class="stat" role="img"
   aria-label="${label}: ${on} of ${all}">${label}<span class="dots" style="--dot:${color}">${

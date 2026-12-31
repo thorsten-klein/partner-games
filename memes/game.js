@@ -1,4 +1,4 @@
-import { html } from '../shared/screen.js';
+import { html, plain } from '../shared/screen.js';
 import { act, newGame, removePlayer, viewFor } from '../shared/judge.js';
 import { judgeOptions, judgeRules, mountJudge } from '../shared/judge-screen.js';
 import { LANGUAGES, homeLanguage } from '../shared/words.js';
@@ -13,10 +13,11 @@ export const create = ({ options: { lang, goal, size }, players }) => newGame({
 export const isOver = (game) => game.phase === 'over';
 export const plays = (game, id) => game.players.includes(id);
 export const tag = (game, id) => (id === game.judge && game.phase !== 'over' ? 'Judge' : '');
+export const decided = (game, id) => (game.phase === 'play' && game.players.includes(id) && id !== game.judge ? game.done.includes(id) : null);
 export const rules = `<p>Find the funniest line for the picture.</p>
   ${judgeRules('Everyone sees a picture.')}<p>Pictures and lines are our own.</p>`;
 
 const drawPrompt = ({ scene }, answers) => html`<figure class="meme">${drawScene(SCENES[scene])}
-  <figcaption>${answers[0] ?? '…'}</figcaption></figure>`;
+  <figcaption>${plain(answers[0] ?? '…')}</figcaption></figure>`;
 
 export const mount = (root, { send }) => mountJudge(root, { send, drawPrompt });

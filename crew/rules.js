@@ -8,20 +8,63 @@ const CAPTAIN_CARD = 'rocket-4';
 export const suitOf = (card) => card.split('-')[0];
 export const rankOf = (card) => Number(card.split('-')[1]);
 
-// Our own missions. Tokens: a number is the place in the order, 'last' is last.
+// The 50 missions. Tokens: a number is the place in the order, 'last' is last,
+// 'a1' must be done some time before 'a2', and so on.
+// `quiet`: so many tricks without radio. `dead`: the radio only shows the card.
+// `five`: with five players, one task may move to somebody else.
+// `ask`: the captain gives a job to one player. `deal`: the captain gives out the tasks.
+const arrows = (n) => ['a1', 'a2', 'a3', 'a4'].slice(0, n);
 export const MISSIONS = [
-  { tasks: 1, tokens: [] },
-  { tasks: 2, tokens: [] },
+  { tasks: 1 },
+  { tasks: 2 },
   { tasks: 2, tokens: [1, 2] },
-  { tasks: 3, tokens: [] },
+  { tasks: 3 },
+  { ask: 'sick' },
+  { tasks: 3, tokens: arrows(2), dead: true },
   { tasks: 3, tokens: ['last'] },
   { tasks: 3, tokens: [1, 2, 3] },
-  { tasks: 4, tokens: [] },
-  { tasks: 4, tokens: [1, 'last'] },
-  { tasks: 5, tokens: [] },
-  { tasks: 5, tokens: [1, 2] },
-  { tasks: 6, tokens: ['last'] },
-  { tasks: 7, tokens: [1, 2, 3] },
+  { rule: 'one' },
+  { tasks: 4 },
+  { tasks: 4, tokens: [1], ask: 'silent' },
+  { tasks: 4, tokens: ['last'], rule: 'mix' },
+  { rule: 'rockets' },
+  { tasks: 4, tokens: arrows(3), dead: true },
+  { tasks: 4, tokens: [1, 2, 3, 4] },
+  { rule: 'nines' },
+  { tasks: 2, rule: 'nines' },
+  { tasks: 5, quiet: 1 },
+  { tasks: 5, tokens: [1], quiet: 2 },
+  { tasks: 2, ask: 'tasks' },
+  { tasks: 5, tokens: [1, 2], dead: true },
+  { tasks: 5, tokens: arrows(4) },
+  { tasks: 5, tokens: [1, 2, 3, 4, 5], move: 'swap' },
+  { tasks: 6, deal: true },
+  { tasks: 6, tokens: arrows(2), dead: true, five: true },
+  { rule: 'ones' },
+  { tasks: 3, ask: 'tasks', five: true },
+  { tasks: 6, tokens: [1, 'last'], quiet: 2, five: true },
+  { rule: 'even', dead: true },
+  { tasks: 6, tokens: arrows(3), quiet: 1, five: true },
+  { tasks: 6, tokens: [1, 2, 3], five: true },
+  { tasks: 7, deal: true, five: true },
+  { ask: 'single' },
+  { rule: 'even', ends: true },
+  { tasks: 7, tokens: arrows(3), five: true },
+  { tasks: 7, tokens: [1, 2], deal: true, five: true },
+  { tasks: 4, ask: 'tasks', five: true },
+  { tasks: 8, quiet: 2, five: true },
+  { tasks: 8, tokens: arrows(3), dead: true, five: true },
+  { tasks: 8, tokens: [1, 2, 3], move: 'free', five: true },
+  { ask: 'ends' },
+  { tasks: 9, five: true },
+  { tasks: 9, deal: true, five: true },
+  { rule: 'rockets', order: true },
+  { tasks: 9, tokens: arrows(3), five: true },
+  { rule: 'pink' },
+  { tasks: 10, five: true },
+  { tasks: 3, tokens: ['last'], rule: 'final', five: true },
+  { tasks: 10, tokens: arrows(3), five: true },
+  { ask: 'start' },
 ];
 
 const DECK = [
@@ -49,24 +92,59 @@ export function newGame({ players, mission = 1, random = Math.random }) {
   deck.forEach((card, i) => hands[players[i % players.length]].push(card));
   players.forEach((id) => sortHand(hands[id]));
   const captain = players.find((id) => hands[id].includes(CAPTAIN_CARD));
-  const { tasks, tokens } = MISSIONS[mission - 1];
-  const targets = shuffle(DECK.filter((c) => suitOf(c) !== 'rocket'), random).slice(0, tasks);
-  return {
+  const plan = MISSIONS[mission - 1];
+  const targets = shuffle(DECK.filter((c) => suitOf(c) !== 'rocket'), random).slice(0, plan.tasks ?? 0);
+  const state = {
     mission,
     seats,
     hands,
     columns,
     captain,
-    tasks: targets.map((card, i) => ({ card, token: tokens[i] ?? null, owner: null, done: false })),
+    tasks: targets.map((card, i) => ({ card, token: plan.tokens?.[i] ?? null, owner: null, done: false })),
     turn: captain,
-    phase: 'tasks', // tasks -> play -> over
+    // tokens (move them), ask (give a job), deal (give out tasks), tasks (take them),
+    // pass (give a card to a neighbor), play, over
+    phase: 'play',
+    answers: {}, // seat -> what this player said to the captain
+    question: null, // what the captain asks for
+    jobs: {}, // seat -> job
+    given: false, // one task moved to somebody else (five players)
+    help: null, // 'left' or 'right', when cards are passed
+    pass: {}, // seat -> card to pass
     trick: [], // { seat, card }
     lastTrick: null, // { cards, winner }
     tricks: Math.min(...Object.values(hands).map((h) => h.length), 14), // tricks left
+    score: Object.fromEntries(seats.map((id) => [id, 0])), // tricks per seat
+    played: 0,
+    ones: 0, // tricks won by a 1
+    rockets: 0, // tricks won by a rocket
+    quiet: plan.quiet ?? 0, // so many tricks without radio
+    dead: Boolean(plan.dead),
     radio: {}, // seat -> { card, kind }, one per mission
     won: false,
     reason: null,
   };
+  if (plan.rule === 'pink') {
+    const owner = seats.find((id) => (id === ROBOT ? columns.some((c) => c.up === 'pink-9' || c.down === 'pink-9') : hands[id].includes('pink-9')));
+    state.jobs[after(state, owner)] = 'pink';
+  }
+  nextStep(state, null);
+  return state;
+}
+
+// The steps before the first trick, one after the other.
+function nextStep(state, done) {
+  const plan = MISSIONS[state.mission - 1];
+  const steps = [
+    plan.move && 'tokens',
+    plan.ask && plan.ask !== 'silent' && 'ask',
+    plan.deal ? 'deal' : plan.tasks && plan.ask !== 'tasks' && 'tasks',
+    plan.ask === 'silent' && 'ask',
+    'play',
+  ].filter(Boolean);
+  state.phase = steps[steps.indexOf(done) + 1];
+  state.turn = state.captain;
+  if (state.phase === 'ask') state.question = plan.ask;
 }
 
 const after = (state, seat) => state.seats[(state.seats.indexOf(seat) + 1) % state.seats.length];
@@ -106,17 +184,71 @@ function end(state, reason) {
   state.reason = reason;
 }
 
-function finishTrick(state) {
+const every = (list, fn) => list.every(fn);
+
+// The special rule of a mission. Returns why it failed, or null.
+function broken(state, winner, winCard, cards) {
+  const { rule, order, ends } = MISSIONS[state.mission - 1];
+  const { played, tricks, score, jobs } = state; // this trick is already counted
+  const last = tricks === 0;
+  const suit = suitOf(winCard);
+  const rank = rankOf(winCard);
+  if (rule === 'nines' && rank === 9) return 'nine';
+  if (rule === 'rockets') {
+    const used = cards.filter((c) => suitOf(c) === 'rocket');
+    if (used.length > 1 || (order && used.length && rank !== state.rockets)) return 'rocket';
+  }
+  if (rule === 'even') {
+    const list = Object.values(score);
+    if (Math.max(...list) - Math.min(...list) > 1) return 'even';
+    if (ends && (played === 1 || last) && winner !== state.captain) return 'captain';
+  }
+  const job = jobs[winner];
+  const holder = (name) => state.seats.find((id) => jobs[id] === name);
+  if (job === 'sick') return 'sick';
+  if (job === 'single' && (score[winner] > 1 || suit === 'rocket')) return 'single';
+  if (state.question === 'ends') {
+    const now = played === 1 || last;
+    if (now !== (job === 'ends') || (now && suit === 'rocket')) return 'ends';
+  }
+  if (state.question === 'start') {
+    const right = played <= 4 ? 'first' : last ? 'last' : undefined;
+    if (job !== right) return 'start';
+  }
+  if (rule === 'pink' && cards.some((c) => suitOf(c) === 'pink') && winner !== holder('pink')) return 'pink';
+  return null;
+}
+
+// A mission without tasks: is it done?
+function complete(state) {
+  const { rule } = MISSIONS[state.mission - 1];
+  if (rule === 'one') return state.ones >= 1;
+  if (rule === 'ones') return state.ones >= 2;
+  if (rule === 'rockets') return state.rockets === 4;
+  if (state.tricks) return false;
+  return state.question !== 'single' || every(state.seats, (id) => state.jobs[id] !== 'single' || state.score[id] === 1);
+}
+
+function finishTrick(state, random) {
   const winner = winnerOf(state.trick);
   const cards = state.trick.map((play) => play.card);
+  const winCard = state.trick.find((play) => play.seat === winner).card;
+  const plan = MISSIONS[state.mission - 1];
   state.lastTrick = { cards: state.trick, winner };
   state.trick = [];
   state.turn = winner;
   state.tricks -= 1;
+  state.played += 1;
+  state.score[winner] += 1;
+  if (rankOf(winCard) === 1 && suitOf(winCard) !== 'rocket') state.ones += 1;
+  if (suitOf(winCard) === 'rocket') state.rockets += 1;
+  if (state.quiet) state.quiet -= 1;
   // Turn the robot's next cards over.
   for (const column of state.columns ?? []) {
     if (!column.up && column.down) Object.assign(column, { up: column.down, down: null });
   }
+  const fail = broken(state, winner, winCard, cards);
+  if (fail) return end(state, fail);
 
   const before = state.tasks.filter((task) => task.done).length;
   const hit = state.tasks.filter((task) => !task.done && cards.includes(task.card));
@@ -124,28 +256,139 @@ function finishTrick(state) {
   hit.forEach((task) => { task.done = true; });
   const now = before + hit.length;
   const inOrder = state.tasks.every(({ token, done }) => {
-    if (token === 'last') return !done || now === state.tasks.length;
     if (token === null) return true;
+    if (token === 'last') return !done || now === state.tasks.length;
+    // An arrow only has to wait for the arrows before it.
+    if (typeof token === 'string') return !done || state.tasks.every((t) => t.done || !/^a\d$/.test(t.token) || t.token > token);
     return done ? !hit.some((t) => t.token === token) || token > before : token > now;
   });
   // A numbered task must not come too early either.
   const early = hit.some(({ token }) => typeof token === 'number' && token > now);
   if (!inOrder || early) return end(state, 'order');
-  if (now === state.tasks.length) return end(state, 'done');
+  if (plan.rule === 'final' && state.tricks && hit.some((t) => t.token === 'last')) return end(state, 'final');
+  if (state.tasks.length ? now === state.tasks.length : complete(state)) return end(state, 'done');
   if (state.tricks === 0) return end(state, 'cards');
+  if (plan.rule === 'mix' && state.played === 1) mixHands(state, random);
 }
 
-export function act(state, player, action) {
+// Everybody draws one card from the player to the right. The robot does not take part.
+function mixHands(state, random) {
+  const people = state.seats.filter((id) => id !== ROBOT);
+  const drawn = people.map((id) => shuffle(state.hands[id], random)[0]);
+  moveCards(state, people, drawn, 1);
+}
+
+function moveCards(state, people, cards, step) {
+  people.forEach((id, i) => { state.hands[id] = state.hands[id].filter((c) => c !== cards[i]); });
+  people.forEach((_, i) => state.hands[people[(i + step + people.length) % people.length]].push(cards[i]));
+  people.forEach((id) => sortHand(state.hands[id]));
+}
+
+// Tasks must be shared out evenly. Who can take the next one?
+export function canGet(state, seat) {
+  const count = (id) => state.tasks.filter((t) => t.owner === id).length;
+  const each = Math.floor(state.tasks.length / state.seats.length);
+  const extra = state.tasks.length % state.seats.length;
+  if (count(seat) < each) return true;
+  return count(seat) === each && state.seats.filter((id) => count(id) > each).length < extra;
+}
+
+// Nothing was played or shown yet.
+const fresh = (state) => state.phase === 'play' && !state.played && !state.trick.length && !Object.keys(state.radio).length;
+export const canGive = (state) => fresh(state) && !state.given && state.seats.length === 5 && Boolean(MISSIONS[state.mission - 1].five);
+export const canHelp = (state) => fresh(state) && !state.help;
+// Who still has to answer the captain?
+export const silentOnes = (state) => (state.question === 'silent' ? [] : state.seats.filter((id) => id !== ROBOT
+  && !(id in state.answers) && (id !== state.captain || state.question === 'start')));
+
+function captainAct(state, action) {
+  const { seats, tasks } = state;
+  if (action.t === 'swap' || action.t === 'keep') {
+    if (state.phase !== 'tokens') return 'Not now.';
+    if (action.t === 'swap') {
+      const [a, b] = [tasks[action.a], tasks[action.b]];
+      const free = MISSIONS[state.mission - 1].move === 'free';
+      if (!a || !b || a === b || !a.token || Boolean(b.token) === free) return 'Pick two tasks.';
+      [a.token, b.token] = [b.token, a.token];
+    }
+    nextStep(state, 'tokens');
+    return null;
+  }
+  // The captain gives a job or a task to somebody.
+  const who = action.seat;
+  if (!seats.includes(who)) return 'Pick a player.';
+  if (silentOnes(state).length) return 'First everybody answers.';
+  if (state.phase === 'deal') {
+    if (!canGet(state, who)) return 'The tasks must be shared evenly.';
+    tasks.find((t) => !t.owner).owner = who;
+    state.answers = {};
+    if (tasks.every((t) => t.owner)) nextStep(state, 'deal');
+    return null;
+  }
+  if (state.question === 'start') {
+    if (state.jobs[who]) return 'Pick somebody else.';
+    const first = !Object.values(state.jobs).includes('first');
+    state.jobs[who] = first ? 'first' : 'last';
+    if (!first) nextStep(state, 'ask');
+    return null;
+  }
+  if (who === state.captain) return 'Pick somebody else.';
+  if (state.question === 'tasks') tasks.forEach((t) => { t.owner = who; });
+  else state.jobs[who] = state.question;
+  nextStep(state, 'ask');
+  return null;
+}
+
+export function act(state, player, action, random = Math.random) {
   if (!state.hands[player]) return 'You can join the next game.';
   if (action.t === 'radio') {
     if (state.phase !== 'play' || state.trick.length) return 'Use the radio before a trick starts.';
+    if (state.quiet || state.jobs[player] === 'silent') return 'There is no radio now.';
     if (state.radio[player]) return 'You used your radio in this mission.';
     const kind = radioKind(state.hands[player], action.card);
     if (!kind) return 'Show your highest, lowest or only card of a color. Rockets are not allowed.';
-    state.radio[player] = { card: action.card, kind };
+    state.radio[player] = { card: action.card, kind: state.dead ? null : kind };
     return null;
   }
   if (state.phase === 'over') return 'The mission is over.';
+  if (action.t === 'answer') {
+    const start = state.question === 'start';
+    if (!['ask', 'deal'].includes(state.phase) || !silentOnes(state).includes(player)) return 'Not now.';
+    if (!(start ? ['first', 'last', 'middle'] : [true, false]).includes(action.say)) return 'Unknown action.';
+    state.answers[player] = action.say;
+    return null;
+  }
+  if (action.t === 'help') {
+    if (!canHelp(state)) return 'It is too late for that.';
+    if (player !== state.captain) return 'Only the captain can do that.';
+    if (!['left', 'right'].includes(action.to)) return 'Unknown action.';
+    Object.assign(state, { help: action.to, phase: 'pass', pass: {} });
+    return null;
+  }
+  if (action.t === 'pass') {
+    if (state.phase !== 'pass') return 'Not now.';
+    if (!state.hands[player].includes(action.card) || suitOf(action.card) === 'rocket') return 'Pick a card that is not a rocket.';
+    state.pass[player] = action.card;
+    const people = state.seats.filter((id) => id !== ROBOT);
+    if (every(people, (id) => state.pass[id])) {
+      moveCards(state, people, people.map((id) => state.pass[id]), state.help === 'left' ? 1 : -1);
+      Object.assign(state, { phase: 'play', pass: {} });
+    }
+    return null;
+  }
+  if (action.t === 'give') {
+    const task = state.tasks[action.i];
+    if (!canGive(state)) return 'It is too late for that.';
+    if (task?.owner !== player || !state.seats.includes(action.seat) || action.seat === player) return 'Pick one of your own tasks.';
+    task.owner = action.seat;
+    state.given = true;
+    return null;
+  }
+  if (['swap', 'keep', 'choose'].includes(action.t)) {
+    if (player !== state.captain) return 'Only the captain can do that.';
+    if (action.t === 'choose' && !['ask', 'deal'].includes(state.phase)) return 'Not now.';
+    return captainAct(state, action);
+  }
   if (actorOf(state) !== player) return 'It is not your turn.';
   const seat = state.turn;
 
@@ -154,21 +397,18 @@ export function act(state, player, action) {
     if (state.phase !== 'tasks' || !task || task.owner) return 'Pick an open task.';
     task.owner = seat;
     state.turn = after(state, seat);
-    if (state.tasks.every((t) => t.owner)) {
-      state.phase = 'play';
-      state.turn = state.captain;
-    }
+    if (state.tasks.every((t) => t.owner)) nextStep(state, 'tasks');
     return null;
   }
   if (action.t === 'play') {
-    if (state.phase !== 'play') return 'First take all tasks.';
+    if (state.phase !== 'play') return 'Not now.';
     const cards = cardsOf(state, seat);
     if (!cards.includes(action.card)) return 'Pick one of the cards.';
     if (!playable(cards, state.trick).includes(action.card)) return `You must follow ${suitOf(state.trick[0].card)}.`;
     if (seat === ROBOT) state.columns.find((c) => c.up === action.card).up = null;
     else state.hands[seat] = state.hands[seat].filter((c) => c !== action.card);
     state.trick.push({ seat, card: action.card });
-    if (state.trick.length === state.seats.length) finishTrick(state);
+    if (state.trick.length === state.seats.length) finishTrick(state, random);
     else state.turn = after(state, seat);
     return null;
   }
@@ -176,9 +416,14 @@ export function act(state, player, action) {
 }
 
 export function viewFor(state, player) {
-  const { hands, columns, ...open } = state;
+  const { hands, columns, pass, ...open } = state;
+  // Some tasks stay face down until the captain has decided.
+  const next = state.phase === 'deal' ? state.tasks.findIndex((t) => !t.owner) : -1;
+  const hidden = (t, i) => (state.phase === 'ask' && state.question === 'tasks') || (state.phase === 'deal' && !t.owner && i !== next);
   return {
     ...open,
+    tasks: state.tasks.map((t, i) => (hidden(t, i) ? { ...t, card: null } : t)),
+    pass: Object.fromEntries(Object.keys(pass).map((id) => [id, id === player ? pass[id] : true])),
     hand: hands[player] ?? [],
     counts: Object.fromEntries(Object.entries(hands).map(([id, hand]) => [id, hand.length])),
     robot: columns?.map(({ up, down }) => ({ up, hidden: Boolean(down) })) ?? null,

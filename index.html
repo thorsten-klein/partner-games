@@ -23,6 +23,7 @@
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyLook);
   </script>
   <script type="module" src="main.js"></script>
+  <style id="decided"></style>
 </head>
 <body>
   <header id="topbar">
@@ -53,6 +54,7 @@
     <form id="lobby-form" class="panel">
       <label class="field">Your name <input id="host-name" maxlength="14" autocomplete="off"></label>
       <ul class="player-list"></ul>
+      <button id="add-bot" class="add-bot" type="button">Add a computer player</button>
     </form>
     <div class="tools center"><button id="all-games" type="button">Show all games</button></div>
     <p id="lobby-hint" role="status"></p>
@@ -69,6 +71,7 @@
     <div id="setup-head"></div>
     <form id="setup-form">
       <div id="options"></div>
+      <div id="pack" class="panel" hidden></div>
       <div class="cta"><button id="start" class="primary">Start game</button></div>
     </form>
   </main>
@@ -84,9 +87,17 @@
   </main>
 
   <main id="game" hidden>
-    <div id="table"></div>
+    <div id="stage"><div id="table"></div></div>
     <div id="after" class="cta" hidden></div>
+    <div id="zoom" role="group" aria-label="Size">
+      <button id="zoom-in" type="button" aria-label="Bigger"></button>
+      <button id="zoom-fit" type="button" aria-label="Fit to screen" hidden></button>
+      <button id="zoom-out" type="button" aria-label="Smaller"></button>
+    </div>
   </main>
+
+  <button id="chat-bubble" type="button" aria-label="Open the chat" hidden></button>
+  <button id="chat" type="button" aria-label="Chat" hidden></button>
 
   <footer id="footer">
     <div id="crew" aria-label="Players"></div>

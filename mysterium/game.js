@@ -1,13 +1,17 @@
 import { html, json, mountScreen, nameOf, stat, who } from '../shared/screen.js';
 import { DREAMS, dream } from '../shared/dreams.js';
+import { ownPicture } from '../shared/pack.js';
 import { CARDS, HOURS, KINDS, LEVELS, act, newGame, viewFor } from './rules.js';
 
 export { act, viewFor };
+export const pack = 'mysterium'; // the host can load own pictures
 export const options = [
   { name: 'ghost', label: 'Who is the ghost?', choices: 'players' },
+  { name: 'pictures', label: 'Pictures', choices: [['ours', 'Our dreams'], ['own', 'My own pictures']] },
   { name: 'level', label: 'Level', choices: LEVELS },
 ];
-export const create = ({ options: { ghost, level }, players }) => newGame({ ghost, players, pictures: DREAMS, extra: Number(level ?? 2) });
+export const create = ({ options: { ghost, level, pictures }, players, packSize }) =>
+  newGame({ ghost, players, own: pictures === 'own', pictures: pictures === 'own' ? packSize : DREAMS, extra: Number(level ?? 2) });
 export const isOver = (game) => game.phase === 'over';
 export const plays = (game, id) => id === game.ghost || game.cases.some((c) => c.by === id);
 export const tag = (game, id) => (id === game.ghost ? 'Ghost' : '');
@@ -31,10 +35,11 @@ export const rules = `
   <p>The ghost can change the whole hand three times. Pictures and cards are our own.</p>`;
 
 const face = (kind, i) => html`<span class="my-face"><i>${CARDS[kind][i][0]}</i>${CARDS[kind][i][1]}</span>`;
-const visions = (list) => html`<div class="visions">${list.map((n) => dream(n))}</div>`;
 
 function render({ me, players, game }, local) {
   const { phase, cases } = game;
+  const picture = game.own ? ownPicture : dream;
+  const visions = (list) => html`<div class="visions">${list.map((n) => picture(n))}</div>`;
   const ghost = me === game.ghost;
   const title = (c, i) => html`${who(players, c.by)}${cases.filter((x) => x.by === c.by).length > 1 ? ` case ${i + 1}` : ''}`;
   const story = (c) => html`<div class="row">${KINDS.map((kind, k) => (c.answer[k] !== undefined && (ghost || phase === 'over' || k < c.step)
@@ -42,7 +47,7 @@ function render({ me, players, game }, local) {
   const cards = (game.hand ?? []).filter((n) => (local.cards ?? []).includes(n));
   const toggled = (n) => (cards.includes(n) ? cards.filter((x) => x !== n) : [...cards, n]);
   const hand = (label) => html`<section class="sheet"><p class="center">${label}</p><div class="dreams">${game.hand.map((n) => html`
-      <button class="dream-card ${cards.includes(n) ? 'chosen' : ''}" data-put="${json({ cards: toggled(n) })}">${dream(n)}</button>`)}</div>
+      <button class="dream-card ${cards.includes(n) ? 'chosen' : ''}" data-put="${json({ cards: toggled(n) })}">${picture(n)}</button>`)}</div>
     ${game.swaps > 0 && html`<button class="quiet" data-send='{"t":"swap"}'>New hand (${game.swaps} left)</button>`}</section>`;
 
   let body;

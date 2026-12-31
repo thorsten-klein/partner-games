@@ -1,4 +1,5 @@
 // Words for all word games.
+import { lang } from './lang.js';
 import { BIG_GERMAN } from './words-de.js';
 
 const split = (text) => text.trim().split(/\s+/);
@@ -43,4 +44,4 @@ WORDS.big = BIG_GERMAN;
 export const LANGUAGES = [['en', 'English'], ['de', 'Deutsch']];
 // For games that only need many words.
 export const WORD_LISTS = [...LANGUAGES, ['big', 'Deutsch, 2500 words']];
-export const homeLanguage = () => (navigator.language.startsWith('de') ? 'de' : 'en');
+export const homeLanguage = () => lang;

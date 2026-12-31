@@ -128,5 +128,5 @@ export function act(state, player, action) {
 
 export function viewFor(state, player) {
   const { hands, deck, pool, ...open } = state;
-  return { ...open, deck: deck.length, hand: hands[player] ?? null, tasks: state.tasks.map(taskText) };
+  return { ...open, deck: deck.length, hand: hands[player] ?? null, tasks: state.tasks.map(taskText), jobs: state.tasks };
 }

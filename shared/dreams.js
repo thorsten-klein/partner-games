@@ -1,5 +1,5 @@
 // Dreamlike pictures for Dixit and Mysterium. Each number always gives the same picture.
-import { html } from './screen.js';
+import { html, pictureAt } from './screen.js';
 import { seeded } from './random.js';
 
 export const DREAMS = 160;
@@ -10,20 +10,19 @@ const SKIES = [
   ['#5a4b8a', '#a998d6', '#ffe3f1'], ['#0f3b3a', '#3d8f7c', '#f7e39c'],
 ];
 const GROUNDS = ['#2b2350', '#24505c', '#a8623b', '#3f6b3c', '#e9d9b8', '#5b2f52', '#dfeaf2', '#1d2b3f'];
-const HEROES = '🐘 🦊 🐋 🦉 🐢 🦌 🐈‍⬛ 🐇 🦁 🐙 🦋 🐉 🦚 🐺 🕊️ 🐒 🦒 🐻 🐸 🦢 🧙 🧜‍♀️ 👑 🤹 🧑‍🚀 👸 🤖 🧛 👻 🤡 🕺 🧚 🗿 ⛄ 🎭 👁️ 🫀 🧠 🌹 🍄'.split(' ');
-const THINGS = '🗝️ 🕯️ 📖 🎈 ☂️ ⏳ 🎻 🪞 🎩 🧵 🕰️ ⚓ 🏮 🍎 🎪 🎠 🪁 💎 🔔 🧭 ✉️ 🪑 🚪 🛏️ ☕ 🎲 ♟️ 🧸 🥚 🌻 🍷 🎁 🪶 🔭 🧳 🚲 🎹 ⚖️ 🗡️ 🐚'.split(' ');
-const FAR = '🏰 ⛵ 🌋 🗼 🎡 🏛️ 🚂 🏝️ 🛸 ⛺ 🏚️ 🌉 🚢 🗽 🕌 🎢'.split(' ');
-const BITS = '✨ 🍂 🎵 🐦 ❄️ 🫧 🌸 ⭐ 🐟 🪽 🔥 💧 🍃 🦇 🔑 🕊️'.split(' ');
+const HEROES = 'elephant fox whale owl turtle deer blackcat rabbit lion octopus butterfly dragon peacock wolf dove monkey giraffe bear frog swan wizard mermaid crown juggler astronaut princess robot vampire ghost clown dancer fairy stoneface snowman masks eye heartorgan brain rose mushroom'.split(' ');
+const THINGS = 'key candle book balloon umbrella hourglass violin mirror tophat needle clock anchor lantern apple circus carousel kite gem bell compass letter chair door bed coffee dice pawn teddy egg sunflower wineglass gift feather telescope briefcase bicycle piano scales dagger shell'.split(' ');
+const FAR = 'castle sailboat volcano tower wheel bank train island ufo tent ruin bridge ship liberty mosque coaster'.split(' ');
+const BITS = 'sparkle maple music bird snowflake bubbles blossom goldstar fish wing fire drop leaf bat key dove'.split(' ');
 
-const put = (sign, x, y, size, turn = 0, opacity = 1) => html`<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="${size.toFixed(1)}"
-  text-anchor="middle" dominant-baseline="central" transform="rotate(${turn.toFixed(0)} ${x.toFixed(1)} ${y.toFixed(1)})" opacity="${opacity}">${sign}</text>`;
+const put = pictureAt;
 
 const known = new Map();
 
-export function dream(n) {
-  if (!known.has(n)) known.set(n, draw(n));
-  return known.get(n);
-}
+const drawn = (n) => { if (!known.has(n)) known.set(n, draw(n)); return known.get(n); };
+export const dream = (n) => drawn(n).picture;
+// What everybody can see on the picture. The first ones are the biggest.
+export const inDream = (n) => drawn(n).seen;
 
 // The view is 90 x 120.
 function draw(n) {
@@ -78,7 +77,10 @@ function draw(n) {
   const bit = any(BITS);
   for (let i = 0; i < 5; i++) parts.push(put(bit, between(6, 84), between(30, 110), between(3.5, 7), between(-40, 40)));
 
-  return html`<svg class="dream" viewBox="0 0 90 120" role="img" aria-label="Dream picture ${n + 1}: ${hero} ${thing}"><defs><linearGradient id="sky-${n % SKIES.length}" x2="0" y2="1">
+  const seen = [hero, thing, twist === 0 || twist === 3 ? far : null, bit,
+    ['moon', 'sun', 'eye', 'star'][light], { 1: 'ocean', 3: 'cloud' }[land], { 1: 'ladder', 4: 'door' }[twist]].filter(Boolean);
+  const picture = html`<svg class="dream" viewBox="0 0 90 120" role="img" aria-label="Dream picture ${n + 1}: ${hero} ${thing}"><defs><linearGradient id="sky-${n % SKIES.length}" x2="0" y2="1">
     <stop stop-color="${sky[0]}"/><stop offset=".55" stop-color="${sky[1]}"/><stop offset="1" stop-color="${sky[2]}"/></linearGradient></defs>
     <rect width="90" height="120" fill="url(#sky-${n % SKIES.length})"/>${parts}</svg>`;
+  return { picture, seen };
 }

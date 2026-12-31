@@ -2,20 +2,45 @@
 // It stays one page, because leaving a page cuts the connections.
 import { hostPanel, guestPanel, offerFromUrl } from './shared/pairing.js';
 import { Lifeline } from './shared/lifeline.js';
+import { MAX_NAME, randomName } from './shared/names.js';
+import { LEAST, askWith, gotPicture, openPack, packSize, pictureData, savePack } from './shared/pack.js';
+import { createZoom } from './shared/zoom.js';
 import { joinRoom, roomFromUrl } from './shared/room.js';
 import { choice, badge, closeModals, el, iconSvg, modal, toast } from './shared/ui.js';
 import { dropGame, keepGame, listGames, matchSeats, packGame, resultText, sendFile, swapIds, unpackGame } from './shared/saves.js';
+import { withArt } from './shared/art.js';
+import { LANGUAGES, keepNames, lang, setLang, tr, translatePage } from './shared/lang.js';
+import { createBots } from './shared/bots.js';
+import { MAX_LIST, MAX_TEXT, createChat } from './shared/chat.js';
+import { HOST } from './shared/agree.js';
 import { GAMES, playersText } from './games.js';
 
 const $ = (id) => document.getElementById(id);
-const HOST = 'host';
 const HOST_SESSION = 'host-session';
 const GUEST_SESSION = 'guest-session';
 const MAX_AGE = 12 * 60 * 60 * 1000; // an old session is not opened again
 
 const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
-const cleanName = (name) => (typeof name === 'string' ? name.trim().slice(0, 14) : '') || 'Player';
+const cleanName = (name) => (typeof name === 'string' ? name.trim().slice(0, MAX_NAME) : '') || randomName();
+
+// The fixed texts of index.html.
+if (lang !== 'en') {
+  document.documentElement.lang = lang;
+  for (const part of document.querySelectorAll('body > :not(script)')) {
+    for (const node of [part, ...part.querySelectorAll('*')]) {
+      for (const key of ['aria-label', 'title']) if (node.hasAttribute(key)) node.setAttribute(key, tr(node.getAttribute(key)));
+      for (const text of node.childNodes) if (text.nodeType === 3) text.data = tr(text.data);
+    }
+  }
+}
+
+// The name on this device. New players get a made-up one.
+function ownName() {
+  const name = localStorage.getItem('name')?.trim() || randomName();
+  localStorage.setItem('name', name);
+  return name;
+}
 
 function readSession(key) {
   try {
@@ -42,16 +67,25 @@ function show(screen, { info = null, back = true } = {}) {
   if (changed) scrollTo(0, 0);
 }
 
-function showCrew(players, tag = () => '') {
-  $('crew').replaceChildren(...players.map((p) => el('span', { className: p.online ? 'chip' : 'chip away' },
+// `decided` is true or false when all choose at the same time, else null.
+// Who is done gets a tick, who still thinks turns grey. Also inside the game.
+function showCrew(players, tag = () => '', decided = () => null) {
+  keepNames(players);
+  $('decided').textContent = players.map((p) => [`[data-who="${CSS.escape(p.id)}"]`, decided(p.id)])
+    .map(([who, done]) => (done === true ? `${who}::before{display:block}` : done === false ? `${who}{opacity:.5;filter:grayscale(1)}` : '')).join('');
+  $('crew').replaceChildren(...players.map((p) => who(p.id, el('span', { className: p.online ? 'chip' : 'chip away' },
     badge(players, p),
     el('span', { textContent: `${p.name}${p.gone ? ' (free place)' : p.online ? '' : ' (offline)'}` }),
-    ...(tag(p.id) ? [el('small', { textContent: tag(p.id) })] : []))));
+    ...(tag(p.id) ? [el('small', { textContent: tag(p.id) })] : [])))));
+}
+function who(id, node) {
+  node.dataset.who = id;
+  return node;
 }
 
 const showRules = () => modal({
   title: `How to play ${help.name}`,
-  body: el('div', { className: 'rules', innerHTML: help.rules }),
+  body: el('div', { className: 'rules', innerHTML: withArt(translatePage(help.rules)) }),
   actions: [{ label: 'Got it', value: true, primary: true }],
 });
 
@@ -67,13 +101,23 @@ async function keepAwake() {
 document.addEventListener('visibilitychange', keepAwake);
 document.addEventListener('click', keepAwake, { once: true });
 
+const FLAGS = {
+  en: '<svg viewBox="0 0 38 20" aria-hidden="true"><path fill="#fff" d="M0 0h38v20H0z"/><path stroke="#b22234" stroke-width="1.540" d="M0 .77h38M0 3.850h38M0 6.920h38M0 10h38M0 13.080h38M0 16.150h38M0 19.230h38"/><path fill="#3c3b6e" d="M0 0h15.200v10.770H0z"/><path stroke="#fff" stroke-width="1.100" stroke-linecap="round" stroke-dasharray="0 3" d="M1.600 1.600h13M3.100 3.500h11M1.600 5.400h13M3.100 7.300h11M1.600 9.200h13"/></svg>',
+  de: '<svg viewBox="0 0 38 20" aria-hidden="true"><path d="M0 0h38v6.670H0z"/><path fill="#d00" d="M0 6.670h38v6.670H0z"/><path fill="#ffce00" d="M0 13.330h38V20H0z"/></svg>',
+};
+
 async function showSettings() {
-  const name = el('input', { value: localStorage.getItem('name') ?? '', maxLength: 14, autocomplete: 'off' });
+  const name = el('input', { value: ownName(), maxLength: MAX_NAME, autocomplete: 'off' });
   const look = choice('look', [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']],
     localStorage.getItem('look') || 'auto');
   look.addEventListener('change', () => {
     localStorage.setItem('look', look.querySelector(':checked').value);
     window.applyLook();
+  });
+  const language = choice('language', LANGUAGES.map(([id, name]) => [id, name, el('i', { className: 'flag', innerHTML: FLAGS[id] })]), lang);
+  language.addEventListener('change', () => {
+    if (name.value.trim()) app?.rename(name.value.trim());
+    setLang(language.querySelector(':checked').value);
   });
   const awake = el('input', { type: 'checkbox', checked: localStorage.getItem('awake') !== 'no' });
   awake.addEventListener('change', () => {
@@ -84,6 +128,7 @@ async function showSettings() {
     title: 'Settings',
     body: el('div', {},
       el('label', { className: 'field' }, 'Your name', name),
+      el('div', { className: 'field' }, el('span', { textContent: 'Language' }), language),
       el('div', { className: 'field' }, el('span', { textContent: 'Look' }), look),
       el('label', { className: 'switch' }, el('span', { textContent: 'Keep the screen on' }), awake)),
     actions: [{ label: 'Done', value: true, primary: true }],
@@ -101,6 +146,7 @@ function drawFull() {
   $('fullscreen').innerHTML = iconSvg(inFull() ? 'small' : 'full');
 }
 
+for (const id of ['host-name', 'guest-name']) $(id).addEventListener('focus', (e) => e.target.select());
 $('back').innerHTML = iconSvg('back');
 $('show-players').innerHTML = iconSvg('players');
 $('help').innerHTML = iconSvg('help');
@@ -124,10 +170,9 @@ $('all-games').addEventListener('click', () => modal({
 }));
 $('about').addEventListener('click', () => modal({
   title: 'About Partner Games',
-  body: el('div', { innerHTML: `
+  body: el('div', { innerHTML: translatePage(`
     <p>Games to play together in one room. The devices talk directly to each other. No game server, no account.</p>
-    <p>These are free fan versions with our own look and words. If you like a game, buy the real one.</p>
-    <p>Font: Bricolage Grotesque (OFL). QR codes: jsQR and qrcode-generator.</p>` }),
+    <p>These are free fan versions with our own look and words. If you like a game, buy the real one.</p>`) }),
 }));
 
 // The back button of the browser must not leave the page.
@@ -162,6 +207,14 @@ function loadGame(id) {
 let table = null; // { gameId, ui }
 let latest = null; // newest view; older ones are skipped
 
+for (const [id, icon] of [['zoom-in', 'plus'], ['zoom-fit', 'full'], ['zoom-out', 'minus']]) $(id).innerHTML = iconSvg(icon);
+const zoom = createZoom({
+  stage: $('stage'), table: $('table'), buttons: { bigger: $('zoom-in'), fit: $('zoom-fit'), smaller: $('zoom-out') },
+});
+
+let sendChat = () => {};
+const chat = createChat({ button: $('chat'), bubble: $('chat-bubble'), send: (msg) => sendChat(msg) });
+
 async function showView(view, send) {
   latest = view;
   const module = await loadGame(view.gameId);
@@ -175,8 +228,9 @@ async function showView(view, send) {
   }
   help = { name: info.name, rules: module.rules };
   show('game', { info });
-  showCrew(view.players, (id) => module.tag?.(view.game, id));
+  showCrew(view.players, (id) => module.tag?.(view.game, id), (id) => module.decided?.(view.game, id));
   table.ui.update(view);
+  zoom.start(view.gameId);
 }
 
 function closeView() {
@@ -184,6 +238,7 @@ function closeView() {
   table?.ui.unmount?.();
   table = null;
   help = null;
+  zoom.stop();
   $('table').replaceChildren();
 }
 
@@ -191,8 +246,8 @@ function closeView() {
 
 function runHost() {
   const saved = readSession(HOST_SESSION);
-  const players = (saved?.players ?? [{ id: HOST }]).map(({ id, name, gone }) =>
-    ({ id, gone, name: id === HOST ? localStorage.getItem('name') || 'Host' : name, online: id === HOST }));
+  const players = (saved?.players ?? [{ id: HOST }]).map(({ id, name, gone, bot }) =>
+    ({ id, gone, bot, name: id === HOST ? ownName() : name, online: id === HOST || (Boolean(bot) && !gone) }));
   const lines = new Map(); // player id -> Lifeline
   const keys = new Map(Object.entries(saved?.keys ?? {})); // player id -> secret, so nobody takes the place of another
   let stage = 'lobby'; // lobby -> menu -> setup -> game
@@ -201,22 +256,64 @@ function runHost() {
   let playId = saved?.playId ?? null; // name of this game in the history
   let game = null; // state of the running game
   let module = null; // code of the chosen game
+  let messages = saved?.messages ?? []; // the chat
 
   const infoOf = (id) => GAMES.find((g) => g.id === id);
   const online = () => players.filter((p) => p.online);
 
   function save() {
     const tickets = Object.fromEntries([...lines].map(([id, line]) => [id, line.tickets]));
-    writeSession(HOST_SESSION, { stage, gameId, options, playId, game, players, tickets, keys: Object.fromEntries(keys), room: panel.room() });
+    writeSession(HOST_SESSION, { stage, gameId, options, playId, game, players, tickets, keys: Object.fromEntries(keys), messages, memories: bots.memories(), room: panel.room() });
   }
 
   function saveHistory() {
     const over = module.isOver(game);
     const inGame = players.filter((p) => module.plays?.(game, p.id) !== false);
     keepGame({
-      id: playId, gameId, options, game, over, result: resultText(game, over), players: inGame.map(({ id, name }) => ({ id, name })),
+      id: playId, gameId, options, game, over, result: resultText(game, over), players: inGame.map(({ id, name, bot }) => ({ id, name, bot })),
     });
   }
+
+  // ---- Chat and computer players ----
+
+  function sendMessages() {
+    for (const line of lines.values()) line.send({ t: 'chat', messages, players });
+    chat.update({ messages, players, me: HOST });
+    chat.show(stage !== 'lobby' && players.length > 1);
+  }
+  function talk(id, text) {
+    const name = players.find((p) => p.id === id)?.name ?? '';
+    messages = [...messages, { n: (messages.at(-1)?.n ?? 0) + 1, id, name, text }].slice(-MAX_LIST);
+    save();
+    sendMessages();
+  }
+  function onChat(id, text) {
+    const clean = typeof text === 'string' ? text.trim().slice(0, MAX_TEXT) : '';
+    if (clean) talk(id, clean);
+  }
+  sendChat = (msg) => onChat(HOST, msg.text);
+
+  const bots = createBots({
+    seats: () => (stage === 'game' && !module.isOver(game) ? players.filter((p) => p.bot && !p.gone).map((p) => p.id) : []),
+    viewOf: (id) => module.viewFor(game, id),
+    nameOf: (id) => players.find((p) => p.id === id)?.name ?? '',
+    move: (id, action) => handle(id, action),
+    talk,
+  });
+  const hasBots = () => players.some((p) => p.bot);
+  const loadBot = (id) => import(`./${id}/bot.js`);
+
+  function addBot() {
+    const used = players.map((p) => p.name);
+    let name = randomName();
+    while (used.includes(name)) name = randomName();
+    const player = { id: `bot-${newId()}`, name, bot: true, online: true };
+    const free = stage === 'game' && botCode && players.find((p) => p.gone);
+    if (free) takeOver(free, player);
+    else players.push(player);
+    publish();
+  }
+  let botCode = null;
 
   // Sends everyone what they may see, and draws the own screen.
   function publish() {
@@ -231,11 +328,14 @@ function runHost() {
       for (const [id, line] of lines) line.send(viewOf(id));
       showView(viewOf(HOST), (action) => handle(HOST, action));
       drawAfter();
+      sendMessages();
+      bots.wake();
       return;
     }
     const next = stage === 'setup' ? infoOf(gameId).name : null;
     for (const line of lines.values()) line.send({ t: 'wait', players, stage, next });
     showCrew(players);
+    sendMessages();
     if (stage === 'lobby') drawLobby();
     if (stage === 'menu') drawMenu();
     if (stage === 'setup') drawSetup();
@@ -244,9 +344,10 @@ function runHost() {
   function handle(id, action) {
     if (stage !== 'game' || typeof action?.t !== 'string') return;
     const error = module.act(game, id, action);
-    if (!error) return publish();
+    if (!error) { publish(); return null; }
     if (id === HOST) table?.ui.error(error);
     else lines.get(id)?.send({ t: 'error', text: error });
+    return error;
   }
 
   // ---- Players ----
@@ -259,6 +360,8 @@ function runHost() {
     line.onmessage = (msg) => {
       if (msg.t === 'hello') { player.name = cleanName(msg.name); publish(); }
       else if (msg.t === 'leave') removePlayer(id);
+      else if (msg.t === 'chat') onChat(id, msg.text);
+      else if (msg.t === 'picture') lines.get(id)?.send({ t: 'picture', n: msg.n, url: pictureData(msg.n) });
       else handle(id, msg);
     };
   }
@@ -268,6 +371,7 @@ function runHost() {
       const { id } = msg;
       if (msg.t !== 'hello' || typeof id !== 'string' || id === HOST || !id || id.length > 64) return;
       if (keys.has(id) && keys.get(id) !== msg.key) return peer.close();
+      if (players.some((p) => p.id === id && p.bot)) return peer.close();
       if (typeof msg.key === 'string') keys.set(id, msg.key.slice(0, 64));
       if (!players.some((p) => p.id === id)) {
         const free = stage === 'game' && players.find((p) => p.gone);
@@ -283,6 +387,7 @@ function runHost() {
   }
 
   async function askRemove(player) {
+    if (player.bot) return removePlayer(player.id);
     const yes = await modal({
       title: `Remove ${player.name}?`,
       body: 'They can come back if they scan your code again.',
@@ -298,7 +403,7 @@ function runHost() {
     options = swapIds(options, map);
     const old = players.findIndex((p) => p.id === player.id);
     if (old >= 0) players.splice(old, 1); // they watched until now
-    Object.assign(place, { online: true, ...player, gone: false });
+    Object.assign(place, { online: true, bot: false, ...player, gone: false });
     toast(`${player.name} takes over.`);
   }
 
@@ -349,14 +454,15 @@ function runHost() {
   const panel = hostPanel({ onPeer, room: saved?.room });
 
   function drawPlayers() {
+    keepNames(players);
     for (const list of document.querySelectorAll('.player-list')) {
       list.replaceChildren(...players.map((p) => {
         const item = el('li', { className: p.online ? '' : 'away' }, badge(players, p),
           el('span', { textContent: `${p.name}${p.id === HOST ? ' (you)' : ''}` }),
-          el('small', { textContent: p.gone ? 'Left, free place' : p.online ? '' : 'Reconnecting…' }));
+          el('small', { textContent: p.gone ? 'Left, free place' : p.bot ? 'Computer' : p.online ? '' : 'Reconnecting…' }));
         if (p.id !== HOST && !p.gone) {
           const remove = el('button', { type: 'button', className: 'icon-button', innerHTML: iconSvg('close') });
-          remove.setAttribute('aria-label', `Remove ${p.name}`);
+          remove.setAttribute('aria-label', tr(`Remove ${p.name}`));
           remove.addEventListener('click', () => askRemove(p));
           item.append(remove);
         }
@@ -365,9 +471,11 @@ function runHost() {
     }
   }
 
+  const botButton = () => el('button', { type: 'button', className: 'add-bot', textContent: 'Add a computer player', onclick: addBot });
+
   async function showPlayers() {
     const list = el('ul', { className: 'player-list' });
-    const box = el('div', {}, list, el('h3', { textContent: 'Add a player' }), panel.root);
+    const box = el('div', {}, list, botButton(), el('h3', { textContent: 'Add a player' }), panel.root);
     const closed = modal({ title: 'Players', body: box, actions: [] });
     drawPlayers();
     panel.open();
@@ -380,8 +488,8 @@ function runHost() {
   function drawLobby() {
     const missing = online().length < 2;
     $('to-menu').disabled = missing;
-    $('to-menu').textContent = 'Choose a game';
-    $('lobby-hint').textContent = missing ? 'Waiting for minimum 1 more player to continue and choose a game.' : '';
+    $('to-menu').textContent = tr('Choose a game');
+    $('lobby-hint').textContent = tr(missing ? 'Waiting for minimum 1 more player to continue.' : '');
     show('lobby', { back: false });
   }
 
@@ -413,6 +521,7 @@ function runHost() {
   function openMenu() {
     stage = 'menu';
     game = null;
+    bots.stop();
     clearPlaces();
     panel.close();
     closeView();
@@ -421,9 +530,10 @@ function runHost() {
 
   async function openSetup(id) {
     try {
-      const next = await loadGame(id);
+      const [next, nextBot] = await Promise.all([loadGame(id), loadBot(id)]);
       if (stage !== 'menu') return;
       module = next;
+      botCode = nextBot;
       gameId = id;
       stage = 'setup';
       help = { name: infoOf(id).name, rules: module.rules };
@@ -449,7 +559,8 @@ function runHost() {
     }));
     const fits = players.length >= info.min && players.length <= info.max;
     $('start').disabled = !fits;
-    $('start').textContent = fits ? 'Start game' : `Needs ${playersText(info)}`;
+    $('start').textContent = tr(fits ? 'Start game' : `Needs ${playersText(info)}`);
+    drawPack();
     show('setup', { info });
   }
 
@@ -457,13 +568,43 @@ function runHost() {
     try { return JSON.parse(localStorage.getItem(`options-${id}`)) ?? {}; } catch { return {}; }
   }
 
-  function startGame(chosen) {
+  // Own pictures stay on this device. Returns false if there are not enough.
+  async function loadPack(entryOptions) {
+    if (!module.pack || entryOptions.pictures !== 'own') return true;
+    await openPack(module.pack);
+    return await packSize(module.pack) >= LEAST;
+  }
+
+  async function choosePictures() {
+    const input = el('input', { type: 'file', accept: 'image/*', multiple: true });
+    input.onchange = async () => {
+      toast('Loading pictures…');
+      const n = await savePack(module.pack, input.files);
+      if (n < LEAST) modal({ title: 'Not enough pictures', body: `Choose at least ${LEAST} pictures at once. These were ${n}.` });
+      drawPack();
+    };
+    input.click();
+  }
+  async function drawPack() {
+    const box = $('pack');
+    box.hidden = !module.pack || readOptions().pictures !== 'own';
+    if (box.hidden) return;
+    const n = await packSize(module.pack);
+    box.replaceChildren(
+      el('p', { textContent: n ? `${n} pictures are on this device.` : `Choose ${LEAST} or more pictures. They stay on this device, and only your players see them.` }),
+      el('button', { type: 'button', textContent: n ? 'Choose others' : 'Choose pictures', onclick: choosePictures }));
+  }
+
+  async function startGame(chosen) {
+    if (chosen.pictures === 'own' && hasBots()) return modal({ title: 'Computer players need our pictures', body: 'They cannot see your own pictures. Pick our pictures, or remove the computer players.' });
+    if (!await loadPack(chosen)) return modal({ title: 'No pictures yet', body: 'First choose your own pictures.' });
     options = chosen;
     localStorage.setItem(`options-${gameId}`, JSON.stringify(options));
     clearPlaces();
     playId = newId();
-    game = module.create({ options, players: players.map((p) => p.id) });
+    game = module.create({ options, players: players.map((p) => p.id), packSize: chosen.pictures === 'own' ? await packSize(module.pack) : 0 });
     stage = 'game';
+    bots.start(botCode);
     panel.close();
     publish();
   }
@@ -476,12 +617,13 @@ function runHost() {
     const list = el('ul', { className: 'history' });
     const draw = () => {
       const games = listGames().filter((g) => infoOf(g.gameId));
+      keepNames(games.flatMap((game) => game.players));
       list.replaceChildren(...games.map((entry) => {
         const info = infoOf(entry.gameId);
         const drop = el('button', {
           type: 'button', className: 'icon-button', innerHTML: iconSvg('close'), onclick: () => { dropGame(entry.id); draw(); },
         });
-        drop.setAttribute('aria-label', `Delete ${info.name}, ${dateText(entry.time)}`);
+        drop.setAttribute('aria-label', tr(`Delete ${info.name}, ${dateText(entry.time)}`));
         return el('li', {}, el('img', { src: info.logo, alt: '' }),
           el('div', {}, el('b', { textContent: `${info.name}: ${entry.result}` }),
             el('small', { textContent: `${dateText(entry.time)} · ${entry.players.map((p) => p.name).join(', ')}` })),
@@ -519,12 +661,14 @@ function runHost() {
   // Asks who sits where, then goes on with a saved game.
   async function openSaved(entry) {
     closeModals();
-    const present = players.filter((p) => !p.gone);
-    const guess = matchSeats(entry.players, present, HOST);
+    keepNames(entry.players);
+    const present = players.filter((p) => !p.gone && !p.bot);
+    const guess = matchSeats(entry.players.filter((seat) => !seat.bot), present, HOST);
     const picks = entry.players.map((seat) => {
       const select = el('select', { name: seat.id },
         ...present.map((p) => el('option', { value: p.id, textContent: p.name, selected: guess[seat.id] === p.id })),
-        el('option', { value: '', textContent: 'Free, someone joins later', selected: !guess[seat.id] }));
+        el('option', { value: 'computer', textContent: 'A computer player', selected: Boolean(seat.bot) }),
+        el('option', { value: '', textContent: 'Free, someone joins later', selected: !guess[seat.id] && !seat.bot }));
       return el('label', { className: 'field' }, `Place of ${seat.name}`, select);
     });
     const ok = await modal({
@@ -534,25 +678,32 @@ function runHost() {
     });
     if (!ok) return;
     const chosen = entry.players.map((seat, i) => ({ seat, to: picks[i].querySelector('select').value }));
-    const used = chosen.map((c) => c.to).filter(Boolean);
+    const used = chosen.map((c) => c.to).filter((to) => to && to !== 'computer');
     if (new Set(used).size < used.length) {
       await modal({ title: 'One place each', body: 'You gave two places to the same player.' });
       return openSaved(entry);
     }
     try {
-      const next = await loadGame(entry.gameId);
+      const [next, nextBot] = await Promise.all([loadGame(entry.gameId), loadBot(entry.gameId)]);
       // Free places get a new id, so nobody has two places.
-      const map = Object.fromEntries(chosen.map(({ seat, to }) => [seat.id, to || newId()]));
+      const map = Object.fromEntries(chosen.map(({ seat, to }) => [seat.id, to === 'computer' ? `bot-${newId()}` : to || newId()]));
       const state = swapIds(entry.game, map);
       next.viewFor(state, HOST);
       clearPlaces();
-      for (const { seat, to } of chosen) if (!to) players.push({ id: map[seat.id], name: seat.name, online: false, gone: true });
+      for (const bot of players.filter((p) => p.bot)) players.splice(players.indexOf(bot), 1);
+      for (const { seat, to } of chosen) {
+        if (!to) players.push({ id: map[seat.id], name: seat.name, online: false, gone: true });
+        if (to === 'computer') players.push({ id: map[seat.id], name: seat.name, bot: true, online: true });
+      }
       module = next;
       gameId = entry.gameId;
       options = swapIds(entry.options ?? {}, map);
+      if (!await loadPack(options)) toast('Your own pictures are missing on this device.');
       playId = entry.id;
       game = state;
       stage = 'game';
+      botCode = nextBot;
+      bots.start(botCode);
       panel.close();
       publish();
     } catch {
@@ -606,12 +757,16 @@ function runHost() {
   }
 
   app = { goBack, rename, showPlayers };
-  $('host-name').value = localStorage.getItem('name') ?? '';
+  $('add-bot').addEventListener('click', addBot);
+  $('host-name').value = ownName();
+  // An empty field gets a new name.
+  $('host-name').addEventListener('change', (e) => { if (!e.target.value.trim()) rename(randomName()); });
   $('host-name').addEventListener('input', (e) => rename(e.target.value));
   $('lobby-form').addEventListener('submit', (e) => {
     e.preventDefault();
     if (!$('to-menu').disabled) openMenu();
   });
+  $('setup-form').addEventListener('change', drawPack);
   $('setup-form').addEventListener('submit', (e) => {
     e.preventDefault();
     if (!$('start').disabled) startGame(readOptions());
@@ -619,14 +774,16 @@ function runHost() {
 
   // After a refresh: call all players and go on where we were.
   async function restore() {
-    for (const p of players.filter((p) => p.id !== HOST && !p.gone)) {
+    for (const p of players.filter((p) => p.id !== HOST && !p.gone && !p.bot)) {
       const line = new Lifeline({ tickets: saved?.tickets?.[p.id] ?? [] });
       connect(p.id, line);
       line.call();
     }
     try {
       if (saved?.stage === 'game' && saved.game) {
-        module = await loadGame(gameId);
+        [module, botCode] = await Promise.all([loadGame(gameId), loadBot(gameId)]);
+        bots.start(botCode, saved.memories);
+        await loadPack(options);
         module.viewFor(saved.game, HOST); // fails if the save does not fit the code
         game = saved.game;
         stage = 'game';
@@ -652,13 +809,15 @@ function runGuest(offer, room = null) {
   localStorage.setItem('player-key', key);
   let line = null;
   let active = false;
+  sendChat = (msg) => line?.send(msg);
+  askWith((n) => line?.send({ t: 'picture', n }));
 
   function status(title, text = '') {
     closeView();
     $('join-form').hidden = $('join-pairing').hidden = true;
     $('join-status').hidden = false;
-    $('join-title').textContent = title;
-    $('join-status').textContent = text;
+    $('join-title').textContent = tr(title);
+    $('join-status').textContent = tr(text);
     show('join', { back: active });
   }
 
@@ -669,6 +828,7 @@ function runGuest(offer, room = null) {
     line = null;
     closeModals();
     showCrew([]);
+    chat.show(false);
     status(title, text);
   }
 
@@ -677,7 +837,7 @@ function runGuest(offer, room = null) {
     line?.end();
     const current = new Lifeline({ tickets, calls: true, dial: room && (() => joinRoom(room)) });
     line = current;
-    const hello = () => current.send({ t: 'hello', id, key, name: localStorage.getItem('name') });
+    const hello = () => current.send({ t: 'hello', id, key, name: ownName() });
     line.onsave = () => writeSession(GUEST_SESSION, { offer, room, tickets: current.tickets });
     line.onstate = (online) => {
       document.body.classList.toggle('offline', !online);
@@ -696,6 +856,11 @@ function runGuest(offer, room = null) {
           ? 'The host is choosing a game.' : 'Waiting for more players.';
         status('You are in!', text);
         showCrew(msg.players);
+      }
+      if (msg.t === 'picture') gotPicture(msg.n, msg.url);
+      if (msg.t === 'chat') {
+        chat.update({ messages: msg.messages, players: msg.players, me: id });
+        chat.show(true);
       }
       if (msg.t === 'error') table?.ui.error(msg.text);
       if (msg.t === 'removed') stop('You are out', 'The host removed you. Scan the host’s code to join again.');
@@ -730,7 +895,7 @@ function runGuest(offer, room = null) {
     return;
   }
 
-  $('guest-name').value = localStorage.getItem('name') ?? '';
+  $('guest-name').value = ownName();
   $('join-form').addEventListener('submit', (e) => {
     e.preventDefault();
     localStorage.setItem('name', $('guest-name').value.trim());
@@ -740,7 +905,7 @@ function runGuest(offer, room = null) {
       return;
     }
     $('join-form').hidden = true;
-    $('join-title').textContent = 'Show this to the host';
+    $('join-title').textContent = tr('Show this to the host');
     const panel = guestPanel({ offer, onPeer: (peer) => start([]).attach(peer) });
     $('join-pairing').append(panel.root);
     $('join-pairing').hidden = false;

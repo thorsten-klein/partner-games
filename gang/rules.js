@@ -4,25 +4,29 @@ import { shuffle } from '../shared/random.js';
 export const SUITS = ['spade', 'heart', 'club', 'diamond'];
 export const ROUNDS = 4; // cards on the table: 0, 3, 4, 5
 const GOAL = 3;
+// After the first open vault each round has one of these.
+export const CHALLENGES = ['late', 'secret', 'hold', 'short'];
 
 const DECK = SUITS.flatMap((suit) => Array.from({ length: 13 }, (_, i) => ({ suit, rank: i + 2 })));
 
-export function newGame({ players, maxAlarms = GOAL, random = Math.random }) {
-  const state = { players, vaults: 0, alarms: 0, maxAlarms, heist: 0, phase: 'chips' }; // chips -> reveal -> chips ... -> over
+export function newGame({ players, maxAlarms = GOAL, challenges = false, random = Math.random }) {
+  const state = { players, vaults: 0, alarms: 0, maxAlarms, challenges, challenge: null, heist: 0, phase: 'chips' }; // chips -> reveal -> chips ... -> over
   newHeist(state, random);
   return state;
 }
 
 function newHeist(state, random) {
   const deck = shuffle(DECK, random);
+  const next = CHALLENGES.filter((c) => c !== state.challenge);
+  state.challenge = state.challenges && state.vaults ? next[Math.floor(random() * next.length)] : null;
   Object.assign(state, {
     heist: state.heist + 1,
     phase: 'chips',
-    round: 0,
+    round: state.challenge === 'late' ? 1 : 0,
     hands: Object.fromEntries(state.players.map((id) => [id, deck.splice(0, 2)])),
     river: deck.splice(0, 5),
     chips: {}, // player -> number, 1 is the weakest hand
-    history: [], // chips of the earlier rounds
+    history: state.challenge === 'late' ? [{}] : [], // chips of the earlier rounds
     ready: [],
     result: null, // { success, order: [{ player, chip, name, ok }] }
   });
@@ -106,6 +110,7 @@ export function act(state, player, action, random = Math.random) {
       if (state.phase !== 'chips') return 'Not now.';
       if (!Number.isInteger(chip) || chip < 1 || chip > state.players.length) return 'Pick a chip.';
       const owner = state.players.find((id) => state.chips[id] === chip);
+      if (owner && owner !== player && state.challenge === 'hold') return 'This time you cannot take chips from others.';
       if (owner) delete state.chips[owner];
       if (owner !== player) state.chips[player] = chip; // a tap on your own chip gives it back
       state.ready = [];
@@ -117,7 +122,7 @@ export function act(state, player, action, random = Math.random) {
       if (!state.ready.includes(player)) state.ready.push(player);
       if (state.ready.length < state.players.length) return null;
       state.ready = [];
-      if (state.round === ROUNDS - 1) reveal(state);
+      if (state.round === ROUNDS - (state.challenge === 'short' ? 2 : 1)) reveal(state);
       else {
         state.history.push(state.chips);
         state.chips = {};
@@ -141,7 +146,8 @@ export function viewFor(state, player) {
   const table = tableCards(state);
   return {
     ...open,
-    table,
+    history: state.challenge === 'secret' && !all ? [] : state.history,
+    table: state.phase === 'chips' ? table : river,
     hands: Object.fromEntries(state.players.map((id) => [id, all || id === player ? hands[id] : null])),
     mine: hands[player] ? handName(bestHand([...hands[player], ...table])) : null,
   };

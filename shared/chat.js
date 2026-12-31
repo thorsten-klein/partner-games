@@ -1,0 +1,87 @@
+// The public chat: a floating button, a short preview, and a modal with all messages.
+import { withArt } from './art.js';
+import { tr } from './lang.js';
+import { badge, el, iconSvg, modal } from './ui.js';
+
+export const MAX_TEXT = 200;
+export const MAX_LIST = 80;
+
+// Computer players send [text, ...values]. The text has {0}, {1} ... as gaps, so each
+// device can show it in its own language. A value { is } is a word that stays as it is.
+export const fill = (say) => (Array.isArray(say)
+  ? String(tr(say[0])).replace(/\{(\d)\}/g, (_, i) => { const value = say[Number(i) + 1] ?? ''; return value.is ?? tr(value); }) : String(say));
+
+const safe = (text) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+export function createChat({ button, bubble, send }) {
+  let messages = []; // { n, id, name, text }
+  let players = [];
+  let me = null;
+  let seen = null; // number of the last message that was read
+  let list = null; // the open list
+  let timer = 0;
+
+  button.innerHTML = `${iconSvg('chat')}<b hidden></b>`;
+  const count = button.querySelector('b');
+
+  const line = (m) => {
+    const player = players.find((p) => p.id === m.id) ?? { id: m.id, name: m.name };
+    const text = el('p', {});
+    text.innerHTML = withArt(safe(fill(m.text)));
+    return el('li', { className: m.id === me ? 'mine' : '' }, badge(players, player),
+      el('div', {}, el('small', { textContent: player.name }), text));
+  };
+  const last = () => messages.at(-1)?.n ?? 0;
+
+  function draw() {
+    const unread = messages.filter((m) => m.n > (seen ?? 0) && m.id !== me).length;
+    count.hidden = !unread;
+    count.textContent = unread > 9 ? '9+' : unread;
+    if (!list) return;
+    list.replaceChildren(...(messages.length ? messages.map(line)
+      : [el('li', { className: 'none', textContent: 'No messages yet. Everyone can read what you write here.' })]));
+    list.scrollTop = list.scrollHeight;
+  }
+
+  async function open() {
+    list = el('ul', { className: 'chat-list' });
+    list.setAttribute('aria-live', 'polite');
+    const field = el('input', { maxLength: MAX_TEXT, autocomplete: 'off', placeholder: 'Message to all', enterKeyHint: 'send' });
+    field.setAttribute('aria-label', tr('Message to all'));
+    const form = el('form', { className: 'send' }, field, el('button', { className: 'primary', textContent: 'Send' }));
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = field.value.trim();
+      if (text) send({ t: 'chat', text });
+      field.value = '';
+    });
+    bubble.hidden = true;
+    seen = last();
+    const closed = modal({ title: 'Chat', body: el('div', { className: 'chat' }, list, form), actions: [], className: 'chat-modal' });
+    draw();
+    await closed;
+    list = null;
+    seen = last();
+    draw();
+  }
+  button.addEventListener('click', open);
+  bubble.addEventListener('click', open);
+
+  return {
+    update(next) {
+      const before = last();
+      ({ messages, players, me } = next);
+      if (seen === null) seen = last(); // old messages after a refresh
+      if (list) seen = last();
+      const fresh = messages.at(-1);
+      if (fresh && fresh.n > before && before && fresh.id !== me && !list) {
+        bubble.replaceChildren(line(fresh));
+        bubble.hidden = false;
+        clearTimeout(timer);
+        timer = setTimeout(() => { bubble.hidden = true; }, 5000);
+      }
+      draw();
+    },
+    show(on) { button.hidden = !on; if (!on) bubble.hidden = true; },
+  };
+}

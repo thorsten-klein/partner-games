@@ -1,5 +1,6 @@
 // Game rules. No page code here, so this runs in tests too.
 
+import { notYet, setDecider } from '../shared/agree.js';
 import { shuffle } from '../shared/random.js';
 
 export const START_TILES = 7;
@@ -103,7 +104,7 @@ export function makeMap(mode, random = Math.random) {
 
 // ---- One game ----
 
-export function newGame({ mode, lang, guide, words, random = Math.random }) {
+export function newGame({ players = [], mode, lang, guide, words, random = Math.random }) {
   const { map, starts } = makeMap(mode, random);
   const deck = shuffle(words, random);
   return {
@@ -111,6 +112,7 @@ export function newGame({ mode, lang, guide, words, random = Math.random }) {
     mode,
     lang,
     guide,
+    players: [...players],
     map,
     words: Object.fromEntries(starts.map((key, i) => [key, deck[i]])),
     starts,
@@ -141,6 +143,7 @@ function explore(state, key) {
   state.words[key] = state.clue;
   state.clue = null;
   state.marks = {};
+  state.decider = null;
   state.last = { key, type };
   state.tiles -= 1;
   if (type in state.found) state.found[type] += 1;
@@ -165,6 +168,11 @@ function explore(state, key) {
   if (state.tiles <= 0) end(false, 'thirst');
 }
 
+// Guessers who have not marked this space. Late guests count once they mark one.
+export const guessers = (state) =>
+  [...new Set([...(state.players ?? []), ...Object.keys(state.marks)])].filter((id) => id !== state.guide);
+export const missing = (state, key) => notYet(guessers(state), state.marks, key, state.decider);
+
 // Runs one player action. Returns an error text or null.
 export function act(state, player, action) {
   const isGuide = player === state.guide;
@@ -182,8 +190,12 @@ export function act(state, player, action) {
       if (!isGuide || state.phase !== 'place') return 'Not now.';
       state.clue = null;
       state.marks = {};
+      state.decider = null;
       state.phase = 'clue';
       return null;
+    case 'decider':
+      if (state.phase !== 'place') return 'Not now.';
+      return setDecider(state, player, action.id, guessers(state));
     case 'mark':
       if (isGuide || state.phase !== 'place') return 'Not now.';
       if (!isOpenCell(state.words, action.key)) return 'Pick a space next to a word.';
@@ -192,6 +204,7 @@ export function act(state, player, action) {
     case 'explore':
       if (isGuide || state.phase !== 'place') return 'Not now.';
       if (state.marks[player] !== action.key || !action.key) return 'Pick a space first.';
+      if (missing(state, action.key).length) return state.decider ? 'Another player decides now.' : 'First all must pick the same space.';
       explore(state, action.key);
       return null;
     default:

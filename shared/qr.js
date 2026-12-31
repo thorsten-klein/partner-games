@@ -1,4 +1,5 @@
 // Draws and reads QR codes.
+import { tr } from './lang.js';
 import qrcode from './vendor/qrcode.mjs';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -20,7 +21,7 @@ export function qrSvg(text, label) {
   svg.setAttribute('viewBox', `0 0 ${size} ${size}`);
   svg.setAttribute('shape-rendering', 'crispEdges');
   svg.setAttribute('role', 'img');
-  svg.setAttribute('aria-label', label);
+  svg.setAttribute('aria-label', tr(label));
   const back = document.createElementNS(SVG, 'rect');
   back.setAttribute('width', size);
   back.setAttribute('height', size);

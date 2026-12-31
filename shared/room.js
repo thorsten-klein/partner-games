@@ -14,6 +14,9 @@ export const roomFromUrl = () => {
   return CODE.test(code) ? code : null;
 };
 
+// Waits longer after each try, up to 30 seconds. So the free server is not flooded.
+export const pause = (tries) => Math.min(2000 * 1.5 ** tries, 30000);
+
 let library = null;
 function loadLibrary() {
   library ??= new Promise((done, fail) => {
@@ -63,12 +66,13 @@ export function openRoom(code, { onPeer, onstate }) {
   let ended = false;
   let server = null;
   let timer = null;
+  let tries = 0;
 
   function retry(next) {
     if (ended) return;
     onstate(false);
     clearTimeout(timer);
-    timer = setTimeout(next, 2500);
+    timer = setTimeout(next, pause(tries++));
   }
 
   async function start() {
@@ -77,7 +81,7 @@ export function openRoom(code, { onPeer, onstate }) {
     if (ended) return;
     const own = new Peer(PREFIX + code, { debug: 0 });
     server = own;
-    own.on('open', () => { if (!ended) onstate(true); });
+    own.on('open', () => { tries = 0; if (!ended) onstate(true); });
     own.on('connection', (conn) => conn.on('open', () => onPeer(wrap(conn))));
     // After a refresh the server may keep the old name for a moment.
     const again = () => {

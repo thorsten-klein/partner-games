@@ -12,6 +12,7 @@ export const create = ({ options: { pilot, airport, rerolls }, players }) =>
 export const isOver = (game) => game.phase === 'over';
 export const plays = (game, id) => Boolean(game.roles[id]);
 export const tag = (game, id) => ({ pilot: 'Pilot', copilot: 'Copilot' })[game.roles[id]] ?? '';
+export const decided = (game, id) => (game.phase === 'talk' && Boolean(game.roles[id]) ? game.ready.includes(game.roles[id]) : null);
 export const nextOptions = (game, before) =>
   ({ ...before, airport: Math.min(AIRPORTS.length, game.airport + (game.won ? 1 : 0)) });
 export const nextLabel = (game) => (game.won && game.airport < AIRPORTS.length ? 'Next airport' : 'Fly again');
@@ -27,6 +28,7 @@ export const rules = `
     <li><b>Gear</b> (pilot) and <b>flaps</b> (copilot) must all be open to land. Each one moves a speed mark.</li>
     <li><b>Brakes</b> (pilot): 2, 4, 6, in this order.</li>
     <li><b>Coffee:</b> any die gives a cup. A cup changes a die by 1.</li>
+    <li><b>Fuel</b> (some airports): one die each round. You lose as much fuel as it shows. No die there costs 6. Below 0 you crash.</li>
   </ol>
   <p>Be at the airport when round 7 starts, and not too far. <b>To land in round 7:</b> no planes left, gear and flaps open, axis level, and speed not higher than your brakes.</p>
   <p>The airports are our own.</p>`;
@@ -35,6 +37,7 @@ const REASONS = {
   spin: 'The plane tilted too far.', collision: 'You hit another plane.', overshoot: 'You flew past the airport.',
   missing: 'A die was missing on the axis or the engines.', traffic: 'There were still planes in the way.',
   switches: 'Gear or flaps were not open.', tilted: 'The plane was not level.', fast: 'You were too fast for your brakes.',
+  fuel: 'You ran out of fuel.',
   short: 'You are too low, and the airport is still far.',
 };
 const NEWS = {
@@ -63,7 +66,7 @@ function render({ me, players, game }, local) {
     const label = s.values.length === 6 ? note ?? '' : s.values.join('/');
     return html`<button class="slot ${s.role ?? 'any'} ${ok ? 'target' : ''} ${open ? 'open' : ''}" ${ok ? '' : 'disabled'}
       data-send="${json({ t: 'place', die: picked?.id, change, slot: id })}" data-set='{"die":null,"change":null}'
-      aria-label="${id} ${placed ? placed.value : label}">${placed ? die(placed.value, placed.role) : open ? '✓' : label}</button>`;
+      aria-label="${id} ${placed ? placed.value : label}">${placed ? die(placed.value, placed.role) : open ? ':tick:' : label}</button>`;
   };
   const box = (title, ids, extra = '', note) => html`<section class="gauge"><h3>${title}</h3><div class="slots">${ids.map((id) => slot(id, note))}</div>${extra}</section>`;
   const { low, high, brake } = game.marks;
@@ -91,7 +94,7 @@ function render({ me, players, game }, local) {
       <div class="row center">${game.dice[role].filter((d) => !d.used).map((d) => html`<button class="die-button ${picked?.id === d.id ? 'chosen' : ''}" ${mine ? '' : 'disabled'}
         data-set="${json({ die: d.id })}" aria-label="Die ${d.value}">${die(picked?.id === d.id ? value : d.value, role)}</button>`)}
       ${picked && game.coffee > 0 && html`<span class="coffee-change">
-        <button data-put="${json({ change: change - 1 })}" ${value <= 1 || Math.abs(change - 1) > game.coffee ? 'disabled' : ''} aria-label="One less, with coffee">−1</button>☕
+        <button data-put="${json({ change: change - 1 })}" ${value <= 1 || Math.abs(change - 1) > game.coffee ? 'disabled' : ''} aria-label="One less, with coffee">−1</button>:coffee:
         <button data-put="${json({ change: change + 1 })}" ${value >= 6 || Math.abs(change + 1) > game.coffee ? 'disabled' : ''} aria-label="One more, with coffee">+1</button></span>`}
       ${game.rerolls > 0 && !picked && html`<button class="mini" data-send='{"t":"reroll"}'>New roll (${game.rerolls})</button>`}</div>`;
   }
@@ -100,17 +103,18 @@ function render({ me, players, game }, local) {
     <div class="stats">${stat('Round', `${game.round} of ${ROUNDS}`)}${dots('Coffee', game.coffee, MAX_COFFEE, '#a5673a')}
       ${stat(`${game.dice[other].filter((d) => !d.used).length} dice`, nameOf(players, idOf(other)))}</div>
     <ol class="route" aria-label="Way to ${AIRPORTS[game.airport - 1].name}">${game.planes.map((n, i) => html`<li class="${i === game.position ? 'here' : ''} ${i < game.position ? 'past' : ''}">
-      <span>${i === game.position ? '🛩️' : i === last ? '🛬' : ''}</span><b>${n ? '✈'.repeat(n) : '·'}</b></li>`)}</ol>
+      <span>${i === game.position ? ':plane:' : i === last ? ':landing:' : ''}</span><b>${n ? ':plane:'.repeat(n) : '·'}</b></li>`)}</ol>
     ${game.news.length > 0 && html`<p class="news center">${NEWS[game.news[0]]}</p>`}
     ${final && phase !== 'over' && html`<p class="news center">Final round: speed must be ${brake} or less. No planes, all green, level.</p>`}
     <div class="cockpit">
       ${box('Axis', ['axis-p', 'axis-c'], axis)}
       ${box('Engines', ['engine-p', 'engine-c'], speed)}
-      ${box('Radio', ['radio-p', 'radio-c1', 'radio-c2'], '', '📻')}
+      ${box('Radio', ['radio-p', 'radio-c1', 'radio-c2'], '', ':radio:')}
       ${box('Gear', ['gear-1', 'gear-2', 'gear-3'])}
       ${box('Flaps', ['flap-1', 'flap-2', 'flap-3', 'flap-4'])}
       ${box('Brakes', ['brake-1', 'brake-2', 'brake-3'])}
-      ${box('Coffee', ['coffee-1', 'coffee-2', 'coffee-3'], '', '☕')}
+      ${box('Coffee', ['coffee-1', 'coffee-2', 'coffee-3'], '', ':coffee:')}
+      ${game.fuel !== null && game.fuel !== undefined && box(`Fuel: ${game.fuel}`, ['fuel-1'])}
     </div>
     <div class="sheet dock own ${mine ? 'my-turn' : ''}">${bar}</div></div>`;
 }

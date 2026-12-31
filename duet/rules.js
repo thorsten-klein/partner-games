@@ -1,4 +1,5 @@
 // Codenames Duet: two sides. Each side sees its own key and gives clues for it.
+import { notYet, setDecider } from '../shared/agree.js';
 import { shuffle } from '../shared/random.js';
 
 // How the two keys fit together: a = agent, k = killer, n = nobody.
@@ -42,6 +43,7 @@ export function checkClue(state, word) {
 
 function endTurn(state) {
   state.turns -= 1;
+  state.decider = null;
   state.clue = null;
   state.guesses = 0;
   state.picks = {};
@@ -91,6 +93,8 @@ export function act(state, player, action) {
       Object.assign(state, { clue: { word, number }, phase: 'guess', guesses: 0, picks: {}, news: null });
       return null;
     }
+    case 'decider':
+      return setDecider(state, player, action.id, guessers(state));
     case 'pick': {
       const { i } = action;
       if (!guessing) return 'Not now.';
@@ -102,6 +106,7 @@ export function act(state, player, action) {
     case 'guess':
       if (!guessing) return 'Not now.';
       if (state.picks[player] !== action.i || !canGuess(state, side, action.i)) return 'Pick a word first.';
+      if (missing(state, player, action.i).length) return state.decider ? 'Another player decides now.' : 'First your whole side must pick the same word.';
       guess(state, player, action.i);
       return null;
     case 'stop':
@@ -114,6 +119,14 @@ export function act(state, player, action) {
       return 'Unknown action.';
   }
 }
+
+// Players of the same side who have not picked this word yet.
+export const sideOf = (state, player) => Object.keys(state.sides).filter((id) => state.sides[id] === state.sides[player]);
+export const missing = (state, player, i) => notYet(sideOf(state, player), state.picks, i, state.decider);
+
+// Everyone who may guess now.
+export const guessers = (state) => Object.keys(state.sides)
+  .filter((id) => state.phase === 'sudden' || (state.phase === 'guess' && state.sides[id] !== state.giver));
 
 export const canGuess = (state, side, i) =>
   Number.isInteger(i) && i >= 0 && i < 25 && !state.found[i] && !state.missed[1 - side][i];
@@ -134,5 +147,6 @@ export function removePlayer(state, player) {
   const side = state.sides[player];
   delete state.sides[player];
   delete state.picks[player];
+  if (state.decider === player) state.decider = null;
   return side === undefined || Object.values(state.sides).includes(side);
 }

@@ -27,3 +27,42 @@ export const PEOPLE = ['ana', 'ben', 'cem', 'dia', 'eva', 'finn', 'gil'];
 
 // Prints how the games went, so odd difficulty is easy to see.
 export const report = (t, text) => t.diagnostic(text);
+
+// Lets computer players play a whole game, with a clock that jumps ahead.
+// `human(view, id)` can press buttons that only people press, like "Next round".
+export function botsPlay({ rules, bot, state, ids, isOver, random, human = () => null, maxSteps = 3000 }) {
+  let current = state;
+  let now = 1000;
+  const memories = Object.fromEntries(ids.map((id) => [id, {}]));
+  const said = [];
+  let pause = 1300; // like in bots.js
+  const watch = () => { for (const id of ids) bot.watch?.(rules.viewFor(current, id), id, memories[id], now); };
+  watch();
+  for (let step = 0; step < maxSteps; step++) {
+    if (isOver(current)) return { state: current, said, steps: step };
+    current = JSON.parse(JSON.stringify(current));
+    now += pause;
+    let moved = false;
+    while (!moved) {
+      let wait = Infinity;
+      for (const id of shuffle(ids, random)) {
+        const view = structuredClone(rules.viewFor(current, id));
+        const idea = human(view, id) ?? bot.think(view, id, { memory: memories[id], random, nameOf: (x) => x, now });
+        if (idea?.wait) wait = Math.min(wait, idea.wait);
+        if (idea?.say) said.push([id, idea.say]);
+        if (!idea?.action) continue;
+        const error = rules.act(current, id, idea.action, random);
+        assert.equal(error ?? null, null, `${id} ${JSON.stringify(idea.action)}: ${error}`);
+        moved = true;
+        pause = idea.quick ? 350 : 1300;
+        break;
+      }
+      if (!moved) {
+        assert.ok(wait < Infinity, `no computer player can move: ${JSON.stringify(current).slice(0, 600)}`);
+        now += wait;
+      }
+    }
+    watch();
+  }
+  assert.fail('the game does not end');
+}

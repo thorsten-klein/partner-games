@@ -1,12 +1,16 @@
 // Landmarks: options and screen. The shell in main.js uses the exports.
+import { tr, translatePage } from '../shared/lang.js';
+import { chooseDecider } from '../shared/decider.js';
+import { HOST } from '../shared/agree.js';
 import { modal } from '../shared/ui.js';
 import { LANGUAGES, WORDS, homeLanguage } from '../shared/words.js';
-import { MODES, START_TILES, act, checkClue, newGame, viewFor } from './rules.js';
+import { MODES, START_TILES, act, checkClue, guessers, missing, newGame, viewFor } from './rules.js';
 import { NAMES, drawBoard, icon } from './board.js';
 
 export { act, viewFor };
 export const isOver = (game) => game.phase === 'over';
 export const tag = (game, id) => (id === game.guide ? 'Guide' : '');
+export const decided = (game, id) => (game.phase === 'place' && guessers(game).includes(id) ? Boolean(game.marks[id]) : null);
 
 export const options = [
   { name: 'guide', label: 'Who is the guide?', choices: 'players' },
@@ -14,8 +18,8 @@ export const options = [
   { name: 'lang', label: 'Start words', choices: LANGUAGES, preset: homeLanguage },
 ];
 
-export const create = ({ options: { guide, mode, lang } }) =>
-  newGame({ guide, mode, lang, words: WORDS[lang] });
+export const create = ({ options: { guide, mode, lang }, players }) =>
+  newGame({ players, guide, mode, lang, words: WORDS[lang] });
 
 // Same settings. The next online player is the guide.
 export function nextOptions(game, before, players) {
@@ -31,6 +35,8 @@ export const nextLabel = () => 'Next guide';
 // The game goes on if someone leaves. A new guide takes over if needed.
 export function removePlayer(game, id, players) {
   delete game.marks[id];
+  if (game.decider === id) game.decider = null;
+  game.players = (game.players ?? []).filter((p) => p !== id);
   if (game.guide === id) game.guide = (players.find((p) => p.online) ?? players[0]).id;
   return true;
 }
@@ -70,7 +76,7 @@ export const rules = `
   <ol>
     <li>The guide sees the map. The guide sends a clue of one word. Each clue uses one tile.</li>
     <li>The clue should fit the words next to the target space.</li>
-    <li>The others talk and pick a space next to a word. The clue becomes a new word there.</li>
+    <li>The others talk and pick a space next to a word. All must pick the same one. The clue becomes a new word there.</li>
     <li>The space shows what it hides.</li>
   </ol>
   <ul class="legend">${legend}</ul>
@@ -87,13 +93,14 @@ const SCREEN = `
       <button class="primary">Send</button>
     </form>
     <div class="cta">
+      <button id="decider" type="button" hidden>Who decides?</button>
       <button id="undo" type="button" hidden>Take clue back</button>
       <button id="explore" class="primary" type="button" hidden>Explore here</button>
     </div>
   </section>`;
 
 export function mount(root, { send }) {
-  root.innerHTML = SCREEN;
+  root.innerHTML = translatePage(SCREEN);
   const $ = (id) => root.querySelector(`#${id}`);
   let view = null; // { me, players, game }
 
@@ -106,16 +113,16 @@ export function mount(root, { send }) {
     const tiles = document.createElement('div');
     tiles.className = 'tiles';
     tiles.setAttribute('role', 'img');
-    tiles.setAttribute('aria-label', `${game.tiles} tiles left, limit ${game.limit}`);
+    tiles.setAttribute('aria-label', tr(`${game.tiles} tiles left, limit ${game.limit}`));
     const text = document.createElement('b');
-    text.textContent = `${game.tiles} ${game.tiles === 1 ? 'tile' : 'tiles'}`;
+    text.textContent = tr(`${game.tiles} ${game.tiles === 1 ? 'tile' : 'tiles'}`);
     tiles.append(text, ...pips);
     const counts = ['treasure', 'curse', 'amulet', 'water', 'trap'].map((type) => {
       const item = document.createElement('span');
       item.className = `count ${game.found[type] ? 'some' : ''}`;
-      item.title = NAMES[type];
+      item.title = tr(NAMES[type]);
       item.setAttribute('role', 'img');
-      item.setAttribute('aria-label', `${NAMES[type]}: ${game.found[type]} of ${MODES[game.mode][type]}`);
+      item.setAttribute('aria-label', tr(`${NAMES[type]}: ${game.found[type]} of ${MODES[game.mode][type]}`));
       item.append(icon(type), `${game.found[type]}/${MODES[game.mode][type]}`);
       return item;
     });
@@ -129,6 +136,7 @@ export function mount(root, { send }) {
     const isOver = game.phase === 'over';
     const placing = game.phase === 'place';
     const myKey = game.marks[me];
+    const open = placing && myKey ? missing(game, myKey) : [];
 
     renderTracker(game);
     const marks = {};
@@ -143,11 +151,11 @@ export function mount(root, { send }) {
     });
 
     if (isOver) {
-      $('news').textContent = game.result.won
+      $('news').textContent = tr(game.result.won
         ? `${WINS[game.found.treasure]} Treasures: ${game.found.treasure} of ${MODES[game.mode].treasure}.`
-        : LOSSES[game.result.reason];
+        : LOSSES[game.result.reason]);
     } else {
-      $('news').textContent = game.last ? NEWS[game.last.type] : '';
+      $('news').textContent = tr(game.last ? NEWS[game.last.type] : '');
     }
     $('news').className = isOver ? (game.result.won ? 'won' : 'lost') : (game.last?.type ?? '');
 
@@ -156,20 +164,24 @@ export function mount(root, { send }) {
       const word = document.createElement('strong');
       word.className = 'clue-word';
       word.textContent = game.clue;
-      task.replaceChildren(word, isGuide
+      task.replaceChildren(word, tr(isGuide
         ? 'The others pick a space. Stay quiet!'
-        : myKey ? 'Do you all agree? Then explore.' : 'Which space fits? Tap it.');
+        : myKey ? (game.decider ? (open.length ? `${nameOf(game.decider)} decides.` : 'Your pick counts. Explore!')
+            : open.length ? `Not here yet: ${open.map(nameOf).join(', ')}.` : 'All agree. Explore!') : 'Which space fits? Tap it.'));
     } else if (isOver) {
-      task.textContent = 'The map is open now.';
+      task.textContent = tr('The map is open now.');
     } else {
-      task.textContent = isGuide
+      task.textContent = tr(isGuide
         ? 'Send a word that fits the words next to your target.'
-        : `${nameOf(game.guide)} is thinking of a clue.`;
+        : `${nameOf(game.guide)} is thinking of a clue.`);
     }
 
     $('clue-form').hidden = !(isGuide && game.phase === 'clue');
     $('explore').hidden = !(placing && !isGuide);
-    $('explore').disabled = !myKey;
+    $('explore').disabled = !myKey || open.length > 0;
+    const all = guessers(game).length;
+    $('explore').textContent = tr(open.length && !game.decider ? `${all - open.length} of ${all} agree` : 'Explore here');
+    $('decider').hidden = !(placing && me === HOST && all > 1);
     $('undo').hidden = !(placing && isGuide);
   }
 
@@ -186,6 +198,10 @@ export function mount(root, { send }) {
     else send({ t: 'clue', word });
   });
   $('explore').addEventListener('click', () => send({ t: 'explore', key: view.game.marks[view.me] }));
+  $('decider').addEventListener('click', async () => {
+    const id = await chooseDecider(view.players, guessers(view.game), view.game.decider);
+    if (id !== undefined) send({ t: 'decider', id });
+  });
   $('undo').addEventListener('click', () => send({ t: 'undo' }));
 
   return {

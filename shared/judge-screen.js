@@ -1,5 +1,5 @@
 // The screen for games with one judge: Dark Cards and Meme Cards.
-import { html, json, mountScreen, nameOf, stat, who } from './screen.js';
+import { html, json, mountScreen, nameOf, plain, stat, who } from './screen.js';
 
 export const judgeRules = (what) => `
   <ol>
@@ -25,7 +25,7 @@ export function mountJudge(root, { send, drawPrompt }) {
     const need = prompt.pick;
     const toggled = (card) => (picks.includes(card) ? picks.filter((c) => c !== card) : [...picks.slice(0, need - 1), card]);
     const points = html`<div class="row center">${game.players.map((id) => html`<span class="stat">${who(players, id)} <b>${game.points[id]}</b>${
-      phase === 'play' && id !== game.judge ? (game.done.includes(id) ? ' ✓' : ' …') : ''}${id === game.judge && phase !== 'over' ? ' ⚖️' : ''}</span>`)}</div>`;
+      phase === 'play' && id !== game.judge ? '' : ''}${id === game.judge && phase !== 'over' ? ' :scales:' : ''}</span>`)}</div>`;
     if (phase === 'over') {
       const best = Math.max(...Object.values(game.points));
       const winners = game.players.filter((id) => game.points[id] === best);
@@ -36,10 +36,10 @@ export function mountJudge(root, { send, drawPrompt }) {
       const sent = game.mine;
       body = judge ? html`<div class="sheet center"><p class="result">You are the judge</p><p>The others pick their cards.</p></div>`
         : !game.hand || !game.players.includes(me) ? html`<p class="center">You can join the next game.</p>`
-          : sent ? html`<div class="sheet center"><p>You played:</p>${sent.map((c) => html`<p class="news">${c}</p>`)}<p>Wait for the others.</p></div>`
+          : sent ? html`<div class="sheet center"><p>You played:</p>${sent.map((c) => html`<p class="news">${plain(c)}</p>`)}<p>Wait for the others.</p></div>`
             : html`<div class="answers">${game.hand.map((card) => html`<button class="answer ${picks.includes(card) ? 'chosen' : ''}"
                 data-put="${json({ picks: toggled(card) })}" aria-pressed="${picks.includes(card)}">
-                ${need > 1 && picks.includes(card) && html`<b>${picks.indexOf(card) + 1}</b>`}${card}</button>`)}</div>
+                ${need > 1 && picks.includes(card) && html`<b>${picks.indexOf(card) + 1}</b>`}${plain(card)}</button>`)}</div>
               <div class="dock cta"><button class="primary" data-send="${json({ t: 'hand', cards: picks })}" ${picks.length === need ? '' : 'disabled'}>
                 ${picks.length === need ? 'Play' : need > 1 ? `Pick ${need} cards in order` : 'Pick a card'}</button></div>
               ${!game.swapped.includes(me) && html`<button class="quiet" data-send='{"t":"swap"}'>Swap my whole hand (once per game)</button>`}`;
@@ -48,7 +48,7 @@ export function mountJudge(root, { send, drawPrompt }) {
       body = html`<p class="center news">${show ? `${nameOf(players, game.entries[game.winner].by)} gets the point!`
         : judge ? 'Read them out loud. Then tap the best one.' : `${judgeName} picks the best one.`}</p>
         <div class="answers">${game.entries.map((entry, i) => html`<button class="answer ${show && game.winner === i ? 'chosen' : ''}"
-          ${judge && !show ? '' : 'disabled'} data-send="${json({ t: 'win', i })}">${entry.cards.map((c) => html`<span>${c}</span>`)}
+          ${judge && !show ? '' : 'disabled'} data-send="${json({ t: 'win', i })}">${entry.cards.map((c) => html`<span>${plain(c)}</span>`)}
           ${entry.by && html`<small>${nameOf(players, entry.by)}</small>`}</button>`)}</div>
         ${show && game.players.includes(me) && html`<div class="dock cta"><button class="primary" data-send='{"t":"next"}'>Next round</button></div>`}`;
     }

@@ -1,8 +1,11 @@
 // Small shared parts: modals, player badges, icons.
+import { tr } from './lang.js';
 
+// Texts are translated, see lang.js.
 export function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
-  node.append(...children);
+  for (const key of ['textContent', 'placeholder', 'title']) if (props[key]) node[key] = tr(props[key]);
+  node.append(...children.map(tr));
   return node;
 }
 
@@ -14,7 +17,7 @@ export function modal({ title, body = '', actions = [{ label: 'OK', value: true,
     let result = null;
     const heading = el('h2', { textContent: title, id: `modal-${Math.random().toString(36).slice(2)}` });
     const close = el('button', { type: 'button', className: 'icon-button', innerHTML: iconSvg('close') });
-    close.setAttribute('aria-label', 'Close');
+    close.setAttribute('aria-label', tr('Close'));
     const dialog = el('dialog', { className: `modal ${className}` },
       el('header', {}, heading, close),
       el('div', { className: 'modal-body' }, typeof body === 'string' ? el('p', { textContent: body }) : body));
@@ -89,6 +92,9 @@ const ICONS = {
   players: 'M9 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM2.500 20c0-3.500 2.500-6 6.500-6s6.500 2.500 6.500 6M19 8v6M16 11h6',
   settings: 'M4 7h9M19 7h1M4 17h1M11 17h9M16 9.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5zM8 19.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z',
   full: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
+  chat: 'M4 5h16v11h-9l-5 4v-4H4zM8 9h8M8 12h5',
+  plus: 'M12 5v14M5 12h14',
+  minus: 'M5 12h14',
   small: 'M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5',
 };
 export const iconSvg = (name) =>

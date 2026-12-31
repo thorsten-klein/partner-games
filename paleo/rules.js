@@ -1,0 +1,333 @@
+// Paleo: a tribe in the Stone Age. By day all explore at the same time.
+// At night everybody must eat. Five pictures win, five skulls lose.
+import { shuffle } from '../shared/random.js';
+import { BASIC, CARDS, IDEAS, MODULES, PEOPLE, SETS, TOOLS } from './cards.js';
+
+export const GOAL = 5;
+export const LOOK = 3; // cards that a player can pick from
+
+export const LEVELS = {
+  1: ['wolves', 'mammothbone'], 2: ['herd', 'mammothbone'], 3: ['wolves', 'winter'], 4: ['herd', 'winter'],
+};
+
+export function newGame({ players, level = 1, food = 5, random = Math.random }) {
+  const modules = LEVELS[level];
+  const state = {
+    players: [...players],
+    modules,
+    day: 1,
+    phase: 'pick', // pick -> face -> pick ... -> night -> pick, or over
+    camp: { food, wood: 0, stone: 0, fur: 0 },
+    recipes: [...BASIC],
+    ideas: shuffle(IDEAS, random),
+    paint: 0,
+    skulls: 0,
+    folk: shuffle(PEOPLE.map((_, i) => i), random),
+    dreams: shuffle(SETS.dreams, random),
+    pile: [],
+    decks: {}, groups: {}, tools: {},
+    table: {}, // player -> { card, done, help, used, hurt, heal, craft }
+    bills: [], // night: { module, paid }
+    news: [],
+    won: null,
+  };
+  for (const id of players) {
+    state.groups[id] = [];
+    state.tools[id] = {};
+    // With four players the tribe would be too hungry with two people each.
+    for (let i = 0; i < (players.length > 3 ? 1 : 2); i++) addPerson(state, id);
+  }
+  state.pile = [...SETS.base, ...modules.flatMap((m) => SETS[m])];
+  newDay(state, random);
+  return state;
+}
+
+function newDay(state, random) {
+  const cards = shuffle(state.pile, random);
+  state.pile = [];
+  state.decks = Object.fromEntries(state.players.map((id) => [id, []]));
+  cards.forEach((c, i) => state.decks[state.players[i % state.players.length]].push(c));
+  state.phase = 'pick';
+  state.table = {};
+  state.bills = [];
+}
+
+function addPerson(state, id) {
+  const kind = state.folk.pop();
+  if (kind === undefined) return;
+  state.groups[id].push({ kind, wounds: 0 });
+  const { tool } = PEOPLE[kind];
+  if (tool) addTool(state, id, tool);
+}
+const addTool = (state, id, tool) => { state.tools[id][tool] = (state.tools[id][tool] ?? 0) + 1; };
+
+export const awake = (state) => state.players.filter((id) => deckSize(state, id) > 0);
+const deckSize = (state, id) => (Array.isArray(state.decks[id]) ? state.decks[id].length : state.decks[id]);
+export const people = (state) => state.players.reduce((n, id) => n + state.groups[id].length, 0);
+
+// ---- Skills ----
+
+function skillsOf(state, id) {
+  const sum = { might: 0, sense: 0, craft: 0 };
+  for (const { kind } of state.groups[id]) for (const [s, n] of Object.entries(PEOPLE[kind].skills)) sum[s] += n;
+  for (const [tool, count] of Object.entries(state.table[id]?.used ?? {})) {
+    for (const [s, n] of Object.entries(TOOLS[tool].adds)) sum[s] += n * count;
+  }
+  return sum;
+}
+export const helpersOf = (state, id) => state.players.filter((p) => state.table[p]?.help === id);
+
+// Own people, used tools, and everybody who helps.
+export function strength(state, id) {
+  const sum = skillsOf(state, id);
+  for (const p of helpersOf(state, id)) for (const [s, n] of Object.entries(skillsOf(state, p))) sum[s] += n;
+  return sum;
+}
+
+// Why an option does not work, or null.
+export function blocked(state, id, option) {
+  const have = strength(state, id);
+  for (const [s, n] of Object.entries(option.need ?? {})) if (have[s] < n) return 'You need more skills.';
+  for (const [s, n] of Object.entries(option.cost ?? {})) if (state.camp[s] < n) return 'The camp does not have enough.';
+  if ((option.discard ?? 0) > deckSize(state, id)) return 'You do not have enough cards to discard.';
+  if (option.gain?.idea && !option.gain.craft && !state.ideas.length) return 'There are no more ideas.';
+  return null;
+}
+
+// ---- Resolving a card ----
+
+function finishCard(state, id) {
+  const mine = state.table[id];
+  for (const p of [id, ...helpersOf(state, id)]) {
+    const seat = state.table[p];
+    if (p !== id) state.pile.push(seat.card);
+    for (const [tool, count] of Object.entries(seat.used)) state.tools[p][tool] -= count;
+    seat.used = {};
+    seat.done = true;
+  }
+  return mine;
+}
+
+function resolve(state, id, option) {
+  const mine = state.table[id];
+  const { card } = mine;
+  const { out } = CARDS[card];
+  finishCard(state, id);
+  if (!out || option.stay) state.pile.push(card);
+  for (const [s, n] of Object.entries(option.cost ?? {})) state.camp[s] -= n;
+  const news = { id, card, option: CARDS[card].options.indexOf(option), wounds: 0 };
+  for (let i = 0; i < (option.discard ?? 0); i++) {
+    const gone = state.decks[id].shift();
+    state.pile.push(gone);
+    // Hurrying past a danger hurts.
+    if (CARDS[gone].back === 'danger') { mine.hurt += 1; news.wounds += 1; }
+  }
+  for (const [what, n] of Object.entries(option.gain ?? {})) {
+    if (what in state.camp) state.camp[what] += n;
+    if (what === 'paint') state.paint += n;
+    if (what === 'person') for (let i = 0; i < n; i++) addPerson(state, id);
+    if (what === 'heal') mine.heal += n;
+    if (what === 'craft') mine.craft += n;
+    if (what === 'dream') { const dream = state.dreams.pop(); if (dream !== undefined) state.decks[id].unshift(dream); }
+    if (what === 'idea') { const idea = state.ideas.pop(); if (idea) { state.recipes.push(idea); news.idea = idea; } }
+  }
+  mine.hurt += option.lose?.wound ?? 0;
+  state.news.push(news);
+  if (!state.groups[id].some((p) => p.wounds)) mine.heal = 0;
+}
+
+function hurt(state, id, index) {
+  const group = state.groups[id];
+  const person = group[index];
+  if (!person) return 'Tap one of your people.';
+  person.wounds += 1;
+  state.table[id].hurt -= 1;
+  if (person.wounds > PEOPLE[person.kind].hearts) {
+    group.splice(index, 1);
+    state.folk.unshift(person.kind);
+    addSkull(state);
+    state.table[id].hurt = 0; // the rest is ignored
+    if (!group.length) addPerson(state, id);
+  }
+  return null;
+}
+
+function addSkull(state) { state.skulls += 1; }
+
+function check(state) {
+  if (state.phase === 'over') return;
+  if (state.paint >= GOAL) return end(state, true);
+  if (state.skulls >= GOAL) return end(state, false);
+  if (state.phase !== 'face') return;
+  const seats = Object.values(state.table);
+  if (seats.every((s) => s.done && !s.hurt && !s.heal && !s.craft)) {
+    if (awake(state).length) { state.phase = 'pick'; state.table = {}; } else startNight(state);
+  }
+}
+function end(state, won) { state.phase = 'over'; state.won = won; }
+
+function startNight(state) {
+  state.phase = 'night';
+  state.table = {};
+  const eaters = people(state);
+  const fed = Math.min(eaters, state.camp.food);
+  state.camp.food -= fed;
+  state.hungry = eaters - fed;
+  state.fed = fed;
+  state.skulls += state.hungry;
+  state.bills = state.modules.map((module) => ({ module, paid: null }));
+  check(state);
+}
+
+export const canPayBill = (state, module) =>
+  Object.entries(MODULES[module].night.cost).every(([s, n]) => state.camp[s] >= n);
+
+const FACE = {
+  tool(state, id, { tool, back }) {
+    const seat = state.table[id];
+    const target = seat.help ?? id;
+    if (state.table[target].done || !TOOLS[tool]) return 'You cannot use this now.';
+    const used = seat.used[tool] ?? 0;
+    if (back) {
+      if (!used) return 'You do not use this tool.';
+      seat.used[tool] = used - 1;
+    } else {
+      if ((state.tools[id][tool] ?? 0) <= used || tool === 'charm') return 'You do not have this tool.';
+      seat.used[tool] = used + 1;
+    }
+    return null;
+  },
+  charm(state, id) {
+    const seat = state.table[id];
+    if (seat.done || !CARDS[seat.card].danger || !state.tools[id].charm) return 'You need a talisman and a danger.';
+    state.tools[id].charm -= 1;
+    finishCard(state, id);
+    state.pile.push(seat.card);
+    state.news.push({ id, card: seat.card, charm: true });
+    return null;
+  },
+  help(state, id, { who }) {
+    const seat = state.table[id];
+    if (seat.done) return 'Your card is done.';
+    if (who === null) { seat.help = null; return null; }
+    if (CARDS[seat.card].danger) return 'First you must face your own danger.';
+    if (helpersOf(state, id).length) return 'Somebody helps you. Play your own card.';
+    const other = state.table[who];
+    if (who === id || !other || other.done || other.help) return 'You cannot help there.';
+    seat.help = who;
+    return null;
+  },
+  skip(state, id) {
+    const seat = state.table[id];
+    if (seat.done || seat.help) return 'This does not work now.';
+    if (CARDS[seat.card].danger) return 'You cannot ignore a danger.';
+    finishCard(state, id);
+    state.pile.push(seat.card);
+    state.news.push({ id, card: seat.card, skip: true });
+    return null;
+  },
+  do(state, id, { option: index }) {
+    const seat = state.table[id];
+    const option = CARDS[seat.card].options[index];
+    if (seat.done || seat.help || !option) return 'This does not work now.';
+    const error = blocked(state, id, option);
+    if (!error) resolve(state, id, option);
+    return error;
+  },
+  hurt(state, id, { person }) { return state.table[id].hurt ? hurt(state, id, person) : 'Nobody is hurt.'; },
+  heal(state, id, { person }) {
+    const seat = state.table[id];
+    const target = state.groups[id][person];
+    if (!seat.heal || !target?.wounds) return 'Tap a person with a wound.';
+    target.wounds -= 1;
+    seat.heal = state.groups[id].some((p) => p.wounds) ? seat.heal - 1 : 0;
+    return null;
+  },
+  craft(state, id, { tool }) {
+    const seat = state.table[id];
+    if (!seat.craft || !state.recipes.includes(tool)) return 'You cannot make this.';
+    const { cost } = TOOLS[tool];
+    if (Object.entries(cost).some(([s, n]) => state.camp[s] < n)) return 'The camp does not have enough.';
+    for (const [s, n] of Object.entries(cost)) state.camp[s] -= n;
+    addTool(state, id, tool);
+    seat.craft -= 1;
+    return null;
+  },
+  enough(state, id) { state.table[id].craft = 0; return null; },
+};
+
+export function act(state, player, action, random = Math.random) {
+  if (!state.players.includes(player)) return 'You can join the next game.';
+  if (state.phase === 'over') return 'The game is over.';
+  let error = 'This does not work now.';
+  if (state.phase === 'pick') {
+    const deck = state.decks[player];
+    if (!deck.length) return 'Your group sleeps.';
+    if (action.t === 'undo' && state.table[player]) {
+      deck.splice(state.table[player].from, 0, state.table[player].card);
+      delete state.table[player];
+      return null;
+    }
+    if (state.table[player]) return 'You have a card already.';
+    if (action.t === 'pick' && action.i >= 0 && action.i < Math.min(LOOK, deck.length)) {
+      const [card] = deck.splice(action.i, 1);
+      state.table[player] = { card, from: action.i, done: false, help: null, used: {}, hurt: 0, heal: 0, craft: 0 };
+      error = null;
+    } else if (action.t === 'sleep') {
+      state.pile.push(...deck.splice(0));
+      error = null;
+    }
+    // All who are awake have a card: turn them over.
+    if (!error && state.players.every((id) => state.table[id] || !state.decks[id].length)) {
+      if (Object.keys(state.table).length) { state.phase = 'face'; state.news = []; } else startNight(state);
+    }
+  } else if (state.phase === 'face') {
+    if (!state.table[player]) return 'Your group sleeps.';
+    if (Object.hasOwn(FACE, action.t)) error = FACE[action.t](state, player, action);
+  } else if (action.t === 'bill') {
+    const bill = state.bills[action.i];
+    if (!bill || bill.paid !== null) return 'This is done.';
+    if (action.pay) {
+      if (!canPayBill(state, bill.module)) return 'The camp does not have enough.';
+      for (const [s, n] of Object.entries(MODULES[bill.module].night.cost)) state.camp[s] -= n;
+    } else addSkull(state);
+    bill.paid = Boolean(action.pay);
+    error = null;
+  } else if (action.t === 'morning') {
+    if (state.bills.some((b) => b.paid === null)) return 'First look at the tasks of the night.';
+    state.day += 1;
+    state.news = [];
+    newDay(state, random);
+    return null;
+  }
+  if (!error) check(state);
+  return error ?? null;
+}
+
+// The group walks away. Its cards go back, the others play on.
+export function removePlayer(state, id) {
+  const seat = state.table[id];
+  if (seat && (!seat.done || state.phase === 'pick')) state.pile.push(seat.card);
+  for (const p of helpersOf(state, id)) state.table[p].help = null;
+  state.pile.push(...(state.decks[id] ?? []));
+  state.players = state.players.filter((p) => p !== id);
+  for (const part of ['decks', 'groups', 'tools', 'table']) delete state[part][id];
+  if (state.phase === 'pick' && state.players.every((p) => state.table[p] || !state.decks[p].length)) {
+    if (Object.keys(state.table).length) { state.phase = 'face'; state.news = []; } else startNight(state);
+  }
+  check(state);
+}
+
+export function viewFor(state, player) {
+  const { decks, pile, folk, dreams, ideas, table, ...open } = state;
+  const hidden = state.phase === 'pick';
+  return {
+    ...open,
+    ideas: ideas.length,
+    decks: Object.fromEntries(state.players.map((id) => [id, decks[id].length])),
+    // Only the backs, for the own group.
+    backs: (decks[player] ?? []).slice(0, LOOK).map((c) => CARDS[c].back),
+    table: Object.fromEntries(Object.entries(table).map(([id, seat]) =>
+      [id, hidden ? { hidden: true, back: CARDS[seat.card].back } : seat])),
+  };
+}

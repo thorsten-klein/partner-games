@@ -1,4 +1,4 @@
-import { dots, html, json, mountScreen, nameOf, stat, who } from '../shared/screen.js';
+import { dots, html, json, mountScreen, nameOf, plain, stat, who } from '../shared/screen.js';
 import { WORDS, WORD_LISTS, homeLanguage } from '../shared/words.js';
 import { act, edgesOf, newGame, pairsOf, removePlayer, viewFor } from './rules.js';
 
@@ -14,6 +14,7 @@ export const create = ({ options: { size, extra, write, lang }, players }) =>
 export const isOver = (game) => game.phase === 'over';
 export const plays = (game, id) => game.players.includes(id);
 export const tag = (game, id) => (id === game.owner && game.phase !== 'over' ? 'Clover' : '');
+export const decided = (game, id) => (game.phase === 'write' && game.writers.includes(id) ? game.done.includes(id) : null);
 
 export const rules = `
   <p>Write clues for word pairs. Then your team rebuilds your clover from the clues.</p>
@@ -29,7 +30,7 @@ export const rules = `
 
 const SIDES = ['top', 'right', 'bottom', 'left'];
 const cardFace = (words) => words.map((word, i) =>
-  html`<span class="kw ${SIDES[i]} ${word.length > 11 ? 'long' : ''}">${word}</span>`);
+  html`<span class="kw ${SIDES[i]} ${word.length > 11 ? 'long' : ''}">${plain(word)}</span>`);
 
 // The board: cards in two columns, clues on the outside.
 function board(size, clues, cell) {
@@ -48,7 +49,7 @@ function board(size, clues, cell) {
 
 function render({ me, players, game }, local) {
   const { phase, size } = game;
-  const plain = (cards) => (i) => html`<span class="kcard">${cardFace(cards[i])}</span>`;
+  const loose = (cards) => (i) => html`<span class="kcard">${cardFace(cards[i])}</span>`;
   let body;
   if (phase === 'over') {
     const best = Object.keys(game.scores).length * (size + 2);
@@ -57,12 +58,12 @@ function render({ me, players, game }, local) {
       ${Object.entries(game.scores).map(([id, n]) => html`<p>${who(players, id)} ${n}</p>`)}</div>`;
   } else if (phase === 'write') {
     const waiting = html`<div class="row center">${game.writers.map((id) =>
-      html`<span class="stat">${who(players, id)} ${game.done.includes(id) ? '✓' : '…'}</span>`)}</div>`;
+      html`<span class="stat">${who(players, id)}</span>`)}</div>`;
     if (!game.mine) {
       body = html`<div class="sheet center"><p class="result">${game.writers.map((id) => nameOf(players, id)).join(', ')} writes clues</p><p>Then you solve the clover.</p></div>${waiting}`;
     } else {
       const { cards, clues } = game.mine;
-      body = html`<div class="split">${board(size, clues, plain(cards))}
+      body = html`<div class="split">${board(size, clues, loose(cards))}
         <div>${clues ? html`<div class="sheet center"><p>Sent. Wait for the others.</p></div>`
         : html`<form class="sheet clue-form" data-form="clues"><p>One word for each pair:</p>
           ${pairsOf(cards).map((pair, i) => html`<label><b>${i + 1}</b><span>${pair[0]} + ${pair[1]}</span>
@@ -82,20 +83,20 @@ function render({ me, players, game }, local) {
         : picked !== null && picked !== i ? html`data-send="${json({ t: 'swap', place: picked, with: i })}" data-set="${json({ place: null })}"`
           : card ? html`data-set="${json({ place: i })}"` : '';
       return html`<button class="kcard ${card ? '' : 'empty'} ${locked ? 'locked' : ''} ${picked === i ? 'chosen' : ''} ${held && !locked ? 'target' : ''}"
-        ${action === '' ? 'disabled' : ''} ${action} aria-label="${card ? card.words.join(', ') : `Free place ${i + 1}`}">${card ? cardFace(card.words) : held ? 'Here' : ''}</button>`;
+        ${action === '' ? 'disabled' : ''} ${action} aria-label="${card ? plain(card.words.join(', ')) : `Free place ${i + 1}`}">${card ? cardFace(card.words) : held ? 'Here' : ''}</button>`;
     };
     const full = game.places.every(Boolean);
     const side = phase === 'show' ? html`<div class="sheet center">
         <p class="result ${game.gained >= size ? 'good' : ''}">${game.gained > size ? `Perfect! ${game.gained} points` : `${game.gained} of ${size} cards right`}</p>
-        ${game.gained < size && html`<details><summary>Show the solution</summary>${board(size, game.clues, plain(game.solution))}</details>`}
+        ${game.gained < size && html`<details><summary>Show the solution</summary>${board(size, game.clues, loose(game.solution))}</details>`}
         <div class="cta"><button class="primary" data-send="${json({ t: 'next' })}">${game.left ? 'Next clover' : 'See the result'}</button></div></div>`
       : owner ? html`<div class="sheet center"><p class="result">Your clover</p><p>Watch and stay quiet.</p>
-          <details><summary>Show my cards</summary>${board(size, game.clues, plain(game.solution))}</details></div>`
+          <details><summary>Show my cards</summary>${board(size, game.clues, loose(game.solution))}</details></div>`
         : html`<div class="tray">${game.loose.map((card) => html`<button class="kcard ${held?.id === card.id ? 'chosen' : ''}" ${active ? '' : 'disabled'}
-            data-set="${json({ card: card.id, place: null })}" aria-label="${card.words.join(', ')}">${cardFace(card.words)}</button>`)}</div>
+            data-set="${json({ card: card.id, place: null })}" aria-label="${plain(card.words.join(', '))}">${cardFace(card.words)}</button>`)}</div>
           <div class="cta">${picked !== null ? html`
             <button data-send="${json({ t: 'back', place: picked })}" data-set="${json({ place: null })}">Take out</button>
-            <button class="primary" data-send="${json({ t: 'turn', place: picked })}">Turn ↻</button>`
+            <button class="primary" data-send="${json({ t: 'turn', place: picked })}">Turn :turn:</button>`
           : html`<button class="primary" data-send="${json({ t: 'check' })}" ${full && active ? '' : 'disabled'}>${full ? 'Check' : held ? 'Tap a place' : 'Tap a card to move it'}</button>`}</div>`;
     body = html`<p class="center">${owner ? 'The others solve your clover.' : html`Clover of ${who(players, game.owner)}`}${phase === 'build' && game.tries === 1 ? ' Last try!' : ''}</p>
       <div class="split">${board(size, game.clues, cell)}<div class="side-bar">${side}</div></div>`;

@@ -1,0 +1,128 @@
+// What people do around the games: join, refresh, leave, come back, save a game.
+import { copied, expect, inGame, isIn, test } from './table.js';
+
+const everyoneBack = (page, count) => page.waitForFunction((n) => !document.querySelector('#crew .away')
+  && document.querySelectorAll('#crew .chip').length === n && !document.querySelector('#game').hidden, count, { timeout: 30000 });
+const button = (page, text) => page.locator(`dialog button:text-is("${text}")`);
+
+test('a refresh throws nobody out', async ({ table }) => {
+  test.slow(); // Firefox needs a few seconds each time
+  const host = await table.host();
+  const guests = [await table.join(host, 'Ben'), await table.join(host, 'Ida')];
+  await table.start(host, 'landmarks');
+  await Promise.all(guests.map(inGame));
+  for (const page of [guests[0], host, guests[1]]) {
+    await page.waitForTimeout(1000); // people are not that fast
+    await page.reload();
+    await everyoneBack(page, 3);
+    await everyoneBack(host, 3);
+  }
+});
+
+test('a wrong clue opens a modal, dark mode works', async ({ table }) => {
+  const host = await table.host();
+  await table.join(host, 'Ben');
+  await table.start(host, 'landmarks');
+  await host.fill('#clue', 'two words');
+  await host.click('#clue-form button');
+  await expect(host.locator('dialog .modal-body')).toHaveText('Use one single word.');
+  await host.click('dialog footer button');
+  await host.click('#settings');
+  await host.click('dialog label:has-text("Dark")');
+  await button(host, 'Done').click();
+  await expect(host.locator('html')).toHaveAttribute('data-look', 'dark');
+});
+
+test('remove a player, replace one who left', async ({ table }) => {
+  const host = await table.host();
+  const ben = await table.join(host, 'Ben');
+  const ida = await table.join(host, 'Ida');
+  await table.start(host, 'landmarks');
+  await host.click('#show-players');
+  await host.click('dialog [aria-label="Remove Ida"]');
+  await button(host, 'Remove').click();
+  await host.click('dialog button:has-text("Go on without Ida")');
+  await expect(ida.locator('#join-title')).toHaveText('You are out');
+
+  await inGame(ben);
+  await ben.click('#back');
+  await button(ben, 'Leave').click();
+  await host.click('dialog:has-text("Ben left") button:has-text("Find a new player")');
+  await host.locator('dialog .pairing .qr svg').first().waitFor();
+  const kim = await table.join(host, 'Kim');
+  await inGame(kim);
+  await expect(host.locator('#crew')).toContainText('Kim');
+});
+
+test('export a game, import it and go on', async ({ table }) => {
+  const host = await table.host();
+  const ben = await table.join(host, 'Ben');
+  await table.start(host, 'landmarks');
+  await inGame(ben);
+  const end = async () => { await host.click('#back'); await button(host, 'End game').click(); await host.waitForSelector('#menu:not([hidden])'); };
+  await end();
+  await host.click('#history');
+  const [download] = await Promise.all([host.waitForEvent('download'), host.click('.history button:text-is("Export")')]);
+  const file = await download.path();
+  await host.click('dialog [aria-label="Close"]');
+  const [chooser] = await Promise.all([host.waitForEvent('filechooser'), host.click('#import')]);
+  await chooser.setFiles({ name: 'game.json', mimeType: 'application/json', buffer: await (await import('node:fs/promises')).readFile(file) });
+  await host.waitForSelector('dialog:has-text("Who plays now?")');
+  await host.click('dialog footer button.primary');
+  await Promise.all([inGame(host), inGame(ben)]);
+});
+
+test('two people scan the same code', async ({ table }) => {
+  const host = await table.host();
+  const link = await copied(host, 'Copy link');
+  const guests = [];
+  for (const name of ['Ben', 'Ida']) {
+    const guest = await table.device(name);
+    await guest.goto(link);
+    await guest.fill('#guest-name', name);
+    await guest.click('#join-form button');
+    await guest.locator('#join-pairing .qr svg').waitFor();
+    guests.push({ guest, code: await copied(guest, 'Copy response') });
+  }
+  const enter = async (code) => {
+    await host.click('text=No camera?');
+    await host.fill('#reply-code', code);
+    await host.click('dialog footer button:text("Connect")');
+  };
+  await enter(guests[0].code);
+  await isIn(guests[0].guest);
+  await enter(guests[1].code);
+  await expect(host.locator('dialog')).toContainText('already used');
+});
+
+test('the name stays, and an empty name becomes a funny one', async ({ table }) => {
+  const host = await table.device('Thea');
+  await host.goto(table.url);
+  await host.locator('#lobby .qr svg').first().waitFor();
+  const name = await host.inputValue('#host-name');
+  expect(name).toMatch(/^\S+ \S+$/);
+  await host.reload();
+  await host.locator('#lobby .qr svg').first().waitFor();
+  expect(await host.inputValue('#host-name')).toBe(name);
+  await host.fill('#host-name', '');
+  await host.keyboard.press('Tab');
+  await expect(host.locator('#host-name')).not.toHaveValue('');
+});
+
+test('a German host and an English guest', async ({ table }) => {
+  // The name is also a word of the game. It must stay as it is.
+  const host = await table.host('Hunter');
+  const guest = await table.join(host, 'Stone');
+  await host.click('#settings');
+  await host.click('dialog label:has-text("Deutsch")');
+  await expect(host.locator('html')).toHaveAttribute('lang', 'de');
+  await expect(host.locator('#lobby')).toContainText('Wer spielt mit?');
+  await expect(host.locator('.player-list').first()).toContainText('Hunter (du)');
+  await isIn(guest);
+  await table.start(host, 'paleo');
+  await inGame(guest);
+  await expect(host.locator('#game')).toContainText('Wohin geht deine Gruppe?');
+  await expect(guest.locator('#game')).toContainText('Where does your group go?');
+  await expect(guest.locator('#game')).toContainText('Hunter');
+  await expect(host.locator('#game')).toContainText('Stone');
+});

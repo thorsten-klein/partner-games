@@ -1,4 +1,5 @@
 // Pairing screens for host and guest.
+import { tr } from './lang.js';
 import { createAnswer, createOffer, splitReply } from './link.js';
 import { qrSvg, startScanner } from './qr.js';
 import { newRoomCode, openRoom } from './room.js';
@@ -19,10 +20,10 @@ const shareButton = (label, data) => (navigator.share
 function qrView(label, copied) {
   let text = '';
   const root = el('button', { type: 'button', className: 'qr' });
-  root.setAttribute('aria-label', `${label}. Make it bigger.`);
+  root.setAttribute('aria-label', tr(`${label}. Make it bigger.`));
   root.onclick = () => {
     const big = el('button', { type: 'button', className: 'qr-big', onclick: () => copyText(text, copied) }, qrSvg(text, label));
-    big.setAttribute('aria-label', 'Copy');
+    big.setAttribute('aria-label', tr('Copy'));
     modal({ title: label, body: big, actions: [], className: 'qr-modal' });
   };
   return {
@@ -39,6 +40,7 @@ export const offerFromUrl = () => location.hash.match(/^#j=(.+)$/)?.[1] ?? null;
 // `room` is the code of a room that was open before a refresh.
 export function hostPanel({ onPeer, room = null }) {
   const pending = new Map();
+  const used = new Set(); // codes that already brought a player
   let current = null;
   let isOpen = false;
 
@@ -47,6 +49,8 @@ export function hostPanel({ onPeer, room = null }) {
   status.setAttribute('role', 'status');
   const byScan = el('div', { className: 'pairing' },
     el('section', {}, step(1, 'Scan this QR code with another phone'), qr.root,
+      el('p', { className: 'one-player' }, el('b', { textContent: 'This code is for one player only.' }),
+        el('span', { textContent: 'The next player waits until this one has joined. Then a new code shows up here.' })),
       el('div', { className: 'pairing-buttons' }, button('', 'Copy link', qr.copy),
         ...shareButton('Share link', () => ({ title: 'Partner Games', url: qr.text() })))),
     el('section', {}, step(2, 'Scan back the response QR code'),
@@ -63,7 +67,7 @@ export function hostPanel({ onPeer, room = null }) {
     el('p', { className: 'step', textContent: 'Everyone scans this QR code. That is all.' }), roomQr.root,
     el('div', { className: 'pairing-buttons' }, button('', 'Copy link', roomQr.copy),
       ...shareButton('Share link', () => ({ title: 'Partner Games', url: roomQr.text() }))),
-    el('p', { className: 'hint', textContent: 'The free PeerJS server helps the devices to find each other. You need the internet.' }),
+    el('p', { className: 'hint', textContent: 'All players can use the same code, also at the same time.' }),
     roomStatus);
   let openedRoom = null;
   let roomUsed = Boolean(room);
@@ -72,19 +76,20 @@ export function hostPanel({ onPeer, room = null }) {
     if (openedRoom) return;
     room ??= newRoomCode();
     roomQr.show(`${location.origin}${location.pathname}#r=${room}`);
-    roomStatus.textContent = 'Opening the room…';
+    roomStatus.textContent = tr('Opening the room…');
     openedRoom = openRoom(room, {
       onPeer(peer) { roomUsed = true; onPeer(peer); },
-      onstate(ok) { roomStatus.textContent = ok ? 'The room is open.' : 'No link to the PeerJS server. Trying again…'; },
+      onstate(ok) { roomStatus.textContent = tr(ok ? 'The room is open.' : 'No internet connection. Trying again…'); },
     });
   }
 
   // ---- Which way? ----
 
-  let way = localStorage.getItem('join-way') === 'room' ? 'room' : 'scan';
-  const ways = choice('join-way', [['scan', 'No server, two scans'], ['room', 'PeerJS, one scan']], way);
-  ways.setAttribute('aria-label', 'How to connect');
-  const root = el('div', { className: 'ways' }, ways, byScan, byRoom);
+  let way = localStorage.getItem('join-way') === 'scan' ? 'scan' : 'room';
+  const ways = choice('join-way', [['room', 'Via Internet'], ['scan', 'Offline Pairing']], way);
+  ways.setAttribute('aria-label', tr('How to connect'));
+  const root = el('div', { className: 'ways' },
+    el('p', { className: 'same-wifi', textContent: 'All players must be in the same wifi.' }), ways, byScan, byRoom);
   ways.addEventListener('change', (e) => {
     way = e.target.value;
     localStorage.setItem('join-way', way);
@@ -100,7 +105,7 @@ export function hostPanel({ onPeer, room = null }) {
     else if (!current) await newCode();
   }
 
-  const say = (text) => { status.textContent = text; };
+  const say = (text) => { status.textContent = tr(text); };
   const fail = (title, body) => { say(''); modal({ title, body }); };
 
   function showCode() {
@@ -125,13 +130,15 @@ export function hostPanel({ onPeer, room = null }) {
     const [id, answer] = splitReply(code);
     const offer = pending.get(id);
     if (code.length < 40 || code.includes('#j=')) return fail('Wrong code', 'This is not a reply code from another player.');
+    if (used.has(id)) return fail('Code already used', 'Another player joined with this code. Ask this player to scan the new code.');
     if (!offer) return fail('Old code', 'Ask the player to scan your code again.');
     pending.delete(offer.id);
+    used.add(offer.id);
     say('Connecting…');
     if (offer === current) newCode();
     try {
       onPeer(await offer.accept(answer));
-      say('Connected. Next player, please.');
+      say('Connected. The next player can scan the new code.');
     } catch {
       fail('No connection', 'Check that both devices are in the same wifi. Then scan the new code.');
     }
@@ -204,7 +211,7 @@ export function guestPanel({ offer, onPeer }) {
     qr.root,
     el('div', { className: 'pairing-buttons' }, button('', 'Copy response', qr.copy),
       ...shareButton('Share response', () => ({ text: qr.text() }))),
-    el('p', { className: 'hint', textContent: 'Nothing happens? Scan the host’s code again.' }));
+    el('p', { className: 'hint', textContent: 'Nothing happens? Maybe another player used the same code first. Then scan the host’s new code.' }));
 
   async function answer() {
     try {

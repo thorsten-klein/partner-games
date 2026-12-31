@@ -23,6 +23,10 @@ Browser games for players in the same room. No game server, no account.
 | Mysterium | 2–7 |
 | Ultraviolet (team or each for yourself) | 2–6 |
 | Dixit (against each other) | 3–8 |
+| Belratti | 3–7 |
+| Paleo | 2–4 |
+| Kompromat (against each other) | 2 |
+| Targi (against each other) | 2 |
 | Dark Cards (against each other, for adults) | 3–8 |
 | Meme Cards (against each other) | 3–8 |
 
@@ -31,18 +35,19 @@ Browser games for players in the same room. No game server, no account.
 1. Put this folder on a host with https, for example GitHub Pages.
 2. One player opens the page. It shows a QR code.
 3. The others scan it with the phone camera and enter a name.
-4. Each phone then shows a response code. The host scans it with “Scan QR code”.
-   No camera? Copy or share the codes as text.
-5. The host chooses a game and adjusts its rules.
+4. The host chooses a game and adjusts its rules.
 
-There is a second way to connect: “PeerJS, one scan”. All players scan the same
-code, also at the same time. Nobody has to scan back. The free
-[PeerJS](https://peerjs.com) server helps the devices to find each other, so
-you need the internet. The host picks the way on the first screen.
+There are two ways to connect. The host picks one on the first screen.
 
-Without PeerJS, one code is for one player. Then a new code shows up.
-All devices must then be in the same wifi. Some guest wifis block links between
-devices. Those do not work.
+- **Via Internet** (default): all players scan the same code, also at the same
+  time. The free [PeerJS](https://peerjs.com) server helps the devices to find
+  each other.
+- **Offline Pairing:** works without any server. Each phone shows a response
+  code. The host scans it with “Scan QR code”. No camera? Copy or share the
+  codes as text. One code is for one player. Then a new code shows up.
+
+In both ways all devices must be in the same wifi. Some guest wifis block
+links between devices. Those do not work.
 
 You can refresh the page at any time. Players come back without a new scan.
 If that fails, for example after a long phone lock, scan the code again.
@@ -51,11 +56,35 @@ Someone has to leave? Their place can stay free. The next person who joins
 takes it over. The game history keeps your games. You can continue them later,
 or export a game as a file and import it on another device.
 
+### Good to know
+
+- **Computer players:** add them on the first screen. They play every game, so
+  you can also play alone. They only use what a person in their seat may know.
+- **Chat:** everyone at the table can read it. Computer players explain their
+  decisions there.
+- **Language:** English or German, in the settings. Each player can choose.
+- **Zoom:** the buttons in the left bottom corner make the board bigger or
+  smaller.
+- **No agreement?** In games where all pick one field, the host can name a
+  player who decides.
+- **Own pictures:** Dixit and Mysterium can use pictures from your device. Only
+  your players see them. Computer players need our pictures.
+
 ## Run on your computer
 
 ```sh
 npm start   # needs Python 3
 npm test    # needs Node
+```
+
+The browser tests play all games by touch. They use their own servers on your
+computer, never the public PeerJS server.
+
+```sh
+npm install
+npx playwright install chromium firefox webkit   # only once
+npm run test:browser
+npx playwright test --project=portrait -g hanabi  # only one game
 ```
 
 Open `http://localhost:8000/`. Phones cannot open `localhost`, so this is only
@@ -70,18 +99,25 @@ for trying it out. To play with phones, use a host with https.
 - `shared/pairing.js`: QR code screens
 - `shared/saves.js`: history, export, import and free places
 - `shared/screen.js`: draws game screens and sends actions
-- `shared/room.js`: the second way to connect, with PeerJS
+- `shared/room.js`: “Via Internet”, with PeerJS
 - `shared/dreams.js`: draws the pictures for Dixit and Mysterium
 - `shared/judge.js`: rules for Dark Cards and Meme Cards
+- `shared/bots.js`: runs the computer players
+- `shared/chat.js`: the chat
+- `shared/lang.js` and `shared/de/`: the German texts
 - `<game>/rules.js`: rules, without any page code
 - `<game>/game.js`: options, help text and screen
+- `<game>/bot.js`: how a computer player thinks
+- `tests/browser/`: tests in real browsers
 
 The host's device runs the game. Each player only gets what they may see.
 
 ### Add a game
 
-1. Make a folder with `rules.js`, `game.js`, `logo.svg` and `rules.test.js`.
+1. Make a folder with `rules.js`, `game.js`, `bot.js`, `logo.svg` and `rules.test.js`.
 2. Add it to `games.js`.
+3. Add the German texts in `shared/de/`. A test lists what is missing.
+4. Add a step for it in `tests/browser/people.js`.
 
 The tests include test players. They play whole games and only use their own view.
 
@@ -90,7 +126,8 @@ The tests include test players. They play whole games and only use their own vie
 These are free fan versions with our own look, words and missions. If you like a
 game, buy the real one. The big German word list comes from
 [Bloombine](https://github.com/thorsten-klein/bloombine). Not included: team mode in Landmarks, equipment cards in
-Bomb Busters, the original missions of The Crew and extra cards in The Gang.
+Bomb Busters, the original missions of The Crew and Bomb Busters, and the
+original cards of Dixit and Mysterium.
 
 ## License
 

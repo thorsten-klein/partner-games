@@ -5,9 +5,10 @@ const LEVELS = { 2: 12, 3: 10, 4: 8 };
 const REWARDS = { 2: 'star', 3: 'life', 5: 'star', 6: 'life', 8: 'star', 9: 'life' };
 const MAX = { star: 3, life: 5 };
 
-export function newGame({ players, extraLives = 0, random = Math.random }) {
+export function newGame({ players, extraLives = 0, blind = false, random = Math.random }) {
   const state = {
     players,
+    blind, // cards lie face down until the level is over
     level: 0,
     levels: LEVELS[players.length],
     lives: players.length + extraLives,
@@ -73,6 +74,17 @@ export function act(state, player, action, random = Math.random) {
       const card = hand.shift();
       state.pile.push(card);
       state.votes = [];
+      if (state.blind) {
+        state.news = { type: 'down', by: player };
+        if (state.players.some((id) => state.hands[id].length)) return null;
+        // Now all cards are turned over. Each card after a higher one costs a life.
+        const wrong = state.pile.filter((c, i) => state.pile.slice(0, i).some((before) => before > c));
+        state.news = { type: 'open', order: state.pile, wrong };
+        state.lives = Math.max(0, state.lives - wrong.length);
+        if (!state.lives) state.phase = 'over';
+        else checkLevel(state, random);
+        return null;
+      }
       const cards = putAway(state, (c) => c < card);
       state.news = { type: cards.length ? 'miss' : 'play', by: player, card, cards };
       if (cards.length) {
@@ -112,6 +124,7 @@ export function viewFor(state, player) {
   const { hands, ...open } = state;
   return {
     ...open,
+    pile: state.blind && state.phase !== 'over' ? state.pile.map(() => null) : state.pile,
     hand: hands[player] ?? [],
     counts: Object.fromEntries(state.players.map((id) => [id, hands[id].length])),
     left: state.phase === 'over' ? hands : null,

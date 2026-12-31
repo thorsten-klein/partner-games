@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CELLS, MODES, act, isOpenCell, isSolvable, makeMap, neighbors, newGame, viewFor } from './rules.js';
+import { CELLS, MODES, act, isOpenCell, isSolvable, makeMap, neighbors, missing, newGame, viewFor } from './rules.js';
 import { WORDS } from '../shared/words.js';
 import { seeded } from '../shared/random.js';
 import { PEOPLE, playOut, report } from '../shared/testplay.js';
@@ -139,11 +139,13 @@ test('people can play it: the group finds the right space four of five times', (
           return { t: 'clue', word: `${String.fromCharCode(97 + Object.keys(view.words).length)}qx` };
         }
         if (id === view.guide) return null;
-        if (view.marks[id]) return { t: 'explore', key: view.marks[id] };
+        const first = Object.values(view.marks)[0];
+        if (first && view.marks[id] === first) return missing(view, first).length ? null : { t: 'explore', key: first };
+        if (first) return { t: 'mark', key: first };
         const open = CELLS.filter((k) => isOpenCell(view.words, k));
         return { t: 'mark', key: random() < 0.8 ? target : open[Math.floor(random() * open.length)] };
       };
-      const state = newGame({ mode, lang: 'en', guide: 'ana', words: WORDS.en, random });
+      const state = newGame({ players: PEOPLE.slice(0, 4), mode, lang: 'en', guide: 'ana', words: WORDS.en, random });
       const end = playOut({
         rules: { act, viewFor }, ids: PEOPLE.slice(0, 4), random, think, state, isOver: (s) => s.phase === 'over',
       });
@@ -153,4 +155,18 @@ test('people can play it: the group finds the right space four of five times', (
     report(t, `${mode}: ${wins} of 80 won, ${(treasures / 80).toFixed(1)} treasures on average`);
     assert.ok(wins > 10 && wins < 80);
   }
+});
+
+test('all must agree, or the host names one who decides', () => {
+  const game = newGame({ players: ['host', 'a', 'b'], mode: 'standard', lang: 'en', guide: 'host', words: ['Film', 'Swamp', 'Guitar'] });
+  act(game, 'host', { t: 'clue', word: 'Video' });
+  const [one, two] = CELLS.filter((k) => isOpenCell(game.words, k));
+  act(game, 'a', { t: 'mark', key: one });
+  act(game, 'b', { t: 'mark', key: two });
+  assert.match(act(game, 'a', { t: 'explore', key: one }), /same space/);
+  assert.match(act(game, 'a', { t: 'decider', id: 'a' }), /host/);
+  assert.equal(act(game, 'host', { t: 'decider', id: 'b' }), null);
+  assert.match(act(game, 'a', { t: 'explore', key: one }), /Another player/);
+  assert.equal(act(game, 'b', { t: 'explore', key: two }), null);
+  assert.equal(game.decider, null);
 });

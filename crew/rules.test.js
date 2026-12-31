@@ -127,8 +127,9 @@ test('people can play it', (t) => {
   }
 });
 
-test('all missions run to the end', () => {
-  rules.MISSIONS.forEach((_, i) => {
+test('all missions with only tasks run to the end', () => {
+  rules.MISSIONS.forEach((plan, i) => {
+    if (!plan.tasks || plan.ask || plan.deal || plan.move) return; // see missions.test.js
     for (const n of [2, 5]) {
       const random = seeded(i);
       const ids = PEOPLE.slice(0, n);
