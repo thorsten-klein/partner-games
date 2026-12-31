@@ -508,3 +508,5 @@ button.pa-tool { min-height: 44px; }
 .gang-me { gap: .6rem; }
 .gang-me .row { min-width: 0; flex-wrap: wrap; }
 .own { min-width: 0; }
+.crew-seat, .gang-seats > * { min-width: 0; }
+.crew-seat header { flex-wrap: wrap; overflow-wrap: anywhere; }

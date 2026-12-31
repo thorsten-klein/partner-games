@@ -137,12 +137,14 @@ function render({ me, players, game }, local) {
   const tool = mode?.[0] === 'g' ? Number(mode.slice(1)) : null;
   const chosen = Object.keys(local).filter((k) => /^w\d/.test(k) && local[k]).map((k) => Number(k.slice(1)));
   const { value, value2 } = local;
+  // A new tool, or none: the marks on the wires go away.
+  const start = (next) => json({ ...Object.fromEntries(chosen.map((id) => [`w${id}`, null])), give: null, whole: null, stand: null, mode: next, read: null });
   const alone = value !== undefined && mode === null && canSolo(game, me, value);
   const reds = playing && phase !== 'over' && onlyReds(game, me);
   const others = game.players.filter((id) => id !== me);
   const number = (n, action, extra = '') => html`<button class="number bb-choice ${extra}" data-send="${json(action)}" aria-label="${text(n)}">${n === 'yellow' ? 'Y' : n}</button>`;
   const button = (action, label, main = 'primary') => html`<button class="${main} bb-choice" data-send="${json(action)}">${label}</button>`;
-  const cancel = html`<button class="quiet" data-set='${json({ mode })}'>Cancel</button>`;
+  const cancel = html`<button class="quiet" data-put="${start(null)}">Cancel</button>`;
   const all12 = Array.from({ length: 12 }, (_, i) => i + 1);
   const liar = rule === 'liar' && me === game.captain;
   const toDo = playing && phase === 'info' && game.todo[me] > 0;
@@ -232,7 +234,7 @@ function render({ me, players, game }, local) {
   const readBox = reading && mode === null && html`<div class="sheet center"><p><b>${TOOLS[reading.id][0]}</b></p><p>${TOOLS[reading.id][1]}</p>
     <p class="hint">${reading.used ? 'This is used up.' : reading.id === 6 && game.lives >= game.maxLives ? 'You have all lives.' : reading.open ? (OWN_TURN.includes(reading.id) ? 'Use it on your own turn.' : 'You can use it at any time.')
       : reading.id === 13 ? 'Ready after two yellow wires.' : reading.tape ? `Ready after two wires of ${reading.id} and two of ${reading.tape}.` : `Ready after two wires of ${reading.id}.`}</p>
-    <div class="cta">${usableNow(reading) && (direct.includes(reading.id) ? button({ t: 'gear', id: reading.id }, 'Use it') : html`<button class="primary" data-put="${json({ mode: `g${reading.id}`, read: null })}">Use it</button>`)}
+    <div class="cta">${usableNow(reading) && (direct.includes(reading.id) ? button({ t: 'gear', id: reading.id }, 'Use it') : html`<button class="primary" data-put="${start(`g${reading.id}`)}">Use it</button>`)}
       <button class="quiet" data-set="${json({ read: reading.id })}">Close</button></div></div>`;
 
   // The cards of the mission.
@@ -292,11 +294,11 @@ function render({ me, players, game }, local) {
 
   const extras = () => {
     const list = [];
-    if (mine && rule === 'three' && !game.done) list.push(html`<button data-set='{"mode":"three"}'>Cut the red wires</button>`);
-    if (mine && ['four', 'noble'].includes(rule) && !game.done) list.push(html`<button data-set='{"mode":"four"}'>${`Cut all four ${game.cards[0]}`}</button>`);
-    if (mine && rule === 'trip') list.push(html`<button data-set='{"mode":"trip"}'>Point at a yellow wire</button>`);
-    if (mine && rule === 'flip' && me === game.captain && own.some((w) => w.flip)) list.push(html`<button data-set='{"mode":"flip"}'>Cut the turned wire</button>`);
-    if (mine && rule === 'secret' && !game.done && !game.changed) list.push(html`<button data-set='{"mode":"accuse"}'>Name the weak link</button>`);
+    if (mine && rule === 'three' && !game.done) list.push(html`<button data-put="${start('three')}\">Cut the red wires</button>`);
+    if (mine && ['four', 'noble'].includes(rule) && !game.done) list.push(html`<button data-put="${start('four')}\">${`Cut all four ${game.cards[0]}`}</button>`);
+    if (mine && rule === 'trip') list.push(html`<button data-put="${start('trip')}\">Point at a yellow wire</button>`);
+    if (mine && rule === 'flip' && me === game.captain && own.some((w) => w.flip)) list.push(html`<button data-put="${start('flip')}\">Cut the turned wire</button>`);
+    if (mine && rule === 'secret' && !game.done && !game.changed) list.push(html`<button data-put="${start('accuse')}\">Name the weak link</button>`);
     if (phase === 'play' && rule === 'prank' && me === game.captain && !game.changed && !game.stable && game.limits.length > 0) list.push(html`<button data-send='{"t":"change"}'>Take a new limit</button>`);
     if (phase === 'play' && rule === 'whisper' && playing) list.push(html`<button class="quiet" data-send='{"t":"said"}'>Somebody said a number</button>`);
     if (mine && passCost(game, me) !== null) list.push(html`<button class="bb-choice" data-send='{"t":"skip"}'>Pass</button>`);
