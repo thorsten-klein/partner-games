@@ -87,16 +87,14 @@ export function toast(text) {
 export async function copyText(text, done = 'Copied') {
   try {
     await navigator.clipboard.writeText(text);
+    toast(done);
   } catch {
-    // Pages without https have no clipboard. This old way still works.
-    const field = el('textarea', { value: text, readOnly: true, className: 'copy-field' });
-    ([...document.querySelectorAll('dialog[open]')].at(-1) ?? document.body).append(field);
+    // Pages without https have no clipboard. So show the text, ready to copy by hand.
+    const field = el('textarea', { value: text, readOnly: true, rows: 5, className: 'copy-field' });
+    const closed = modal({ title: 'Copy this text', body: field });
     field.select();
-    const ok = document.execCommand('copy');
-    field.remove();
-    if (!ok) return toast('Copy did not work');
+    await closed;
   }
-  toast(done);
 }
 
 export function closeModals() {

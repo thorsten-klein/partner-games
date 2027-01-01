@@ -75,19 +75,77 @@ export function checkWord(cards, text) {
   return word ? `“${clue}” is too close to “${word}” on your cards.` : null;
 }
 
+const isFree = (state, place) => Number.isInteger(place) && place >= 0 && place < state.size && !state.locked.includes(place);
+
+function endClover(state, right) {
+  const all = right.length === state.size;
+  state.gained = all && state.tries === 1 ? state.size + 2 : right.length;
+  state.score += state.gained;
+  state.scores[state.owner] = state.gained;
+  state.phase = 'show';
+}
+
+// Wrong cards leave the clover. One more try.
+function takeWrongOut(state) {
+  for (const i of range(state.size)) {
+    if (state.locked.includes(i)) continue;
+    state.loose.push(state.places[i]);
+    state.places[i] = null;
+  }
+}
+
+// Moves of the players who build a clover. They return what is wrong, or null.
+const BUILD = {
+  put(state, { card: id, place }) { // a loose card goes to a place, the old one comes back
+    const i = state.loose.findIndex((c) => c.id === id);
+    if (i < 0 || !isFree(state, place)) return 'Pick a card and a free place.';
+    const [card] = state.loose.splice(i, 1);
+    if (state.places[place]) state.loose.push(state.places[place]);
+    state.places[place] = card;
+    return null;
+  },
+  swap(state, { place, with: other }) {
+    if (!isFree(state, place) || !isFree(state, other)) return 'Pick two free places.';
+    [state.places[place], state.places[other]] = [state.places[other], state.places[place]];
+    return null;
+  },
+  back(state, { place }) {
+    if (!isFree(state, place) || !state.places[place]) return 'Pick a card.';
+    state.loose.push(state.places[place]);
+    state.places[place] = null;
+    return null;
+  },
+  turn(state, { place }) {
+    if (!isFree(state, place) || !state.places[place]) return 'Pick a card.';
+    state.places[place].turn = (state.places[place].turn + 1) % 4;
+    return null;
+  },
+  check(state) {
+    if (state.places.some((c) => !c)) return 'Fill all places first.';
+    const right = range(state.size).filter((i) => state.places[i].card === i && state.places[i].turn === 0);
+    state.tries += 1;
+    state.locked = right;
+    if (right.length === state.size || state.tries === 2) endClover(state, right);
+    else takeWrongOut(state);
+    return null;
+  },
+};
+
+function writeClues(state, player, action) {
+  const clover = state.clovers[player];
+  if (state.phase !== 'write' || !state.writers.includes(player) || clover.clues) return 'Not now.';
+  const clues = range(state.size).map((i) => String(action[`clue${i}`] ?? '').trim());
+  if (clues.some((c) => !c)) return 'Write a clue on every leaf.';
+  const wrong = clues.map((c) => checkWord(clover.cards.slice(0, state.size), c)).find(Boolean);
+  if (wrong) return wrong;
+  clover.clues = clues;
+  checkWritten(state);
+  return null;
+}
+
 export function act(state, player, action) {
   if (!state.players.includes(player)) return 'You can join the next game.';
-  if (action.t === 'clues') {
-    const clover = state.clovers[player];
-    if (state.phase !== 'write' || !state.writers.includes(player) || clover.clues) return 'Not now.';
-    const clues = range(state.size).map((i) => String(action[`clue${i}`] ?? '').trim());
-    if (clues.some((c) => !c)) return 'Write a clue on every leaf.';
-    const wrong = clues.map((c) => checkWord(clover.cards.slice(0, state.size), c)).find(Boolean);
-    if (wrong) return wrong;
-    clover.clues = clues;
-    checkWritten(state);
-    return null;
-  }
+  if (action.t === 'clues') return writeClues(state, player, action);
   if (action.t === 'next') {
     if (state.phase !== 'show') return 'Not now.';
     nextClover(state);
@@ -95,56 +153,7 @@ export function act(state, player, action) {
   }
   if (state.phase !== 'build') return 'Not now.';
   if (player === state.owner) return 'Stay quiet. The others build your clover.';
-  const { place } = action;
-  const freePlace = Number.isInteger(place) && place >= 0 && place < state.size && !state.locked.includes(place);
-  switch (action.t) {
-    case 'put': { // a loose card goes to a place, the old one comes back
-      const i = state.loose.findIndex((c) => c.id === action.card);
-      if (i < 0 || !freePlace) return 'Pick a card and a free place.';
-      const [card] = state.loose.splice(i, 1);
-      if (state.places[place]) state.loose.push(state.places[place]);
-      state.places[place] = card;
-      return null;
-    }
-    case 'swap': {
-      const { with: other } = action;
-      if (!freePlace || !Number.isInteger(other) || other < 0 || other >= state.size || state.locked.includes(other)) return 'Pick two free places.';
-      [state.places[place], state.places[other]] = [state.places[other], state.places[place]];
-      return null;
-    }
-    case 'back':
-      if (!freePlace || !state.places[place]) return 'Pick a card.';
-      state.loose.push(state.places[place]);
-      state.places[place] = null;
-      return null;
-    case 'turn':
-      if (!freePlace || !state.places[place]) return 'Pick a card.';
-      state.places[place].turn = (state.places[place].turn + 1) % 4;
-      return null;
-    case 'check': {
-      if (state.places.some((c) => !c)) return 'Fill all places first.';
-      const right = range(state.size).filter((i) => state.places[i].card === i && state.places[i].turn === 0);
-      state.tries += 1;
-      if (right.length === state.size || state.tries === 2) {
-        state.gained = right.length === state.size && state.tries === 1 ? state.size + 2 : right.length;
-        state.score += state.gained;
-        state.scores[state.owner] = state.gained;
-        state.locked = right;
-        state.phase = 'show';
-        return null;
-      }
-      // Wrong cards leave the clover. One more try.
-      state.locked = right;
-      for (let i = 0; i < state.size; i++) {
-        if (right.includes(i)) continue;
-        state.loose.push(state.places[i]);
-        state.places[i] = null;
-      }
-      return null;
-    }
-    default:
-      return 'Unknown action.';
-  }
+  return Object.hasOwn(BUILD, action.t) ? BUILD[action.t](state, action) : 'Unknown action.';
 }
 
 export function viewFor(state, player) {

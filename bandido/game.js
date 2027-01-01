@@ -76,7 +76,7 @@ function earthArt(card) {
 
 // `skin` is the folder with the pictures. `turn` keeps the symbols upright.
 function face(card, skin, turn = 0) {
-  if (!card.exits) return '';
+  if (!card.exits) return raw('');
   const path = tunnel(card.exits);
   const big = ['super', 'lover'].includes(card.kind);
   const own = card.kind === 'lover' ? 'bandido' : skin;

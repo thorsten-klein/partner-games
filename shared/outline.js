@@ -8,34 +8,55 @@ const curve = (points, t) => {
 };
 const round = (x, y, rx, ry) => Array.from({ length: 17 }, (_, i) => [x + rx * Math.cos((i * Math.PI) / 8), y + ry * Math.sin((i * Math.PI) / 8)]);
 
+const SIZES = { M: 2, L: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, T: 2, A: 7, Z: 0 }; // numbers that one step needs
+
+// The pen: where it is, its line, and the control point before.
+function closeLine(pen) {
+  if (pen.line) {
+    pen.line.push([...pen.line[0]]);
+    [pen.x, pen.y] = pen.line[0];
+  }
+  pen.last = null;
+}
+
+// `at` gives a point of this step. Small letters count from where the pen is.
+function endOf(kind, part, at, { x, y }, big) {
+  if (kind === 'H') return [part[0] + (big ? 0 : x), y];
+  if (kind === 'V') return [x, part[0] + (big ? 0 : y)];
+  return at(part.length - 2);
+}
+
+function curveTo(pen, kind, at, end) {
+  const { x, y, last } = pen;
+  const mirror = last ? [2 * x - last[0], 2 * y - last[1]] : [x, y];
+  const middle = { C: () => [at(0), at(2)], S: () => [mirror, at(0)], Q: () => [at(0)], T: () => [mirror] }[kind]();
+  for (let s = 1; s <= 6; s++) pen.line.push(curve([[x, y], ...middle, end], s / 6));
+  pen.last = middle.at(-1);
+}
+
+function drawStep(pen, kind, part, { big, first }) {
+  const at = (k) => [part[k] + (big ? 0 : pen.x), part[k + 1] + (big ? 0 : pen.y)];
+  const end = endOf(kind, part, at, pen, big);
+  if ('CSQT'.includes(kind)) curveTo(pen, kind, at, end);
+  else {
+    if (kind === 'M' && first) { pen.line = []; pen.lines.push(pen.line); }
+    pen.line.push(end);
+    pen.last = null;
+  }
+  [pen.x, pen.y] = end;
+}
+
 // Lines of an SVG path. Arcs become straight lines, that is good enough here.
 export function linesOf(path) {
-  const lines = [];
-  let [x, y, line] = [0, 0, null];
-  let last = null; // control point before
+  const pen = { lines: [], line: null, x: 0, y: 0, last: null };
   for (const [, command, numbers] of path.matchAll(/([a-zA-Z])([^a-zA-Z]*)/g)) {
     const n = (numbers.match(/-?\d+(?:\.\d+)?|-?\.\d+/g) ?? []).map(Number);
-    const big = command === command.toUpperCase();
     const kind = command.toUpperCase();
-    const size = { M: 2, L: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, T: 2, A: 7, Z: 0 }[kind];
-    if (kind === 'Z') { if (line) { line.push([...line[0]]); [x, y] = line[0]; } last = null; continue; }
-    for (let i = 0; i + size <= n.length; i += size) {
-      const part = n.slice(i, i + size);
-      const at = (k) => [part[k] + (big ? 0 : x), part[k + 1] + (big ? 0 : y)];
-      let end;
-      if (kind === 'H') end = [part[0] + (big ? 0 : x), y];
-      else if (kind === 'V') end = [x, part[0] + (big ? 0 : y)];
-      else end = at(size - 2);
-      if (kind === 'M' && i === 0) { line = [end]; lines.push(line); last = null; } else if ('CSQT'.includes(kind)) {
-        const mirror = last ? [2 * x - last[0], 2 * y - last[1]] : [x, y];
-        const middle = { C: () => [at(0), at(2)], S: () => [mirror, at(0)], Q: () => [at(0)], T: () => [mirror] }[kind]();
-        for (let s = 1; s <= 6; s++) line.push(curve([[x, y], ...middle, end], s / 6));
-        last = middle.at(-1);
-      } else { line.push(end); last = null; }
-      [x, y] = end;
-    }
+    const size = SIZES[kind];
+    if (kind === 'Z') closeLine(pen);
+    else for (let i = 0; i + size <= n.length; i += size) drawStep(pen, kind, n.slice(i, i + size), { big: command === kind, first: i === 0 });
   }
-  return lines;
+  return pen.lines;
 }
 
 const known = new Map();
