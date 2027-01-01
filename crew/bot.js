@@ -80,24 +80,33 @@ function jobValue(job, played, last) {
 
 // Does this seat want to win the trick? 1 yes, -1 no, 0 does not matter.
 function wish(state, seat, next) {
-  const { rule, ends } = MISSIONS[state.mission - 1];
-  const { jobs, played, tricks, score, question } = state;
+  return jobWish(state, seat, next) ?? RULE_WISH[MISSIONS[state.mission - 1].rule]?.(state, seat, next) ?? 0;
+}
+
+// The wish because of a job, or undefined.
+function jobWish({ jobs, played, tricks, score, question }, seat, next) {
   const last = tricks === 1;
   const job = jobs[seat];
   if (job === 'sick') return -1;
   if (question === 'sick') return Object.keys(jobs).some((id) => next.some((p) => p.seat === id)) ? 0.5 : 0;
   if (job === 'single') return score[seat] ? -1 : 1;
   if (question === 'ends') return (played === 0 || last) === (job === 'ends') ? 1 : -1;
-  if (question === 'start') return jobValue(job, played, last);
-  if (rule === 'pink' && next.some((p) => suitOf(p.card) === 'pink')) return job === 'pink' ? 1 : -1;
-  if (rule === 'even') {
-    if (ends && (played === 0 || last)) return seat === state.captain ? 1 : -1;
+  return question === 'start' ? jobValue(job, played, last) : undefined;
+}
+
+// The wish because of the special rule of the mission.
+const RULE_WISH = {
+  pink({ jobs }, seat, next) {
+    if (!next.some((p) => suitOf(p.card) === 'pink')) return 0;
+    return jobs[seat] === 'pink' ? 1 : -1;
+  },
+  even({ mission, captain, played, tricks, score }, seat) {
+    if (MISSIONS[mission - 1].ends && (played === 0 || tricks === 1)) return seat === captain ? 1 : -1;
     const list = Object.values(score);
     if (score[seat] > Math.min(...list)) return -1;
     return Math.max(...list) > score[seat] ? 1 : 0.3;
-  }
-  return 0;
-}
+  },
+};
 
 function ninesValue(win, card, winner, seat) {
   if (rankOf(win) === 9 && suitOf(win) !== 'rocket') return -12;
@@ -111,18 +120,22 @@ function extra(state, seat, next, winner, card) {
   const win = next.find((p) => p.seat === winner).card;
   let value = wish(state, seat, next) * (winner === seat ? 1 : -1) * 6;
   if (rule === 'nines') value += ninesValue(win, card, winner, seat);
-  if ((rule === 'one' || rule === 'ones')) {
-    if (rankOf(win) === 1 && suitOf(win) !== 'rocket') value += 12;
-    else if (rankOf(card) === 1 && suitOf(card) !== 'rocket') value -= 8;
-    // Get rid of the other cards of a color. Then a 1 can win.
-    else value += next.some((p) => rankOf(p.card) === 1) ? -3 : 0;
-  }
+  if (rule === 'one' || rule === 'ones') value += onesValue(win, card, next);
   if (rule === 'rockets' && suitOf(card) === 'rocket') {
     const rockets = next.filter((p) => suitOf(p.card) === 'rocket').length;
     value += rockets > 1 || (order && rankOf(card) !== state.rockets + 1) ? -14 : 4;
   }
   if (['single', 'ends'].includes(state.jobs[seat]) && winner === seat && suitOf(card) === 'rocket') value -= 14;
   return value;
+}
+
+const isOne = (card) => rankOf(card) === 1 && suitOf(card) !== 'rocket';
+
+function onesValue(win, card, next) {
+  if (isOne(win)) return 12;
+  if (isOne(card)) return -8;
+  // Get rid of the other cards of a color. Then a 1 can win.
+  return next.some((p) => rankOf(p.card) === 1) ? -3 : 0;
 }
 
 function tokenAllowed(task, open, done) {
@@ -142,31 +155,42 @@ function helpCost(lastPlayer, next, t) {
 function simple(state, seat, cards, random) {
   const { trick, tasks } = state;
   const open = tasks.filter((t) => !t.done);
-  const lastPlayer = trick.length === state.seats.length - 1;
-  const done = tasks.length - open.length;
-  const allowed = (task) => tokenAllowed(task, open, done);
-  const plain = !tasks.length;
+  const table = {
+    seat, trick, open,
+    mine: open.filter((t) => t.owner === seat),
+    done: tasks.length - open.length,
+    lastPlayer: trick.length === state.seats.length - 1,
+    plain: !tasks.length,
+  };
   let best = null;
   for (const card of cards) {
     const next = [...trick, { seat, card }];
     const winner = winnerOf(next);
     const hit = open.filter((t) => next.some((p) => p.card === t.card));
-    let value = random() * 0.5 + extra(state, seat, next, winner, card);
-    for (const t of hit) {
-      if (!allowed(t)) value -= 12;
-      else if (winner === t.owner) value += lastPlayer ? 10 : 4 + rankOf(card) * 0.2;
-      else value -= helpCost(lastPlayer, next, t);
-    }
-    if (!hit.length) {
-      const mine = open.filter((t) => t.owner === seat);
-      // Get the lead if I need tricks. Else stay low and keep rockets.
-      value += mine.length && winner === seat ? 1 : 0;
-      value -= rankOf(card) * (mine.length || plain ? 0.02 : 0.08) + (suitOf(card) === 'rocket' && !plain ? 2 : 0);
-      if (!trick.length && mine.some((t) => suitOf(t.card) === suitOf(card))) value += rankOf(card) * 0.25;
-    }
+    const start = random() * 0.5 + extra(state, seat, next, winner, card);
+    const value = hit.length ? rateTasks(start, table, hit, { next, winner, card }) : rateOther(start, table, winner, card);
     if (!best || value > best.value) best = { card, value };
   }
   return best.card;
+}
+
+// This trick decides about tasks.
+function rateTasks(start, { open, done, lastPlayer }, hit, { next, winner, card }) {
+  let value = start;
+  for (const t of hit) {
+    if (!tokenAllowed(t, open, done)) value -= 12;
+    else if (winner === t.owner) value += lastPlayer ? 10 : 4 + rankOf(card) * 0.2;
+    else value -= helpCost(lastPlayer, next, t);
+  }
+  return value;
+}
+
+// No task in this trick. Get the lead if I need tricks. Else stay low and keep rockets.
+function rateOther(start, { seat, trick, mine, plain }, winner, card) {
+  let value = start + (mine.length && winner === seat ? 1 : 0);
+  value -= rankOf(card) * (mine.length || plain ? 0.02 : 0.08) + (suitOf(card) === 'rocket' && !plain ? 2 : 0);
+  if (!trick.length && mine.some((t) => suitOf(t.card) === suitOf(card))) value += rankOf(card) * 0.25;
+  return value;
 }
 
 function finish(state, random) {
@@ -275,43 +299,49 @@ function cardWords(view, percent, rated) {
   return null;
 }
 
-export function think(view, me, { memory, random }) {
-  if (!Object.hasOwn(view.counts, me) || view.phase === 'over') return null;
-  if (!memory.gone) watch(view, me, memory);
+function talk(view, me, random) {
+  const open = silentOnes(view);
+  if (open.includes(me)) return { action: { t: 'answer', say: answer(view) } };
+  if (me !== view.captain || open.length) return null;
+  return { action: { t: 'choose', seat: choose(view, random) }, say: ['I decide by your answers.'] };
+}
 
-  if (['ask', 'deal'].includes(view.phase)) {
-    const open = silentOnes(view);
-    if (open.includes(me)) return { action: { t: 'answer', say: answer(view) } };
-    if (me !== view.captain || open.length) return null;
-    return { action: { t: 'choose', seat: choose(view, random) }, say: ['I decide by your answers.'] };
-  }
-  if (view.phase === 'pass') {
-    if (view.pass[me]) return null;
-    // Give away a card in the middle. High and low cards are useful.
-    const tasks = new Set(view.tasks.map((t) => t.card));
-    const card = view.hand.filter((c) => suitOf(c) !== 'rocket')
-      .sort((a, b) => tasks.has(a) - tasks.has(b) || Math.abs(rankOf(a) - 5) - Math.abs(rankOf(b) - 5))[0];
-    return { action: { t: 'pass', card } };
-  }
-  if (view.phase === 'tokens') return view.captain === me ? { action: { t: 'keep' } } : null;
+// Gives away a card in the middle. High and low cards are useful.
+function passCard(view, me) {
+  if (view.pass[me]) return null;
+  const tasks = new Set(view.tasks.map((t) => t.card));
+  const [card] = view.hand.filter((c) => suitOf(c) !== 'rocket')
+    .sort((a, b) => tasks.has(a) - tasks.has(b) || Math.abs(rankOf(a) - 5) - Math.abs(rankOf(b) - 5));
+  return { action: { t: 'pass', card } };
+}
 
-  // The radio: show a card that somebody else needs, before a trick.
-  if (view.phase === 'play' && !view.trick.length && !view.quiet && !view.radio[me] && view.jobs[me] !== 'silent') {
-    const need = new Set(view.tasks.filter((t) => !t.done && t.owner !== me).map((t) => t.card));
-    const own = new Set(view.tasks.filter((t) => !t.done && t.owner === me).map((t) => suitOf(t.card)));
-    const card = view.hand.find((c) => need.has(c) && radioKind(view.hand, c))
-      ?? view.hand.find((c) => rankOf(c) === 9 && own.has(suitOf(c)) && radioKind(view.hand, c));
-    if (card) return { action: { t: 'radio', card }, say: ['I use my radio now, because this card matters for a task.'] };
-  }
-  if (actorOf(view) !== me) return null;
-  const seat = view.turn;
-  const cards = seat === ROBOT ? view.robot.map((c) => c.up).filter(Boolean) : view.hand;
+// What to do before the first trick, without a turn.
+const BEFORE = {
+  ask: talk,
+  deal: talk,
+  pass: passCard,
+  tokens: (view, me) => (view.captain === me ? { action: { t: 'keep' } } : null),
+};
 
-  if (view.phase === 'tasks') {
-    const list = view.tasks.map((t, i) => ({ t, i })).filter(({ t }) => !t.owner).map(({ t, i }) => ({ i, value: canWin(cards, t.card) })).sort((a, b) => b.value - a.value);
-    return { action: { t: 'task', i: list[0].i }, say: list[0].value < 0 ? ['None of these tasks is easy for this hand.'] : null };
-  }
+// The radio: show a card that somebody else needs, before a trick.
+function useRadio(view, me) {
+  if (view.phase !== 'play' || view.trick.length || view.quiet || view.radio[me] || view.jobs[me] === 'silent') return null;
+  const open = view.tasks.filter((t) => !t.done);
+  const need = new Set(open.filter((t) => t.owner !== me).map((t) => t.card));
+  const own = new Set(open.filter((t) => t.owner === me).map((t) => suitOf(t.card)));
+  const card = view.hand.find((c) => need.has(c) && radioKind(view.hand, c))
+    ?? view.hand.find((c) => rankOf(c) === 9 && own.has(suitOf(c)) && radioKind(view.hand, c));
+  return card ? { action: { t: 'radio', card }, say: ['I use my radio now, because this card matters for a task.'] } : null;
+}
 
+function takeTask(view, cards) {
+  const [best] = view.tasks.map((t, i) => ({ t, i })).filter(({ t }) => !t.owner)
+    .map(({ t, i }) => ({ i, value: canWin(cards, t.card) })).sort((a, b) => b.value - a.value);
+  return { action: { t: 'task', i: best.i }, say: best.value < 0 ? ['None of these tasks is easy for this hand.'] : null };
+}
+
+// Plays many possible deals to the end and takes the card that wins most.
+function playCard(view, me, cards, memory, random) {
   const legal = playable(cards, view.trick);
   if (legal.length === 1) return { action: { t: 'play', card: legal[0] } };
   const sum = legal.map(() => 0);
@@ -328,4 +358,15 @@ export function think(view, me, { memory, random }) {
     action: { t: 'play', card: rated[0].card },
     say: cardWords(view, percent, rated),
   };
+}
+
+export function think(view, me, { memory, random }) {
+  if (!Object.hasOwn(view.counts, me) || view.phase === 'over') return null;
+  if (!memory.gone) watch(view, me, memory);
+  if (Object.hasOwn(BEFORE, view.phase)) return BEFORE[view.phase](view, me, random);
+  const radio = useRadio(view, me);
+  if (radio) return radio;
+  if (actorOf(view) !== me) return null;
+  const cards = view.turn === ROBOT ? view.robot.map((c) => c.up).filter(Boolean) : view.hand;
+  return view.phase === 'tasks' ? takeTask(view, cards) : playCard(view, me, cards, memory, random);
 }
