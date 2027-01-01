@@ -5,10 +5,10 @@ const MAX_FIT = 2.4;
 
 // Two more buttons change only the pictures and cards. In these games each group of pictures
 // gets its own width. In all others the cards grow as they are, see "pictures and cards" in games.css.
-const BY_WIDTH = ['dixit', 'mysterium', 'memes', 'belratti'];
+const BY_WIDTH = ['dixit', 'mysterium', 'belratti'];
 const PICTURE_LIMITS = [0.6, 4];
 // The groups of pictures. games.css uses the names.
-const GROUPS = { hand: '.hand-strip .dream-card', dream: '.dreams .dream-card', vision: '.vision', big: '.dream-big', part: '.part:not(:has(.upright))', item: '.part:has(.upright)', row: '.my-row button', card: '.be-hand > *, .be-table > *', mine: '.be-mine .be-card', themes: '.be-themes', meme: '.meme' };
+const GROUPS = { hand: '.hand-strip .dream-card', dream: '.dreams .dream-card', vision: '.vision', big: '.dream-big', part: '.part:not(:has(.upright))', item: '.part:has(.upright)', row: '.my-row button', card: '.be-hand > *, .be-table > *', mine: '.be-mine .be-card', themes: '.be-themes' };
 
 // What grows in the other games.
 const CARDS = ['.card', '.wire', '.chip-face', '.word-card', '.kcard', '.clover', '.tg-pile', '.kp-mission', '.kp-card', '.ta-board', '#board', '.pa-back', '.pa-banner', '.pa-avatar', '.note', '.answer', '.prompt', '.die', '.sky', '.uv-frame', '.uv-sheet', '.ad-board', '.bd-board'].join();
@@ -25,6 +25,7 @@ export function createZoom({ stage, table, buttons, pictures }) {
     table.style.width = `${Math.floor((stage.clientWidth - 1) / size)}px`;
     table.style.zoom = size;
     table.style.setProperty('--zoom', size);
+    table.style.setProperty('--own', size / fitted); // what the player adds to the size that fits
     table.classList.toggle('zoomed', own > 1);
     table.classList.toggle('slim', own > 1 && stage.clientWidth / size < 320); // fewer parts in a row, see games.css
     table.classList.toggle('narrow', own > 1 && innerWidth > innerHeight && stage.clientWidth / size < 640); // one column

@@ -104,6 +104,7 @@ const ICONS = {
   pencil: 'M4 20l1-4.500L16.500 4a2.100 2.100 0 0 1 3 3L8 18.500zM14 6.500l3 3',
   story: 'M4 12a8 8 0 1 0 2.600-5.900M4 4v4.500h4.500M12 7.500V12l3 2',
   chat: 'M4 5h16v11h-9l-5 4v-4H4zM8 9h8M8 12h5',
+  'chat-off': 'M9 5h11v11h-1M15 16h-4l-5 4v-4H4V5M3 3l18 18',
   plus: 'M12 5v14M5 12h14',
   minus: 'M5 12h14',
   small: 'M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5',

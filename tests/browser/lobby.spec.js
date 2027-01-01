@@ -170,3 +170,56 @@ test('back in a game opens the page of this game first, then the list', async ({
   await host.click('#back');
   await expect(host.locator('#menu')).toBeVisible();
 });
+
+test('the games stand in a shelf, and each box can be opened', async ({ table }, info) => {
+  const host = await table.host('Thea');
+  await host.click('#all-games');
+  const covers = host.locator('dialog .covers li');
+  const count = await covers.count();
+  expect(count).toBeGreaterThan(20);
+  await host.waitForTimeout(500);
+  await host.screenshot({ path: `.local/farm/shelf-list-${info.project.name}.png` });
+  await host.fill('dialog .game-search', 'hanabi');
+  await expect(host.locator('dialog .covers li:visible')).toHaveCount(1);
+  await host.locator('dialog header button').last().click();
+  await host.click('#add-bot');
+  await host.click('#to-menu');
+  const cards = host.locator('#games .game-card');
+  await expect(cards).toHaveCount(count);
+  await expect(host.locator('.game-card.dixit')).toBeDisabled(); // needs 3 players
+  await expect(host.locator('.game-card.dixit small')).toHaveText('3–8 players');
+  // From A to Z, and the search finds names and words of the text.
+  const names = await cards.locator('b').allTextContents();
+  expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
+  await host.fill('#menu .game-search', 'CREW');
+  await expect(host.locator('#games .game-card:visible b')).toHaveText(['The Crew', 'The Crew: Mission Deep Sea']);
+  await host.fill('#menu .game-search', 'fireworks');
+  await expect(host.locator('#games .game-card:visible b')).toHaveText(['Hanabi']);
+  // One more player: the shelf is drawn again, and the search stays.
+  await host.click('#show-players');
+  await host.click('dialog .add-bot');
+  await host.locator('dialog header button').last().click();
+  await expect(host.locator('#games .game-card:visible')).toHaveCount(1);
+  await host.fill('#menu .game-search', 'dixit');
+  await expect(host.locator('.game-card.dixit')).toBeEnabled();
+  await host.fill('#menu .game-search', 'zzz');
+  await expect(host.locator('#menu .shelf-none')).toBeVisible();
+  await host.fill('#menu .game-search', '');
+  await expect(host.locator('#games .game-card:visible')).toHaveCount(count);
+  await host.waitForLoadState('networkidle');
+  for (const [width, height] of [[390, 760], [320, 600], [844, 390], [820, 1180], [1600, 900]]) {
+    await host.setViewportSize({ width, height });
+    await host.screenshot({ path: `.local/farm/shelf-${width}.png`, fullPage: true });
+    // Nothing is cut off or wider than the screen, and all covers are there.
+    const bad = await host.evaluate((width) => [...document.querySelectorAll('#games .game-card')].filter((card) => {
+      const text = card.querySelector('.shelf-text');
+      const [cover, info] = ['.cover', '.info'].map((s) => card.querySelector(s).getBoundingClientRect());
+      if (info.left < cover.right || info.width <= cover.width * (width < 360 ? 1 : 1.3)) return true; // a wider box, next to the cover
+      return card.getBoundingClientRect().right > innerWidth || text.scrollWidth > text.clientWidth + 1 || !card.querySelector('img').naturalWidth;
+    }).map((card) => card.className), width);
+    expect(bad, `${width} wide`).toEqual([]);
+    expect(await host.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  }
+  await host.click('.game-card.hanabi');
+  await expect(host.locator('#setup')).toBeVisible();
+});

@@ -10,7 +10,7 @@ const MOST = 6; // the biggest zoom in the window
 // The button for a game. `group` is the selector of the box with the pictures.
 export const details = (group) => html`<button type="button" class="details" data-details="${group}">Show details</button>`;
 
-const PICTURE = ['.dream-card', '.vision', '.dream-big', '.tiny-dream', '.my-face.photo', '.meme'].join();
+const PICTURE = ['.dream-card', '.vision', '.dream-big', '.tiny-dream', '.my-face.photo'].join();
 const GROUP = ['.dreams', '.visions', '.my-row', '.story', '.x-faces'].join();
 
 const artOf = (node) => (node.matches('img, svg') ? node : node.querySelector('img, svg'));

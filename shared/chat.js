@@ -16,6 +16,8 @@ const safe = (text) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 const PHRASES = ['Well done!', 'Oh no!', 'One moment, please.', 'Your turn!', 'I am ready.', 'One more game?'];
 
+export const switchLabel = (on) => (on ? 'Turn the chat off for all' : 'Turn the chat on for all');
+
 export function createChat({ button, bubble, send }) {
   let messages = []; // { n, id, name, text }
   let players = [];
@@ -25,6 +27,7 @@ export function createChat({ button, bubble, send }) {
   let timer = 0;
   let guard = 0;
   let quick = false; // show buttons with short messages
+  let power = null; // the host can turn the chat off: { on, toggle }
 
   button.innerHTML = `${iconSvg('chat')}<b hidden></b>`;
   const count = button.querySelector('b');
@@ -48,6 +51,21 @@ export function createChat({ button, bubble, send }) {
     list.scrollTop = list.scrollHeight;
   }
 
+  // The same switch as in the top bar, next to the title. Only the host has it.
+  function drawPower() {
+    const dialog = list?.closest('dialog');
+    if (!dialog || !power) return;
+    let node = dialog.querySelector('.chat-power');
+    if (!node) {
+      node = el('button', { type: 'button', className: 'icon-button chat-power', onclick: () => power.toggle() });
+      dialog.querySelector('h2').after(node);
+    }
+    node.innerHTML = iconSvg(power.on ? 'chat' : 'chat-off');
+    node.title = tr(switchLabel(power.on));
+    node.setAttribute('aria-label', node.title);
+    dialog.querySelector('.chat').classList.toggle('off', !power.on);
+  }
+
   async function open() {
     list = el('ul', { className: 'chat-list' });
     list.setAttribute('aria-live', 'polite');
@@ -65,8 +83,9 @@ export function createChat({ button, bubble, send }) {
     phrases.hidden = !quick;
     bubble.hidden = true;
     seen = last();
-    const closed = modal({ title: 'Chat', body: el('div', { className: 'chat' }, list, phrases, form), actions: [], className: 'chat-modal' });
+    const closed = modal({ title: 'Chat', body: el('div', { className: 'chat' }, list, el('p', { className: 'chat-is-off', textContent: 'The chat is off.' }), phrases, form), actions: [], className: 'chat-modal' });
     draw();
+    drawPower();
     await closed;
     list = null;
     seen = last();
@@ -97,6 +116,12 @@ export function createChat({ button, bubble, send }) {
       draw();
     },
     quick(on) { quick = on; },
-    show(on) { button.hidden = !on; if (!on) bubble.hidden = true; },
+    show(on) {
+      button.hidden = !on;
+      if (on) return;
+      bubble.hidden = true;
+      if (!power) list?.closest('dialog')?.close(); // the host can turn it on again there
+    },
+    power(next) { power = next; drawPower(); },
   };
 }
