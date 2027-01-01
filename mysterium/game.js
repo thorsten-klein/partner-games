@@ -300,9 +300,31 @@ function resultOf({ me, players, game }) {
   return { body, size: list.length };
 }
 
+// The end of the game: did the seers vote for the real case?
+function endOf({ me, players, game }) {
+  const { face } = lookOf(game);
+  const body = el('div');
+  if (!game.culprit) {
+    body.innerHTML = html`<div class="center"><p class="result bad">The ghost must stay.</p><p>${endingText(game)}</p></div>`.text;
+    return body;
+  }
+  const real = game.cases[game.culprit.case];
+  const mine = game.votes[me];
+  const own = mine === game.culprit.case ? html`<p>You voted for the real case.</p>` : html`<p>You voted for a wrong case.</p>`;
+  const voter = ([id, i]) => {
+    const right = i === game.culprit.case;
+    return html`<span class="stat">${who(players, id)} <b class="${right ? 'good' : 'bad'}">${right ? 'Right!' : 'Wrong'}</b></span>`;
+  };
+  body.innerHTML = html`<div class="center night-end"><div><p class="result ${game.won ? 'good' : 'bad'}">${game.won ? 'You found the real case!' : 'Too few of you found the real case.'}</p>
+    ${mine !== undefined && own}<p class="row center">${Object.entries(game.votes).map(voter)}</p></div>
+    <div><p class="hint">This was the real case:</p><div class="real-case">${real.answer.map((n, k) => face(k, n))}</div></div></div>`.text;
+  return body;
+}
+
 export function mount(root, { send }) {
   const screen = mountScreen(root, { send, render, keyOf: (g) => `${g.hour}${g.phase}` });
   let shown = 0; // the hour of the last result window
+  let phase = null; // the last one on the screen
   const close = () => document.querySelector('dialog.night-result')?.close();
   async function showResult(view) {
     shown = view.game.hour;
@@ -315,7 +337,13 @@ export function mount(root, { send }) {
     ...screen,
     update(view) {
       screen.update(view);
-      if (view.game.phase !== 'morning') close(); // somebody else went on
+      const before = phase;
+      phase = view.game.phase;
+      if (phase === 'over') {
+        if (before === null || before === 'over') return; // an old game, or the window was here already
+        close();
+        void modal({ title: 'The last vision', body: endOf(view), className: 'night-result' });
+      } else if (phase !== 'morning') close(); // somebody else went on
       else if (shown !== view.game.hour) void showResult(view);
     },
     unmount() {

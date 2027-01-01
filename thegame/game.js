@@ -1,4 +1,4 @@
-import { html, json, mountScreen, nameOf, stat, who } from '../shared/screen.js';
+import { html, json, mountScreen, nameOf, raw, stat, who } from '../shared/screen.js';
 import { PILES, cardsLeft, fits, jumps, need, newGame } from './rules.js';
 
 export { act, viewFor } from './rules.js';
@@ -37,7 +37,7 @@ export const rules = `
 function pileAction(ok, card, i, mine, game, hand) {
   if (ok) return html`data-send="${json({ t: 'play', card, pile: i })}" data-set='{"card":null}'`;
   if (!mine && !game.over && hand) return html`data-send="${json({ t: jumps(game.piles, i, hand) ? 'jump' : 'hint', pile: i })}"`;
-  return 'disabled';
+  return raw('disabled');
 }
 
 function pileHint(back, hints, players) {

@@ -181,8 +181,8 @@ function playText(forRobot, myTurn, trick, name, game, turn) {
 
 function trickText(trick, lastTrick, name) {
   if (trick.length) return html`<b class="follow ${suitOf(trick[0].card)}">${SIGNS[suitOf(trick[0].card)]}</b> ${suitOf(trick[0].card) === 'rocket' ? 'Play a rocket if you have one.' : 'Play this color if you have it. Rockets win.'}`;
-  if (lastTrick) return `${name(lastTrick.winner)} won this trick`;
-  return 'First trick';
+  if (lastTrick) return html`${name(lastTrick.winner)} won this trick`;
+  return html`First trick`;
 }
 
 function playedClass(trick, play, lastTrick) {

@@ -2,11 +2,13 @@
 // The cards keep this size when the table grows. Then the board moves inside its box: pull it with a finger or the mouse.
 const STEP = 1.3;
 const BIGGEST = 150; // width of a cell
+const SAVED = 'zoom-board'; // this device keeps the size, also after a refresh
+const keep = (cell) => { if (cell) localStorage.setItem(SAVED, cell); else localStorage.removeItem(SAVED); };
 // A whole card, two cells long, always fits into the box.
 const most = ({ box }) => Math.min(BIGGEST, box.clientWidth / 2.2, box.clientHeight / 2.2);
 
 export function withBoardZoom(root, screen) {
-  let cell = null; // width of a cell, or null: show the whole board
+  let cell = Number(localStorage.getItem(SAVED)) || null; // width of a cell, or null: show the whole board
   let middle = null; // the place in the middle of the box, in cells
   let last = null; // the card that was placed last
   let pinch = null; // { gap, cell } while two fingers are down
@@ -76,12 +78,13 @@ export function withBoardZoom(root, screen) {
     }
     const fit = apply();
     if (cell <= fit * 1.01) { cell = null; middle = null; }
+    keep(cell);
   }
   const change = (by, point) => { const all = parts(); if (all) set(now(all) * by, point); };
 
   const onclick = ({ target }) => {
     const button = target.closest('[data-board]');
-    if (button?.dataset.board === 'fit') { cell = null; middle = null; }
+    if (button?.dataset.board === 'fit') { cell = null; middle = null; keep(cell); }
     if (['in', 'out'].includes(button?.dataset.board)) change(button.dataset.board === 'in' ? STEP : 1 / STEP);
     else apply(); // the screen was drawn again
   };

@@ -101,7 +101,7 @@ function woundsText(option) {
 
 function woundChip(option) {
   if (option.lose?.wound) return html`<span class="pa-chip bad">:pawound: ${option.lose.wound > 1 ? woundsText(option) : 'Wound'}</span>`;
-  return '';
+  return null;
 }
 
 function billPanel(paid, plays, send, i, game, module) {

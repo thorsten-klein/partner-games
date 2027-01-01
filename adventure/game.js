@@ -101,8 +101,8 @@ const REASONS = { dice: 'Nobody has a die left.', desert: 'The desert is lost.',
 const times = (n, one, many) => (n === 1 ? one : many);
 
 function landDieText(a) {
-  if (a === 'all') return 'The land die shows: all lands';
-  if (a === 'none') return 'The land die shows: no land. Lucky!';
+  if (a === 'all') return html`The land die shows: all lands`;
+  if (a === 'none') return html`The land die shows: no land. Lucky!`;
   return html`The land die shows: ${LAND[a]}`;
 }
 

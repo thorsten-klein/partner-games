@@ -416,8 +416,8 @@ function stateNote(p) {
 
 function runHost() {
   const saved = readSession(HOST_SESSION);
-  const players = (saved?.players ?? [{ id: HOST }]).map(({ id, name, gone, bot }) =>
-    ({ id, gone, bot, name: id === HOST ? ownName() : name, online: id === HOST || (Boolean(bot) && !gone) }));
+  const players = (saved?.players ?? [{ id: HOST }]).map(({ id, name, gone, bot, was }) =>
+    ({ id, gone, bot, was, name: id === HOST ? ownName() : name, online: id === HOST || (Boolean(bot) && !gone) }));
   const lines = new Map(); // player id -> Lifeline
   const keys = new Map(Object.entries(saved?.keys ?? {})); // player id -> secret, so nobody takes the place of another
   let stage = 'lobby'; // lobby -> menu -> setup -> game
@@ -581,7 +581,7 @@ function runHost() {
     line.onsave = save;
     line.onstate = (state) => { player.online = state; publish(); };
     line.onmessage = (msg) => {
-      if (msg.t === 'hello') { player.name = cleanName(msg.name); publish(); }
+      if (msg.t === 'hello') { player.name = nameFor(player, msg.name); publish(); }
       else if (msg.t === 'leave') void removePlayer(id);
       else if (msg.t === 'chat') onChat(id, msg.text);
       else if (msg.t === 'picture') lines.get(id)?.send({ t: 'picture', n: msg.n, url: pictureData(msg.n) });
@@ -601,12 +601,45 @@ function runHost() {
         if (free) takeOver(free, { id, name: cleanName(msg.name) });
         else players.push({ id, name: cleanName(msg.name) });
       }
-      Object.assign(players.find((p) => p.id === id), { name: cleanName(msg.name), online: true, gone: false });
+      const player = players.find((p) => p.id === id);
+      Object.assign(player, { name: nameFor(player, msg.name), online: true, gone: false });
       lines.get(id)?.end(); // same player, new connection
       const line = new Lifeline();
       connect(id, line);
       line.attach(peer);
     };
+  }
+
+  // The host may have given a new name while this player was away. `was` is the name before.
+  // Did the player pick another one since then? Then that one counts.
+  function nameFor(player, sent) {
+    const name = cleanName(sent);
+    if (player.was === undefined || name === player.name) return name;
+    if (name === player.was) {
+      lines.get(player.id)?.send({ t: 'name', name: player.name });
+      return player.name;
+    }
+    delete player.was;
+    return name;
+  }
+
+  // The host gives a player another name. The device of the player keeps it.
+  async function askName(player) {
+    const input = el('input', { value: player.name, maxLength: MAX_NAME, autocomplete: 'off', enterKeyHint: 'done' });
+    const form = el('form', { className: 'rename-form' }, el('label', { textContent: 'New name' }, input));
+    const done = modal({ title: `Rename ${player.name}`, body: form, className: 'rename',
+      actions: [{ label: 'Cancel', value: false }, { label: 'Save', value: true, primary: true }] });
+    form.addEventListener('submit', (e) => { e.preventDefault(); form.closest('dialog').querySelector('.primary').click(); });
+    input.focus();
+    input.select();
+    if (!await done || !players.includes(player)) return;
+    const name = input.value.trim();
+    if (!name || name === player.name) return;
+    if (player.id === HOST) return rename(name);
+    if (!player.bot) player.was = player.name;
+    player.name = cleanName(name);
+    lines.get(player.id)?.send({ t: 'name', name: player.name });
+    publish();
   }
 
   async function askRemove(player) {
@@ -685,6 +718,12 @@ function runHost() {
         const item = el('li', { className: p.online ? '' : 'away' }, badge(players, p),
           el('span', { textContent: `${p.name}${p.id === HOST ? ' (You)' : ''}` }),
           el('small', { textContent: stateNote(p) }));
+        if (!p.gone) {
+          const change = el('button', { type: 'button', className: 'icon-button', innerHTML: iconSvg('pencil') });
+          change.setAttribute('aria-label', tr(`Rename ${p.name}`));
+          change.addEventListener('click', () => askName(p));
+          item.append(change);
+        }
         if (p.id !== HOST && !p.gone) {
           const remove = el('button', { type: 'button', className: 'icon-button', innerHTML: iconSvg('close') });
           remove.setAttribute('aria-label', tr(`Remove ${p.name}`));
@@ -1096,6 +1135,11 @@ function runGuest(offer, room = null) {
         chat.show(!msg.off);
       }
       if (msg.t === 'toast') toast(msg.text);
+      if (msg.t === 'name') {
+        localStorage.setItem('name', msg.name);
+        $('guest-name').value = msg.name;
+        toast(`The host calls you ${msg.name} now.`);
+      }
       if (msg.t === 'error') table?.ui.error(msg.text);
       if (msg.t === 'removed') stop('You are out', 'The host removed you. Scan the host’s code to join again.');
     };

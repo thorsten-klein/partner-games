@@ -3,7 +3,7 @@ import { tr, translatePage } from '../shared/lang.js';
 import { chooseDecider } from '../shared/decider.js';
 import { HOST } from '../shared/agree.js';
 import { html, plain } from '../shared/screen.js';
-import { modal } from '../shared/ui.js';
+import { el, modal } from '../shared/ui.js';
 import { LANGUAGES, WORDS, homeLanguage } from '../shared/words.js';
 import { MODES, START_TILES, checkClue, guessers, missing, newGame } from './rules.js';
 import { NAMES, drawBoard, icon } from './board.js';
@@ -99,11 +99,8 @@ const SCREEN = `
     <p id="goal" class="hint"></p>
     <p id="news" role="status"></p>
     <p id="task"></p>
-    <form id="clue-form" class="send" hidden>
-      <input id="clue" aria-label="Your clue" placeholder="One word" maxlength="20" autocomplete="off" autocapitalize="words" enterkeyhint="send">
-      <button class="primary">Send</button>
-    </form>
     <div class="cta">
+      <button id="give-clue" class="primary" type="button" hidden>Give a clue</button>
       <button id="decider" type="button" hidden>Who decides?</button>
       <button id="undo" type="button" hidden>Take clue back</button>
       <button id="explore" class="primary" type="button" hidden>Explore here</button>
@@ -237,7 +234,7 @@ export function mount(root, { send }) {
         : `${nameOf(game.guide)} is thinking of a clue.`);
     }
 
-    $('clue-form').hidden = !(isGuide && game.phase === 'clue');
+    $('give-clue').hidden = !(isGuide && game.phase === 'clue');
     $('explore').hidden = !(placing && !isGuide);
     $('explore').disabled = !myKey || open.length > 0;
     const all = guessers(game).length;
@@ -246,18 +243,34 @@ export function mount(root, { send }) {
     $('undo').hidden = !(placing && isGuide);
   }
 
-  async function showError(text) {
-    await modal({ title: 'Not possible', body: text });
-    if (!$('clue-form').hidden) $('clue').focus();
-  }
+  const showError = (text) => void modal({ title: 'Not possible', body: text });
 
-  $('clue-form').addEventListener('submit', (e) => {
-    e.preventDefault();
-    const word = $('clue').value.trim();
-    const problem = checkClue(view.game, word);
-    if (problem) void showError(problem);
-    else send({ t: 'clue', word });
-  });
+  // The guide types in a window. So the keyboard of a phone never moves or shrinks the map.
+  let draft = ''; // stays when the guide closes the window to look at the map again
+  const closeClue = () => document.querySelector('dialog.clue-modal')?.close();
+  function askClue() {
+    const input = el('input', { id: 'clue', value: draft, placeholder: tr('One word'), maxLength: 20, autocomplete: 'off', autocapitalize: 'words', enterKeyHint: 'send' });
+    input.setAttribute('aria-label', tr('Your clue'));
+    const problem = el('p', { id: 'clue-problem', className: 'bad' });
+    problem.setAttribute('role', 'alert');
+    const form = el('form', { id: 'clue-form', className: 'send' }, input, el('button', { className: 'primary', textContent: 'Send' }));
+    input.addEventListener('input', () => { draft = input.value; problem.textContent = ''; });
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const word = input.value.trim();
+      const wrong = checkClue(view.game, word);
+      if (wrong) {
+        problem.textContent = tr(wrong);
+        input.focus();
+        return;
+      }
+      closeClue();
+      send({ t: 'clue', word });
+    });
+    void modal({ title: 'Your clue', body: el('div', {}, form, problem), actions: [], className: 'clue-modal' });
+    input.focus();
+  }
+  $('give-clue').addEventListener('click', askClue);
   $('explore').addEventListener('click', () => send({ t: 'explore', key: view.game.marks[view.me] }));
   $('decider').addEventListener('click', async () => {
     const id = await chooseDecider(view.players, guessers(view.game), view.game.decider);
@@ -270,8 +283,12 @@ export function mount(root, { send }) {
     update(next) {
       const before = view?.game;
       view = next;
-      if (before?.phase !== 'clue' && next.game.phase === 'clue') $('clue').value = '';
+      if (next.game.phase !== 'clue') {
+        draft = '';
+        closeClue();
+      }
       render(Boolean(before) && before.last?.key !== next.game.last?.key);
     },
+    unmount: closeClue,
   };
 }

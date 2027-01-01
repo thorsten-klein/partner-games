@@ -167,16 +167,16 @@ function spaceClass(i, game, n) {
 }
 
 function radioNumber(i, game) {
-  if (i < game.position) return '';
+  if (i < game.position) return null;
   if (i - game.position < 6) return html`:radio:${i - game.position + 1}`;
-  return '–';
+  return html`–`;
 }
 
 function planesHtml(n, i, game) {
   if (n > 2) return html`${n}:plane:`;
-  if (n) return ':plane:'.repeat(n);
-  if (i < game.position) return '';
-  return ':tick:';
+  if (n) return html`${':plane:'.repeat(n)}`;
+  if (i < game.position) return null;
+  return html`:tick:`;
 }
 
 function leanText(sign, game) {

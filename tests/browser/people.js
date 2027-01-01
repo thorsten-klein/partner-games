@@ -1,13 +1,3 @@
-function tapWire(chance, tap, quiet, any, more, wires) {
-  if (chance(0.4)) return tap(quiet[0], 'cancel');
-  return tap(any(more.length ? more : wires) ?? quiet[0], 'try');
-}
-
-function tapField(fields, tap, any, best, fresh, open) {
-  if (fields.length) return tap(any(best.length ? best : fields), 'field');
-  return tap(any(fresh(open('.die-button'))), 'die');
-}
-
 // One step of a person, for each game. This code runs inside of the page.
 // It only looks at what is on the screen. It marks one thing to tap with
 // `data-tap` and returns a short text, or it types something by itself.
@@ -31,8 +21,10 @@ export function step(id) {
 
   const games = {
     landmarks() {
-      const [form] = open('#clue-form');
+      const form = document.querySelector('#clue-form');
       if (form) return type(form, word());
+      const [give] = open('#give-clue');
+      if (give) return tap(give, 'give a clue');
       const [explore] = open('#explore');
       if (explore) return tap(explore, 'explore');
       return document.querySelector('.my-mark') ? null : tap(any(all('.cell[role=button]')), 'space');
@@ -58,7 +50,8 @@ export function step(id) {
       if (quiet.length) {
         const wires = fresh(open('.wire:not(.picked)'));
         const more = open('.sheet .cta button:not(.quiet), .sheet .number:not(.chosen)');
-        return tapWire(chance, tap, quiet, any, more, wires);
+        if (chance(0.4)) return tap(quiet[0], 'cancel');
+        return tap(any(more.length ? more : wires) ?? quiet[0], 'try');
       }
       const gear = open('.gear.open');
       if (gear.length && chance(0.3)) return tap(any(gear), 'gear');
@@ -88,7 +81,8 @@ export function step(id) {
       if (main.length) return tap(main[0], 'ready');
       const fields = open('.slot.target');
       const best = fields.filter((field) => /axis|engine|gear|flap/.test(field.getAttribute('aria-label')));
-      return tapField(fields, tap, any, best, fresh, open);
+      if (fields.length) return tap(any(best.length ? best : fields), 'field');
+      return tap(any(fresh(open('.die-button'))), 'die');
     },
     adventure() {
       const heroes = open('.ad-pick button');

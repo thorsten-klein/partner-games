@@ -83,18 +83,18 @@ function themeClass(theme) {
 function placePanel(picked, send, total, count) {
   if (picked !== null) return html`<div class="cta">${[0, 1].map((theme) => send({ t: 'place', card: picked, theme }, themeText(theme), themeClass(theme), total >= count))}</div>`;
   if (total < count) return html`<p class="hint center">Tap a picture that fits. You may say how well it fits, but not what it shows.</p>`;
-  return '';
+  return null;
 }
 
 function answerMark(show, p, players) {
   if (show) {
-    if (p.by === null) return 'Fake';
+    if (p.by === null) return html`Fake`;
     return html`${nameOf(players, p.by)}: ${'AB'[p.theme]}`;
   }
-  if (p.answer === true) return 'Real!';
-  if (p.answer === false) return 'Fake!';
-  if (p.mine !== undefined) return `Yours: ${'AB'[p.mine]}`;
-  return '';
+  if (p.answer === true) return html`Real!`;
+  if (p.answer === false) return html`Fake!`;
+  if (p.mine !== undefined) return html`Yours: ${'AB'[p.mine]}`;
+  return null;
 }
 
 function answerClass(show, ok, to) {

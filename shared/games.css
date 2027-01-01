@@ -304,6 +304,7 @@ button.task { box-shadow: 0 0 0 3px var(--main); }
 .night-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 1rem; text-align: center; } .night-cards section { flex: 0 1 220px; } .night-cards p { margin: .3rem 0 0; }
 @media (max-height: 500px) { .night-cards section { flex-basis: 150px; } .night-cards p { margin: 0; } }
 .night-cards .my-row, .night-cards .my-row:has(.photo) { display: block; } .night-cards .my-row > span { display: block; border-radius: 14px; }
+.night-end p { margin: .4rem 0; } @media (max-height: 500px) { .night-end { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 1rem; } } .real-case { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: .5rem; }
 /* A wrong guess is crossed out. The ghost sees all cards of the seer, smaller. */
 .my-row .crossed { position: relative; } .my-row .crossed .my-face { filter: grayscale(1); opacity: .5; }
 .my-row .crossed::after { content: ''; position: absolute; inset: 4px; pointer-events: none; background: linear-gradient(to top right, #0000 calc(50% - 3px), #e5383b calc(50% - 3px) calc(50% + 3px), #0000 calc(50% + 3px)), linear-gradient(to bottom right, #0000 calc(50% - 3px), #e5383b calc(50% - 3px) calc(50% + 3px), #0000 calc(50% + 3px)); }

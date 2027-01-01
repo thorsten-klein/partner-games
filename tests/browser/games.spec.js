@@ -47,7 +47,7 @@ async function play(id, pages) {
         await page.keyboard.press('Escape');
         await expect(chat).toHaveCount(0);
       }
-      expect(await page.locator('dialog.modal:not(.viewer, .night-result)').allInnerTexts()).toEqual([]); // no complaint after a normal step
+      expect(await page.locator('dialog.modal:not(.viewer, .night-result, .clue-modal)').allInnerTexts()).toEqual([]); // no complaint after a normal step
       expect(await page.evaluate(() => document.documentElement.scrollWidth), 'the page is too wide').toBeLessThanOrEqual(page.viewportSize().width);
     }
     if (steps > 12 && !refreshed) {
@@ -1103,4 +1103,52 @@ test('Mysterium: the ghost sees all cards, and a wrong guess is crossed out', as
   await expect(row(seer).locator('button:enabled').first()).toBeVisible();
   await expect(row(seer).locator('.crossed')).toBeDisabled();
   await seer.screenshot({ path: `.local/farm/seer-${info.project.name}.png`, fullPage: true });
+});
+
+for (const vote of [0, 1]) {
+  test(`Mysterium: a window tells at the end if the vote was right, case ${vote}`, async ({ table }, info) => {
+    const host = await table.host('Thea');
+    const seer = await table.join(host, 'Ben');
+    await table.start(host, 'mysterium');
+    await expect(seer.locator('.my-row').first()).toBeVisible();
+    // Jump to the last vote.
+    await host.evaluate(() => {
+      const store = [localStorage, sessionStorage].find((s) => s.getItem('host-session'));
+      const saved = JSON.parse(store.getItem('host-session'));
+      for (const c of saved.game.cases) Object.assign(c, { step: 3, visions: [], given: false, guess: null });
+      Object.assign(saved.game, { phase: 'vote', culprit: { case: 0, visions: saved.game.hand.splice(0, 3) } });
+      store.setItem('host-session', JSON.stringify(saved));
+    });
+    await host.reload();
+    await inGame(host);
+    await seer.getByRole('button', { name: 'Vote', exact: true }).nth(vote).click();
+    for (const page of [host, seer]) {
+      const end = page.locator('dialog.night-result');
+      await expect(end.locator('.result')).toHaveText(vote ? 'Too few of you found the real case.' : 'You found the real case!');
+      await expect(end.locator('.real-case > *')).toHaveCount(3);
+      await expect(end.locator('footer button')).toBeInViewport({ ratio: 1 });
+    }
+    await expect(seer.locator('dialog.night-result')).toContainText(vote ? 'You voted for a wrong case.' : 'You voted for the real case.');
+    await seer.screenshot({ path: `.local/farm/end-${vote}-${info.project.name}.png` });
+    await seer.locator('dialog.night-result footer button').click();
+    await expect(seer.locator('dialog.night-result')).toHaveCount(0);
+  });
+}
+
+test('the size of the page, the pictures and the board stays after a refresh', async ({ table }) => {
+  const host = await table.host('Thea');
+  await host.click('#add-bot');
+  await table.start(host, 'bandido');
+  const size = () => host.locator('.bd-board').evaluate((node) => Math.round(node.getBoundingClientRect().width / 10));
+  const start = await size();
+  for (const button of ['#pics-in', '[data-board=in]', '[data-board=in]']) await host.click(button);
+  const big = await size();
+  expect(big).toBeGreaterThan(start);
+  await host.reload();
+  await inGame(host);
+  await expect.poll(size).toBeGreaterThan(big * 0.8); // the page around it may fit a little differently
+  await host.click('[data-board=fit]');
+  await host.reload();
+  await inGame(host);
+  expect(await size()).toBeLessThan(big * 0.7);
 });

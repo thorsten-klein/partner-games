@@ -71,11 +71,11 @@ function praiseFor(game, best) {
 }
 
 function placeAction(active, locked, held, i, picked, card) {
-  if (!active || locked) return '';
+  if (!active || locked) return null;
   if (held) return html`data-send="${json({ t: 'put', card: held.id, place: i })}" data-set="${json({ card: null, place: i })}"`;
   if (picked !== null && picked !== i) return html`data-send="${json({ t: 'swap', place: picked, with: i })}" data-set="${json({ place: null })}"`;
   if (card) return html`data-set="${json({ place: i })}"`;
-  return '';
+  return null;
 }
 
 function placeContent(card, held) {
@@ -170,7 +170,7 @@ function render({ me, players, game }, local) {
       const locked = game.locked.includes(i);
       const action = placeAction(active, locked, held, i, picked, card);
       return html`<button ${card && cardNote(card)} class="kcard ${card ? '' : 'empty'} ${locked ? 'locked' : ''} ${picked === i ? 'chosen' : ''} ${held && !locked ? 'target' : ''}"
-        ${action === '' ? 'disabled' : ''} ${action} aria-label="${card ? plain(card.words.join(', ')) : freePlace(i)}">${placeContent(card, held)}</button>`;
+        ${action ? '' : 'disabled'} ${action} aria-label="${card ? plain(card.words.join(', ')) : freePlace(i)}">${placeContent(card, held)}</button>`;
     };
     const full = game.places.every(Boolean);
     const side = sidePanel({ phase, game, size, loose, owner, held, active, picked, full });
