@@ -188,7 +188,12 @@ button.task { box-shadow: 0 0 0 3px var(--main); }
 .kcard:disabled { opacity: 1; }
 .kcard.empty { place-items: center; border: 2px dashed #0d4a2299; background: #fff8; color: #0d4a22; display: grid; grid-template: 1fr / 1fr; }
 .kcard.locked { background: #dff5d3; border-color: #0c7a57; }
-.kcard.chosen { border-color: var(--main); box-shadow: 0 0 0 3px var(--main); }
+/* The selected card is lifted and has a check mark. All others are paler, and places for it have an orange frame. */
+.kcard.target { outline: 2px dashed var(--main); outline-offset: -2px; } .kcard.empty.target { border-color: transparent; background: #fff; font-weight: 800; }
+:is(.clover, .tray):has(.chosen) .kcard:not(.chosen, .empty) { opacity: .68; }
+.clover .kcard.chosen, .kcard.chosen { z-index: 3; border-color: var(--main); background: #fff1ea; box-shadow: 0 0 0 4px var(--main), 0 10px 22px #12361f99; scale: 1.07; }
+.kcard.chosen::after { width: 1.7em; height: 1.7em; border-radius: 50%; background: var(--main) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2326120a' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.5l4 4 8-9'/%3E%3C/svg%3E") center / 80% no-repeat; box-shadow: none; }
+.pick-hint { margin: 0; }
 .kw { display: grid; place-items: center; white-space: nowrap; }
 .kw.long { font-size: .8em; }
 .kw.top { grid-area: 1 / 1 / 2 / 4; }

@@ -558,6 +558,7 @@ Watch and stay quiet. => Schau zu und sei still.
 Show my cards => Meine Karten zeigen
 Hide my cards => Meine Karten verstecken
 Take out => Herausnehmen
+Tap another place to move the card, or tap the card again to let it go. => Tippe auf einen anderen Platz, um die Karte zu verschieben. Oder tippe noch einmal auf die Karte, um sie loszulassen.
 Turn :turn: => Drehen :turn:
 Check => Prüfen
 Tap a place => Tippe auf einen Platz
