@@ -21,7 +21,7 @@ export const rules = `
   <p>Do not say colors or numbers of your cards. You may say which pile is good for you, or which one the others should leave: use the buttons under the piles.</p>
   <p>You lose when a player cannot play. “Exactly three” means three, not four.</p>`;
 
-export const SIGNS = { orange: ':circle:', purple: ':diamond:', green: ':up:', pink: ':heart:' };
+export const SIGNS = { orange: ':ttorange:', purple: ':ttpurple:', green: ':ttgreen:', pink: ':ttpink:' };
 
 export const story = (game) => game.last && { ...game.last, card: game.piles[game.last.pile] };
 export const tell = ({ by, pile, card, done }, players) => html`${nameOf(players, by)}: <span class="card small tt ${card.color}">${card.number}<small>${SIGNS[card.color]}</small></span> ${`Pile ${pile + 1}`}

@@ -16,7 +16,7 @@ export const isOver = (game) => game.over;
 export const plays = (game, id) => game.players.includes(id);
 export const tag = (game, id) => (!game.over && game.players[game.turn] === id ? 'Turn' : '');
 
-export const SIGNS = { red: ':heart:', yellow: ':star:', green: ':clubs:', blue: ':diamond:', white: ':circle:', rainbow: ':rainbow:' };
+export const SIGNS = { red: ':fwred:', yellow: ':fwyellow:', green: ':fwgreen:', blue: ':fwblue:', white: ':fwwhite:', rainbow: ':fwrainbow:' };
 
 export { extras } from './extras.js';
 export const risky = ['play', 'discard']; // moves that cannot be changed later

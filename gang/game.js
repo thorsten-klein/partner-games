@@ -83,7 +83,7 @@ function render({ me, players, game }) {
     ${phase === 'reveal' && inGame && html`<div class="cta"><button class="primary" data-send="${json({ t: 'next' })}">${final ? 'See the result' : 'Next vault'}</button></div>`}`;
   }
   return html`<div class="felt">
-    <div class="stats">${icons('Vaults', ':lock:', game.vaults, 3)}${icons('Alarms', ':bell:', game.alarms, game.maxAlarms)}
+    <div class="stats">${icons('Vaults', ':vault:', game.vaults, 3)}${icons('Alarms', ':siren:', game.alarms, game.maxAlarms)}
       ${phase !== 'over' && steps(['Own cards', '3 cards', '4th card', '5th card', 'Show'], phase === 'chips' ? round : 4)}</div>
     ${phase === 'chips' && game.challenge && html`<p class="news center">${CHALLENGE[game.challenge]}</p>`}
     ${bottom}</div>`;

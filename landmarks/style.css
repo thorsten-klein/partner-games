@@ -1,67 +1,69 @@
 #table.landmarks { display: flex; flex-direction: column; gap: .5rem; width: 100%; max-width: 1200px; margin: 0 auto; padding: .3rem .7rem .8rem; }
 .landmarks #tracker { display: flex; flex-wrap: wrap; justify-content: center; gap: .4rem .5rem; }
-.landmarks .tiles, .landmarks .count { display: flex; align-items: center; gap: 4px; padding: .25rem .7rem; border-radius: 99px; background: var(--panel); font-weight: 700; font-variant-numeric: tabular-nums; }
+.landmarks .tiles, .landmarks .count { display: flex; align-items: center; gap: 4px; padding: .25rem .7rem; border-radius: 99px; background: var(--panel); font-weight: 700; font-variant-numeric: tabular-nums; box-shadow: 0 2px 6px -2px #0d2b3322; }
 .landmarks .tiles b { margin-right: .3rem; }
 .landmarks .tiles i { width: 17px; height: 15px; clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); background: var(--line); }
-.landmarks .tiles i.full { background: var(--sky); }
+.landmarks .tiles i.full { background: linear-gradient(135deg, #6bd4ff, #238be0); }
 .landmarks .tiles i.gone { background: var(--bad); clip-path: polygon(15% 0, 50% 35%, 85% 0, 100% 15%, 65% 50%, 100% 85%, 85% 100%, 50% 65%, 15% 100%, 0 85%, 35% 50%, 0 15%); }
-.landmarks .count { padding-left: .35rem; color: var(--dim); }
+.landmarks .count { padding-left: .3rem; color: var(--dim); }
 .landmarks .count.some { color: var(--ink); }
 
-/* Icons on a round colored back */
-.icon { fill: none; stroke: #0d2b33; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-.count .icon, .legend .icon { flex: none; width: 26px; height: 26px; padding: 4px; border-radius: 50%; }
-.icon.treasure { background: var(--sun); }
-.icon.water { background: var(--sky); }
-.icon.trap { background: var(--rust); }
-.icon.curse { background: var(--plum); stroke: #fff; }
-.icon.amulet { background: var(--mint); }
-.icon.exit { background: #123b45; stroke: #fff; }
+/* Illustrated landmark emblems */
+.icon { display: inline-block; overflow: visible; }
+.count .icon, .legend .icon { flex: none; width: 28px; height: 28px; padding: 2px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px #0d2b3326; }
+.icon.treasure { background: #fff0b3; }
+.icon.water { background: #cceeff; }
+.icon.trap { background: #ffd4c4; }
+.icon.curse { background: #e3d1ff; }
+.icon.amulet { background: #c5f7e8; }
+.icon.exit { background: #184a57; }
 .legend.legend { padding: 0; list-style: none; }
-.legend li { display: flex; gap: .7rem; }
+.legend li { display: flex; align-items: center; gap: .7rem; }
 
-.landmarks #board { display: block; width: 100%; max-height: 64dvh; touch-action: manipulation; user-select: none; }
+.landmarks #board { display: block; width: 100%; max-height: 64dvh; touch-action: manipulation; user-select: none; border-radius: 24px; background: radial-gradient(circle at 50% 45%, #66d9e8, #2b9eb3 68%, #19748a); box-shadow: inset 0 2px 12px #062b3644, 0 8px 24px -12px #062b3666; }
+[data-look=dark] .landmarks #board { background: radial-gradient(circle at 50% 45%, #1d6473, #114552 68%, #092933); }
 .shore polygon { stroke-linejoin: round; }
-.surf polygon { fill: #fff; stroke: #fff; stroke-width: 44; }
-.sand polygon { fill: #f6dfa4; stroke: #f6dfa4; stroke-width: 26; }
-[data-look=dark] .surf polygon { fill: #2b6f78; stroke: #2b6f78; }
-[data-look=dark] .sand polygon { fill: #c9ae74; stroke: #c9ae74; }
+.reef polygon { fill: #8cecf5; stroke: #8cecf5; stroke-width: 60; opacity: .55; }
+.surf polygon { fill: #ffffff; stroke: #ffffff; stroke-width: 44; opacity: .92; }
+.sand polygon { fill: #f7dea0; stroke: #f7dea0; stroke-width: 27; }
+.beach-rim polygon { fill: #e3be74; stroke: #e3be74; stroke-width: 12; }
+[data-look=dark] .reef polygon { fill: #257c8c; stroke: #257c8c; opacity: .5; }
+[data-look=dark] .surf polygon { fill: #78cdd6; stroke: #78cdd6; opacity: .45; }
+[data-look=dark] .sand polygon { fill: #c9ab6d; stroke: #c9ab6d; }
+[data-look=dark] .beach-rim polygon { fill: #9e7f47; stroke: #9e7f47; }
+
 .cell { outline: none; }
-.cell .icon { background: none; }
-.cell .top { fill: #4f9b5a; }
-.cell .edge { fill: #2f6b43; }
-.cell.open .top { fill: #9bd65b; }
-.cell.open .edge { fill: #609a35; }
-.cell.treasure .top { fill: var(--sun); }
-.cell.treasure .edge { fill: #b98612; }
-.cell.water .top { fill: var(--sky); }
-.cell.water .edge { fill: #1f6fae; }
-.cell.trap .top { fill: var(--rust); }
-.cell.trap .edge { fill: #a93c17; }
-.cell.curse .top { fill: var(--plum); }
-.cell.curse .edge { fill: #57339c; }
-.cell.amulet .top { fill: var(--mint); }
-.cell.amulet .edge { fill: #0b7a5e; }
-.cell.exit .top { fill: #123b45; }
-.cell.exit .edge { fill: #04161b; }
-.cell.known.open .top { stroke: #fff; stroke-width: 3; }
-.cell.explored .top { fill: #fffaf0; stroke: none; }
-.cell.explored .edge { fill: #cbb98f; }
-.cell.explored .icon { stroke-width: 2.6; }
-.cell.explored.treasure .icon { stroke: #8a6100; }
-.cell.explored.water .icon { stroke: #0f69ad; }
-.cell.explored.trap .icon { stroke: #b23c12; }
-.cell.explored.curse .icon { stroke: #6638bb; }
-.cell.explored.amulet .icon { stroke: #08785a; }
-.cell.explored.exit .icon { stroke: #123b45; }
+.cell .icon { background: none; box-shadow: none; }
+.cell .top { fill: #3f8f4e; stroke: #2d6e3b; stroke-width: 1.2; }
+.cell .edge { fill: #235733; }
+.cell .foliage { fill: #2d6e3b; opacity: .45; pointer-events: none; }
+.cell.open .top { fill: #8fd450; stroke: #b8f07c; stroke-width: 1.6; }
+.cell.open .edge { fill: #518a27; }
+.cell.open .foliage { fill: #69b330; opacity: .5; }
+.cell.treasure .top { fill: #ffd043; stroke: #ffe999; }
+.cell.treasure .edge { fill: #b57e0d; }
+.cell.water .top { fill: #55b8f7; stroke: #b8e6ff; }
+.cell.water .edge { fill: #1b69a6; }
+.cell.trap .top { fill: #f27449; stroke: #ffb89e; }
+.cell.trap .edge { fill: #a33714; }
+.cell.curse .top { fill: #9162e8; stroke: #d4baff; }
+.cell.curse .edge { fill: #532c96; }
+.cell.amulet .top { fill: #20c49b; stroke: #9ef5dc; }
+.cell.amulet .edge { fill: #0a785c; }
+.cell.exit .top { fill: #164654; stroke: #5bb5cc; }
+.cell.exit .edge { fill: #061d24; }
+.cell.known.open .top { stroke: #fff; stroke-width: 3.2; }
+.cell.explored .top { fill: #fff8e7; stroke: #dfd0ad; stroke-width: 1.5; }
+.cell.explored .edge { fill: #bfa97c; }
+.cell .parchment-rim { fill: none; stroke: #e6d7b5; stroke-width: 1.4; stroke-dasharray: 4 3; pointer-events: none; }
 .cell.last .top { stroke: var(--main); stroke-width: 5; }
 .cell[role=button] { cursor: pointer; }
 .cell.mine .top { stroke: #0d2b33; stroke-width: 5; }
 .cell:focus-visible .top { stroke: var(--focus); stroke-width: 6; }
-.word { text-anchor: middle; font-weight: 700; fill: #0d2b33; }
+.word { text-anchor: middle; font-weight: 800; fill: #0d2b33; }
 .mark { text-anchor: middle; font-size: 17px; font-weight: 800; fill: #0d2b33; }
 .mark-back { stroke: #0d2b33; stroke-width: 2.5; }
-@media (hover: hover) { .cell[role=button]:hover .top { fill: #b4e87a; } }
+@media (hover: hover) { .cell[role=button]:hover .top { fill: #ace86b; } }
 @media (prefers-reduced-motion: no-preference) {
   .cell.new .tile { animation: drop .45s cubic-bezier(.3, 1.5, .5, 1); }
   @keyframes drop { from { transform: translateY(-46px) scale(1.15); opacity: 0; } }
