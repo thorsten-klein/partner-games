@@ -229,7 +229,7 @@ function paintTask(seat) {
 function paintTable(seat) {
   const { me, game, local, role } = seat;
   const swapping = game.swapping.includes(me);
-  if (role !== 'painter' || (game.swapping.length && !swapping)) return '';
+  if (role !== 'painter' || (game.swapping.length && !swapping)) return html``;
   return html`<div class="be-hand">${game.hand.map((card) => handCard(card, pickedCard(seat), swapping, local))}</div>`;
 }
 

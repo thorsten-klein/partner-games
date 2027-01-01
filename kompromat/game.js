@@ -196,6 +196,8 @@ function drawPanel({ me, game }) {
   };
 }
 
+const turnNote = (players, { id, mission }) => html`<p class="center">${nameOf(players, id)} ${mission === null ? 'picks a mission.' : 'draws cards.'}</p>`;
+
 // What to do now: a text and the buttons for it.
 function panelFor(seat) {
   const { players, game, mine, picks, tap } = seat;
@@ -203,7 +205,7 @@ function panelFor(seat) {
   if (game.phase === 'reveal') return revealPanel(seat);
   if (picks) return { text: html`<div class="kp-first"><i class="kp-card big">${face(turn.card)}</i><p>${tap ? 'Tap a mission to listen in.' : 'This is your open card. Tap a mission for it.'}</p></div>`, buttons: '' };
   if (mine) return drawPanel(seat);
-  return { text: turn ? html`<p class="center">${nameOf(players, turn.id)} ${turn.mission === null ? 'picks a mission.' : 'draws cards.'}</p>` : '', buttons: '' };
+  return { text: turn ? turnNote(players, turn) : '', buttons: '' };
 }
 
 function ownSheet(seat) {
