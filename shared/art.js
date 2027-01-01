@@ -44,7 +44,16 @@ const PARTS = new Map(LIST.trim().split('\n').map((line) => {
   const [name, ...shapes] = line.trim().split(' ');
   return [name, shapes];
 }));
-export const hasArt = (name) => PARTS.has(name);
+// Painted symbols are small pictures: :pafood: is paleo/art/icon-food.webp.
+const PAINTED = new Map();
+const paint = (prefix, names, file) => names.split(' ').forEach((name) => PAINTED.set(prefix + name, `./${file}${name}.webp`));
+paint('', 'apple arrow bank bomb clubs coffee cross diamond dice down eye frame fwblue fwgreen fwrainbow fwred fwwhite fwyellow goldstar hand heart idea love minus numbers palette plane question radio scales siren skull spade suitblue suitgreen suitpink suitrocket suityellow thumb tick ttgreen ttorange ttpink ttpurple turn up vault wildcard', 'shared/symbols/');
+paint('pa', 'food wood stone fur might sense craft paint person dream idea heal tools heart wound skull moon sleep danger tribe grain trap glass egg guard friendly angry beast saved', 'paleo/art/icon-');
+paint('pa', 'torch axe spear charm bow lamp needle raft hatchet', 'paleo/art/tool-');
+paint('ta', 'dates salt pepper gold star robber swords scales', 'targi/art/icon-');
+paint('ta', 'well camel oasis targia camp', 'targi/art/tribe-');
+
+export const hasArt = (name) => PARTS.has(name) || PAINTED.has(name);
 export const artNames = () => [...PARTS.keys()];
 export const shapesOf = (name) => PARTS.get(name) ?? [];
 
@@ -87,13 +96,13 @@ function shape(word) {
   }
 }
 
-export const art = (name) => `<svg class="art" viewBox="0 0 64 64" aria-hidden="true">${DEFS}${inside(name)}</svg>`;
+export const art = (name) => PAINTED.has(name) ? `<img class="art" src="${PAINTED.get(name)}" alt draggable="false">` : `<svg class="art" viewBox="0 0 64 64" aria-hidden="true">${DEFS}${inside(name)}</svg>`;
 
 // For use inside another SVG. x and y are the middle.
 export const artAt = (name, x, y, size, turn = 0, opacity = 1) =>
   `<g transform="translate(${x} ${y})rotate(${turn})scale(${size / 64})translate(-32 -32)" opacity="${opacity}">${DEFS}${inside(name)}</g>`;
 
 // Turns the names in a text into pictures.
-export const withArt = (text) => text.replace(/:([a-z]+):/g, (all, name) => (PARTS.has(name) ? art(name) : all));
+export const withArt = (text) => text.replace(/:([a-z]+):/g, (all, name) => (hasArt(name) ? art(name) : all));
 // For places that can only show plain text.
-export const withoutArt = (text) => text.replace(/ ?:([a-z]+):/g, (all, name) => (PARTS.has(name) ? '' : all));
+export const withoutArt = (text) => text.replace(/ ?:([a-z]+):/g, (all, name) => (hasArt(name) ? '' : all));

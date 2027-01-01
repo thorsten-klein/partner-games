@@ -1,9 +1,7 @@
 // All games. `module` exports the parts that landmarks/game.js exports.
 // `bot.js` in the same folder is the computer player, see shared/bots.js.
-// These games still have a drawn logo. The others have a painted one.
-const DRAWN = ['belratti', 'darkcards', 'justone', 'kompromat', 'memes', 'paleo', 'ultraviolet'];
 const game = (id, name, text, min, max) =>
-  ({ id, name, text, min, max, module: `./${id}/game.js`, logo: `./${id}/logo.${DRAWN.includes(id) ? 'svg' : 'webp'}` });
+  ({ id, name, text, min, max, module: `./${id}/game.js`, logo: `./${id}/logo.${id === 'memes' ? 'svg' : 'webp'}` });
 
 export const GAMES = [
   game('landmarks', 'Landmarks', 'Guide your team over an island with one-word clues.', 2, 10),

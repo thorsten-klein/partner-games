@@ -112,12 +112,17 @@ export const iconSvg = (name) =>
   `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[name]}"/></svg>`;
 
 // A row of buttons where one is chosen.
-export function choice(name, options, value) {
+// With `many`, several can be on. Then the value is a list like "a,b".
+export function choice(name, options, value, many = false) {
+  const on = many ? String(value).split(',') : [String(value)];
   const row = el('div', { className: 'choice' });
-  row.setAttribute('role', 'radiogroup');
+  row.setAttribute('role', many ? 'group' : 'radiogroup');
+  row.classList.toggle('many', many);
   row.append(...options.map(([key, label, mark]) => {
-    const input = el('input', { type: 'radio', name, value: key, checked: String(key) === String(value) });
+    const input = el('input', { type: many ? 'checkbox' : 'radio', name, value: key, checked: on.includes(String(key)) });
     return el('label', {}, input, el('span', {}, ...(mark ? [mark] : []), label));
   }));
+  // At least one stays on.
+  if (many) row.addEventListener('change', (e) => { if (!row.querySelector(':checked')) e.target.checked = true; });
   return row;
 }

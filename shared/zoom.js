@@ -3,11 +3,15 @@ const STEP = 1.2;
 const LIMITS = [0.5, 4];
 const MAX_FIT = 2.4;
 
-// Games with pictures. They have two more buttons, only for the pictures.
-const WITH_PICTURES = ['dixit', 'mysterium', 'memes', 'belratti'];
+// Two more buttons change only the pictures and cards. In these games each group of pictures
+// gets its own width. In all others the cards grow as they are, see "pictures and cards" in games.css.
+const BY_WIDTH = ['dixit', 'mysterium', 'memes', 'belratti'];
 const PICTURE_LIMITS = [0.6, 4];
 // The groups of pictures. games.css uses the names.
 const GROUPS = { hand: '.hand-strip .dream-card', dream: '.dreams .dream-card', vision: '.vision', big: '.dream-big', part: '.part:not(:has(.upright))', item: '.part:has(.upright)', row: '.my-row button', card: '.be-hand > *, .be-table > *', mine: '.be-mine .be-card', themes: '.be-themes', meme: '.meme' };
+
+// What grows in the other games.
+const CARDS = ['.card', '.wire', '.chip-face', '.word-card', '.kcard', '.clover', '.tg-pile', '.kp-mission', '.kp-card', '.ta-board', '#board', '.pa-back', '.pa-banner', '.pa-avatar', '.note', '.answer', '.prompt', '.die', '.sky', '.uv-frame', '.uv-sheet'].join();
 
 export function createZoom({ stage, table, buttons, pictures }) {
   let fitted = 1; // the size that fills the screen
@@ -42,7 +46,7 @@ export function createZoom({ stage, table, buttons, pictures }) {
       while (used > 1 && (tooWide() || cutOff() > before)) { used = Math.max(1, used * 0.94); set(fitted * used); }
       scrollTo(scrollX, top);
     } else set(fitted * own);
-    if (pics !== 1) drawPictures(pics);
+    if (pics !== 1) showPictures();
     showFit();
     buttons.bigger.disabled = own >= LIMITS[1] || used < own;
   }
@@ -57,9 +61,19 @@ export function createZoom({ stage, table, buttons, pictures }) {
   // Back to the start: for the text and for the pictures.
   const showFit = () => { buttons.fit.hidden = own === 1 && pics === 1; };
 
+  const byWidth = () => BY_WIDTH.includes(game);
   function drawPictures(size) {
-    table.classList.remove('pics');
-    if (size !== 1) {
+    table.classList.remove('pics', 'cards-zoom');
+    if (size !== 1 && !byWidth()) {
+      table.style.setProperty('--pics', size);
+      // Rows with a fixed number of cards: fewer in a row, and each one gets bigger by that.
+      for (const n of [3, 4, 5]) {
+        const inRow = size > 1 ? Math.max(1, Math.floor(n / size + 0.01)) : n;
+        table.style.setProperty(`--in${n}`, inRow);
+        table.style.setProperty(`--grow${n}`, size > 1 ? n / inRow : size);
+      }
+      table.classList.add('cards-zoom');
+    } else if (size !== 1) {
       // Each group grows from the size that it has without this. So the first click never makes it smaller.
       for (const [name, pictures] of Object.entries(GROUPS)) {
         const widths = [...table.querySelectorAll(pictures)].map((node) => parseFloat(getComputedStyle(node).width) || 0);
@@ -70,12 +84,48 @@ export function createZoom({ stage, table, buttons, pictures }) {
     pictures.bigger.disabled = size >= PICTURE_LIMITS[1];
     pictures.smaller.disabled = size <= PICTURE_LIMITS[0];
   }
+  // Draws the size of the player. On a smaller screen it is less, so nobody scrolls to the side.
+  function showPictures() {
+    let size = pics;
+    drawPictures(size);
+    while (!byWidth() && size > 1 && tooWide()) { size = Math.max(1, size * 0.94); drawPictures(size); }
+    for (const box of table.querySelectorAll('.board-box')) {
+      box.scrollLeft = middle * box.scrollWidth - box.clientWidth / 2;
+    }
+  }
+  // A big board moves inside its box. This is the part in the middle of the box, from 0 to 1.
+  let middle = 0.5;
+  table.addEventListener('scroll', ({ target }) => {
+    if (target.matches?.('.board-box') && target.scrollWidth > target.clientWidth) middle = (target.scrollLeft + target.clientWidth / 2) / target.scrollWidth;
+  }, true);
+
   function changePictures(factor) {
-    pics = factor === null ? 1 : Math.min(PICTURE_LIMITS[1], Math.max(PICTURE_LIMITS[0], pics * factor));
-    if (Math.abs(pics - 1) < 0.02) pics = 1;
-    localStorage.setItem(`pics-${game}`, pics);
+    const limited = (size) => { const next = Math.min(PICTURE_LIMITS[1], Math.max(PICTURE_LIMITS[0], size)); return Math.abs(next - 1) < 0.02 ? 1 : next; };
+    const before = pics;
+    pics = factor === null ? 1 : limited(pics * factor);
     drawPictures(pics);
+    if (factor > 1 && !byWidth()) growMore(before);
+    const last = pictures.bigger.disabled;
+    showPictures();
+    pictures.bigger.disabled = last;
+    localStorage.setItem(`pics-${game}`, pics);
     showFit();
+  }
+  // Each click must show something, but nothing may be cut off.
+  function growMore(before) {
+    const areas = () => [...table.querySelectorAll(CARDS)].reduce((sum, node) => { const box = node.getBoundingClientRect(); return sum + box.width * box.height; }, 0);
+    const target = pics;
+    drawPictures(before);
+    const [old, cut] = [areas(), cutOff()];
+    const fits = () => !tooWide() && cutOff() <= cut;
+    for (let size = target; ; size *= 1.25) {
+      pics = Math.min(PICTURE_LIMITS[1], size);
+      drawPictures(pics);
+      if (!old || !fits() || areas() > old * 1.02 || pics === PICTURE_LIMITS[1]) break;
+    }
+    const wanted = pics;
+    while (pics > before && !fits()) { pics = Math.max(before, pics * 0.94); drawPictures(pics); }
+    if (pics < wanted || (old && areas() <= old * 1.02)) pictures.bigger.disabled = true;
   }
   pictures.bigger.onclick = () => changePictures(1.25);
   pictures.smaller.onclick = () => changePictures(1 / 1.25);
@@ -96,7 +146,7 @@ export function createZoom({ stage, table, buttons, pictures }) {
       }
       fitted = low;
     }
-    drawPictures(pics);
+    showPictures();
     apply();
   }
 
@@ -111,7 +161,7 @@ export function createZoom({ stage, table, buttons, pictures }) {
   buttons.fit.onclick = () => { changePictures(null); change(null); };
 
   // New pictures on the table? Then look at their size again.
-  new MutationObserver(() => { if (game && pics !== 1) drawPictures(pics); }).observe(table, { childList: true, subtree: true });
+  new MutationObserver(() => { if (game && pics !== 1) showPictures(); }).observe(table, { childList: true, subtree: true });
   addEventListener('resize', fit);
   // More to show, like a longer text? Then make it fit again.
   // It only gets smaller here, so the table does not jump all the time.
@@ -125,9 +175,10 @@ export function createZoom({ stage, table, buttons, pictures }) {
     start(id) {
       if (id === game) return;
       game = id;
+      middle = 0.5;
       own = Number(localStorage.getItem(`zoom-${id}`)) || 1;
-      pictures.bar.hidden = !WITH_PICTURES.includes(id);
-      pics = (!pictures.bar.hidden && Number(localStorage.getItem(`pics-${id}`))) || 1;
+      pictures.bar.hidden = false;
+      pics = Number(localStorage.getItem(`pics-${id}`)) || 1;
       fit();
     },
     stop() { game = null; pictures.bar.hidden = true; },

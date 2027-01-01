@@ -101,7 +101,7 @@ function render({ me, players, game }, local) {
       ${icons('Fuses', ':bomb:', game.fuses, game.maxFuses)}
       ${stat('Deck', game.deck)}
     </div>
-    <div class="fires">${colorsOf(game).map((c) => html`<div class="fire"><span class="card ${c} ${game.fires[c] ? '' : 'waiting'}"
+    <div class="fires">${colorsOf(game).map((c) => html`<div class="fire"><div class="burst" aria-hidden="true">${SIGNS[c].repeat(game.fires[c])}</div><span class="card ${c} ${game.fires[c] ? '' : 'waiting'}"
       aria-label="${c}: ${game.fires[c]}">${game.fires[c] || ''}<small>${SIGNS[c]}</small></span>
       <small>${game.fires[c] === 5 ? html`<b class="good">:tick:</b>` : html`needs <b>${game.fires[c] + 1}</b>`}</small></div>`)}</div>
     ${newsLine(game.news, players, me)}

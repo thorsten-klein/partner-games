@@ -253,7 +253,7 @@ test('zooming in wraps the game, nobody scrolls to the side', async ({ table }) 
     expect((await size()).zoom, id).toBeGreaterThanOrEqual(before.zoom * (id === 'mysterium' || id === 'hanabi' ? 1.1 : 1));
     await host.click('#back');
     await host.locator('dialog footer button').last().click();
-    await host.locator('.game-card').first().waitFor();
+    await host.locator('#setup').waitFor();
   }
 });
 
@@ -308,8 +308,7 @@ test('the round buttons never overlap, and the pictures have their own size', as
     await apart(`${id} on a small phone`);
     await host.setViewportSize(view);
     await host.click('#zoom-fit');
-    if (id === 'hanabi') await expect(host.locator('#pics')).toBeHidden();
-    else if (id !== 'memes') {
+    if (!['memes', 'hanabi'].includes(id)) {
       const sizes = () => host.evaluate(() => [document.querySelector('#table :is(.dream-card, .be-card, .be-theme)').getBoundingClientRect().width, document.querySelector('#table').style.zoom, document.querySelector('#table').scrollWidth - document.querySelector('#table').clientWidth]);
       const before = await sizes();
       // The first click makes each group of pictures bigger, never smaller. Also on a wide screen.
@@ -340,7 +339,7 @@ test('the round buttons never overlap, and the pictures have their own size', as
     }
     await host.click('#back');
     await host.locator('dialog footer button').last().click();
-    await host.locator('.game-card').first().waitFor();
+    await host.locator('#setup').waitFor();
   }
 });
 
@@ -379,7 +378,6 @@ test('Mysterium: all pictures can get a private note', async ({ table }) => {
   // A seer marks a card to guess and a vision.
   await seer.click('#back');
   await seer.locator('dialog footer button').last().click();
-  await seer.click('.game-card.mysterium');
   await seer.locator('#options .field').first().locator('label').nth(1).click();
   await seer.click('#start');
   await seer.locator('.my-row + .row [data-details]').first().waitFor({ timeout: 20000 });
@@ -394,15 +392,22 @@ test('a double click on a picture opens it, and selects nothing', async ({ table
   const viewer = host.locator('dialog.viewer');
   await table.start(host, 'mysterium');
   const card = host.locator('.hand-strip .dream-card').nth(1);
+  // Not even for a moment.
+  await host.evaluate(() => { window.seen = 0; new MutationObserver(() => { window.seen += document.querySelectorAll('.dream-card.chosen').length; }).observe(document.querySelector('#table'), { subtree: true, childList: true, attributes: true }); });
   await card.dblclick();
   await expect(viewer.locator('img')).toHaveAttribute('src', await card.locator('img').getAttribute('src'));
   await expect(viewer.locator('footer button')).toHaveCount(4); // here people can select it, too
   await viewer.locator('.icon-button').click();
   await expect(host.locator('.dream-card.chosen')).toHaveCount(0);
+  expect(await host.evaluate(() => window.seen), 'the card was selected for a moment').toBe(0);
+  // Fast single clicks on two cards select both.
+  await host.waitForTimeout(500);
+  await host.locator('.hand-strip .dream-card').nth(0).click();
+  await card.click();
+  await expect(host.locator('.dream-card.chosen')).toHaveCount(2);
   const leave = async () => { await host.click('#back'); await host.locator('dialog footer button').last().click(); };
   await leave();
   // A seer: one click guesses, two clicks only look.
-  await host.click('.game-card.mysterium');
   await host.locator('#options .field').first().locator('label').nth(1).click();
   await host.click('#start');
   await host.locator('.my-row + .row [data-details]').first().waitFor({ timeout: 20000 });
@@ -488,8 +493,9 @@ test('Sky Team: each part has a short help, and flaps show their order', async (
   expect(await titles.count()).toBeGreaterThanOrEqual(9);
   for (const title of await titles.all()) {
     await title.scrollIntoViewIfNeeded();
-    await host.waitForTimeout(80); // scrolling closes the help
     await title.click();
+    await expect(box).toBeVisible();
+    await host.evaluate(() => dispatchEvent(new Event('scroll'))); // a late one does no harm
     await expect(box).toBeVisible();
     await expect(box).toHaveText(/\w.{20}/);
     await expect(box).toBeInViewport({ ratio: 1 });
@@ -608,4 +614,236 @@ test('The Crew: won tasks have a big tick, for all players', async ({ table }) =
   await expect(other.locator('.task .tick')).toHaveCount(1);
   await expect(other.locator('.must-win')).toHaveText('all won');
   expect((await other.locator('.tick').boundingBox()).width).toBeGreaterThan(25);
+});
+
+test('The Crew: big cards with a border in the color of the suit', async ({ table }) => {
+  const host = await table.host('Thea');
+  await host.click('#add-bot');
+  await table.start(host, 'crew');
+  const cards = host.locator('.crew .hand .card');
+  await expect(cards.first()).toBeVisible();
+  const looks = await cards.evaluateAll((all) => all.map((card) => {
+    const { width, borderTopWidth, borderTopColor } = getComputedStyle(card);
+    return { suit: ['pink', 'blue', 'green', 'yellow', 'rocket'].find((suit) => card.classList.contains(suit)), width: parseFloat(width), border: parseFloat(borderTopWidth) / parseFloat(width), color: borderTopColor };
+  }));
+  for (const { width, border } of looks) {
+    expect(width).toBeGreaterThan(44);
+    expect(border).toBeGreaterThan(0.07); // about 10%, browsers cut it to whole pixels
+    expect(border).toBeLessThan(0.11);
+  }
+  const suits = new Set(looks.map(({ suit }) => suit));
+  expect(new Set(looks.map(({ color }) => color)).size).toBe(suits.size);
+  expect(new Set(looks.map(({ suit, color }) => suit + color)).size).toBe(suits.size);
+});
+
+test('Paleo: card packs can be mixed freely', async ({ table }) => {
+  const host = await table.host('Thea');
+  await host.click('#add-bot');
+  await host.click('#to-menu');
+  await host.click('.game-card.paleo');
+  const pack = (name) => host.locator('#options .many label', { hasText: name });
+  const on = host.locator('#options .many input:checked');
+  await expect(on).toHaveCount(2); // the first story
+  await pack('The wolf pack').click();
+  await pack('The great hut').click();
+  await expect(on).toHaveCount(1); // the last one stays on
+  for (const name of ['The fever', 'The wild coast']) await pack(name).click();
+  await pack('The great hut').click();
+  await expect(on).toHaveCount(2);
+  await host.click('#start');
+  const stories = host.locator('.pa-stories');
+  await expect(stories).toContainText('The fever');
+  await expect(stories).toContainText('The wild coast');
+  await expect(stories.locator('li')).toHaveCount(2);
+});
+
+test('old cards with a new game: the page gets the new ones, and the game goes on', async ({ table }) => {
+  const host = await table.host('Thea');
+  await host.click('#add-bot');
+  let old = false;
+  await host.route('**/paleo/cards.js', async (route) => {
+    if (!old) return route.continue();
+    old = false;
+    const answer = await route.fetch();
+    return route.fulfill({ response: answer, body: (await answer.text()).replaceAll('picture:', 'icon:') });
+  });
+  await table.start(host, 'paleo');
+  await expect(host.locator('.pa-stories li')).toHaveCount(2);
+  old = true;
+  await host.evaluate(() => sessionStorage.setItem('new-files', '1767260000000')); // from an older version
+  const twice = new Promise((done) => { let n = 0; host.on('load', () => { n += 1; if (n === 2) done(); }); });
+  await host.reload();
+  await twice; // once by us, once by the page
+  await expect(host.locator('.pa-stories li')).toHaveCount(2);
+  await expect(host.locator('.pa-back').first()).toBeVisible();
+});
+
+test('Dixit: the big view only shows pictures, and selects nothing', async ({ table }) => {
+  const host = await table.host('Thea');
+  await host.click('#add-bot');
+  await host.click('#add-bot');
+  await table.start(host, 'dixit');
+  const viewer = host.locator('dialog.viewer');
+  const open = host.locator('[data-details]');
+  await open.waitFor({ timeout: 30000 });
+  const cards = host.locator('#table .dreams .dream-card');
+  for (const show of [() => open.click(), () => cards.nth(1).dblclick()]) {
+    await show();
+    await expect(viewer).toBeVisible();
+    await expect(viewer.locator('footer button')).toHaveCount(2); // back and on
+    await viewer.locator('.viewer-frame').click();
+    await expect(viewer.locator('.viewer-badge')).toBeHidden();
+    await viewer.locator('.icon-button').click();
+    await expect(viewer).toHaveCount(0);
+  }
+  await expect(host.locator('.dream-card.chosen')).toHaveCount(0);
+  await cards.nth(1).click(); // one tap on the table selects
+  await expect(cards.nth(1)).toHaveClass(/chosen/);
+});
+
+test('Paleo: the special packs show their rules, and a raft leads to the river deck', async ({ table }) => {
+  const host = await table.host('Thea');
+  await host.click('#add-bot');
+  await table.start(host, 'paleo');
+  await host.evaluate(async () => {
+    const at = (path) => import(new URL(path, document.baseURI).href);
+    const [{ mount }, rules, { CARDS }] = [await at('paleo/game.js'), await at('paleo/rules.js'), await at('paleo/cards.js')];
+    const game = rules.newGame({ players: ['a', 'b'], packs: ['wideriver', 'whitehands', 'beast', 'jungle', 'heroes'] });
+    game.tools.a.raft = 1;
+    const root = document.querySelector('#table');
+    root.innerHTML = '<div id="look"></div>';
+    const show = () => ui.update({ game: rules.viewFor(game, 'a'), me: 'a', players: ['a', 'b'].map((id) => ({ id, name: id, online: true })), extras: {} });
+    const ui = mount(document.querySelector('#look'), { send(action) { window.error = rules.act(game, 'a', action); show(); } });
+    window.show = (name) => {
+      const card = CARDS.findIndex((c) => c.name === name);
+      Object.assign(game, { phase: 'face', table: Object.fromEntries(['a', 'b'].map((id) => [id, { card, done: false, help: null, used: {}, hurt: 0, heal: 0, craft: 0 }])) });
+      show();
+    };
+    window.game = game;
+    show();
+  });
+  await expect(host.locator('.pa-stories li')).toHaveCount(5);
+  await host.getByRole('button', { name: /Take the raft/ }).click();
+  expect(await host.evaluate(() => [window.error, window.game.table.a.from])).toEqual([null, 'river']);
+  await host.evaluate(() => window.show('Ambush'));
+  await host.locator('.pa-option').nth(1).click();
+  await host.getByRole('button', { name: /A warrior takes it/ }).click();
+  expect(await host.evaluate(() => [window.game.guards, window.game.table.a.hurt])).toEqual([5, 1]);
+  await host.evaluate(() => window.show('Temple in the jungle'));
+  await host.locator('.pa-option').nth(1).click();
+  expect(await host.evaluate(() => window.game.mood)).toBe('angry');
+  await host.evaluate(() => window.show('The wish of Bru'));
+  await host.locator('.own .pa-option').first().click();
+  expect(await host.evaluate(() => window.game.groups.a.length)).toBe(3);
+});
+
+test('Bomb Busters: my yellow and red wires show their exact numbers', async ({ table }) => {
+  const host = await table.host('Thea');
+  await host.click('#add-bot');
+  await table.start(host, 'bombbusters', { mission: 12 });
+  const mine = host.locator('.wire:is(.yellow, .red):not(.cut)');
+  await expect(host.locator('.wire.blue').first()).toBeVisible();
+  const shown = await mine.locator('span').allInnerTexts();
+  for (const text of shown) expect(text).toMatch(/^\d+\.[15]$/);
+  await host.evaluate(async () => {
+    const at = (path) => import(new URL(path, document.baseURI).href);
+    const [{ mount }, { newGame, viewFor }] = [await at('bombbusters/game.js'), await at('bombbusters/rules.js')];
+    const game = newGame({ players: ['a', 'b'], mission: 12 });
+    const wires = game.stands.find((s) => s.owner === 'a').wires;
+    Object.assign(wires[0], { kind: 'yellow', value: 'yellow', size: 10.1 });
+    Object.assign(wires[1], { kind: 'red', value: 'red', size: 11.5 });
+    document.querySelector('#table').innerHTML = '<div id="look"></div>';
+    mount(document.querySelector('#look'), { send() {} }).update({ game: viewFor(game, 'a'), me: 'a', players: ['a', 'b'].map((id) => ({ id, name: id, online: true })), extras: {} });
+  });
+  for (const text of ['10.1', '11.5']) {
+    const span = host.locator('.wire:is(.yellow, .red) > span', { hasText: text }).first();
+    await expect(span).toBeVisible();
+    expect(await span.evaluate((node) => node.offsetWidth <= node.parentElement.clientWidth), `${text} fits`).toBe(true);
+  }
+  await host.screenshot({ path: `.local/farm/v-bomb-${test.info().project.name}.png`, fullPage: true });
+});
+
+for (const ids of [['landmarks', 'mind', 'bombbusters', 'hanabi', 'duet', 'kompromat'], ['sokleever', 'thegame', 'tippitoppi', 'skyteam', 'targi', 'paleo'], ['crew', 'gang', 'justone', 'ultraviolet', 'darkcards']]) {
+  test(`the picture buttons change only the cards: ${ids.join(', ')}`, async ({ table }, info) => {
+    test.slow();
+    const host = await table.host('Thea');
+    await host.click('#add-bot');
+    if (ids.includes('darkcards')) await host.click('#add-bot');
+    for (const id of ids) {
+      await table.start(host, id);
+      await host.waitForTimeout(600);
+      const look = () => host.evaluate(() => {
+        const cards = [...document.querySelectorAll('#table :is(.card, .wire, .chip-face, .word-card, .clover, .tg-pile, .kp-mission, .ta-board, #board, .pa-back, .pa-avatar, .answer, .prompt, .sky, .uv-frame)')].filter((n) => n.offsetWidth || n.getBoundingClientRect().width);
+        const t = document.querySelector('#table');
+        return { card: Math.max(0, ...cards.map((n) => n.getBoundingClientRect().height)), text: parseFloat(getComputedStyle(document.querySelector('#table :is(.stat, .stats, #steps)')).fontSize), zoom: t.style.zoom, wide: t.scrollWidth - t.clientWidth };
+      });
+      await expect(host.locator('#pics-in')).toBeVisible();
+      const before = await look();
+      for (let i = 0; i < 3 && await host.locator('#pics-in').isEnabled(); i++) await host.click('#pics-in');
+      const after = await look();
+      await host.screenshot({ path: `.local/farm/pics-${id}-${info.project.name}.png` });
+      if (before.card && id !== 'ultraviolet') expect(after.card, id).toBeGreaterThan(before.card * 1.15);
+      expect([after.text, after.zoom], `${id}: the text stays`).toEqual([before.text, before.zoom]);
+      expect(after.wide, `${id}: nobody scrolls to the side`).toBeLessThanOrEqual(2);
+      await host.click('#zoom-fit');
+      expect((await look()).card, id).toBeCloseTo(before.card, 0);
+      await host.click('#pics-out');
+      if (before.card) expect((await look()).card, `${id}, smaller`).toBeLessThan(before.card);
+      await host.click('#zoom-fit');
+      await host.click('#back');
+      await host.locator('dialog footer button').last().click();
+      await host.locator('#setup').waitFor();
+    }
+  });
+}
+
+test('"Force reload" in the settings gets all files again, and the game goes on', async ({ table }, info) => {
+  const host = await table.host('Thea');
+  await host.click('#add-bot');
+  await table.start(host, 'landmarks');
+  await expect(host.locator('.cell.far').first()).toBeVisible();
+  const words = await host.locator('.cell .word').allTextContents();
+  await host.click('#settings');
+  const button = host.locator('#force-reload');
+  await button.scrollIntoViewIfNeeded();
+  await host.screenshot({ path: `.local/farm/reload-${info.project.name}.png` });
+
+  // Without a connection, nothing is lost.
+  await host.evaluate(() => { const old = window.fetch; window.fetch = () => { window.fetch = old; return Promise.reject(new TypeError('offline')); }; });
+  await button.click();
+  await expect(button).toBeEnabled();
+  await expect(host.locator('dialog.modal')).toBeVisible();
+
+  const asked = new Set();
+  host.on('request', (request) => asked.add(new URL(request.url()).pathname));
+  const loaded = host.waitForEvent('load');
+  await button.click();
+  await loaded;
+  for (const file of ['/main.js', '/style.css', '/shared/ui.js', '/shared/de/page.js', '/targi/game.js', '/paleo/packs.js', '/mysterium/bot.js']) {
+    expect([...asked].some((path) => path.endsWith(file)), file).toBe(true);
+  }
+  await expect(host.locator('.cell.far').first()).toBeVisible();
+  expect(await host.locator('.cell .word').allTextContents()).toEqual(words);
+});
+
+test('a green check mark shows the missions that are done', async ({ table }, info) => {
+  const host = await table.host('Thea');
+  await host.click('#add-bot');
+  await table.start(host, 'crew', { mission: 2 });
+  const back = async () => { await host.click('#back'); await host.locator('dialog footer button').last().click(); await host.locator('#setup').waitFor(); };
+  await back();
+  await expect(host.locator('[data-rule=mission] .done')).toHaveCount(0); // only started
+  // The same game, but won.
+  await host.evaluate(() => {
+    const key = Object.keys(localStorage).find((name) => name.startsWith('saved-game:'));
+    const entry = JSON.parse(localStorage.getItem(key));
+    Object.assign(entry.game, { won: true, phase: 'over' });
+    localStorage.setItem(key, JSON.stringify(entry));
+  });
+  await host.click('#back');
+  await host.click('.game-card.crew');
+  await expect(host.locator('[data-rule=mission] .done')).toHaveCount(1);
+  await expect(host.locator('[data-rule=mission] label:has(input[value="2"]) .done')).toBeVisible();
+  await host.locator('[data-rule=mission]').scrollIntoViewIfNeeded();
+  await host.screenshot({ path: `.local/farm/done-${info.project.name}.png` });
 });

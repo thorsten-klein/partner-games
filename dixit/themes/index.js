@@ -9,10 +9,11 @@ const painted = (theme) => ({
   label: theme.label, count: theme.cards.card.length,
   picture: (n) => theme.picture('card', n), eye: (n) => seeCard(theme.cards.card[n]),
 });
+// `drawn` is only for older saved games.
 const THEMES = {
   dreamland: painted(makeTheme('Painted dreams', 'dixit/themes/dreamland', dreamland)),
-  drawn: { label: 'Drawn dreams', count: DREAMS, picture: dream, eye: (n) => seeDrawing(inDream(n)) },
+  drawn: { count: DREAMS, picture: dream, eye: (n) => seeDrawing(inDream(n)) },
 };
-export const choices = [...Object.entries(THEMES).map(([id, { label }]) => [id, label]), ['own', 'My own pictures']];
+export const choices = [...Object.entries(THEMES).filter(([, { label }]) => label).map(([id, { label }]) => [id, label]), ['own', 'My own pictures']];
 // Older saved games have no theme.
 export const lookOf = ({ own, theme }) => (own ? { ...THEMES.drawn, picture: ownPicture } : THEMES[theme] ?? THEMES.drawn);

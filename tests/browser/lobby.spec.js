@@ -59,7 +59,7 @@ test('export a game, import it and go on', async ({ table }) => {
   const ben = await table.join(host, 'Ben');
   await table.start(host, 'landmarks');
   await inGame(ben);
-  const end = async () => { await host.click('#back'); await button(host, 'End game').click(); await host.waitForSelector('#menu:not([hidden])'); };
+  const end = async () => { await host.click('#back'); await button(host, 'End game').click(); await host.waitForSelector('#setup:not([hidden])'); await host.click('#back'); await host.waitForSelector('#menu:not([hidden])'); };
   await end();
   await host.click('#history');
   const [download] = await Promise.all([host.waitForEvent('download'), host.click('.history button:text-is("Export")')]);
@@ -150,4 +150,23 @@ test('the code to join is big and uses the whole width', async ({ table }) => {
   });
   expect(size.qr).toBeGreaterThan(200);
   expect(size.part).toBeGreaterThan(0.95);
+});
+
+test('back in a game opens the page of this game first, then the list', async ({ table }) => {
+  const host = await table.host();
+  const ben = await table.join(host, 'Ben');
+  await table.start(host, 'landmarks');
+  await inGame(ben);
+  await host.click('#back');
+  await button(host, 'End game').click();
+  await expect(host.locator('#setup')).toBeVisible();
+  await expect(host.locator('#setup-head')).toContainText('Landmarks');
+  // Play it again from here.
+  await host.click('#start');
+  await Promise.all([inGame(host), inGame(ben)]);
+  await host.goBack(); // the button of the phone does the same
+  await button(host, 'End game').click();
+  await expect(host.locator('#setup-head')).toContainText('Landmarks');
+  await host.click('#back');
+  await expect(host.locator('#menu')).toBeVisible();
 });

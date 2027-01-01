@@ -1,19 +1,25 @@
+import { PACKS } from './packs.js';
+
 // Paleo: our own cards, made for the rules of the board game.
 // need: skills that must be there. discard: cards from the own deck.
 // cost: from the camp. gain and lose: what happens. out: the card leaves the game.
 
-export const SKILLS = { might: ['Strength', ':muscle:'], sense: ['Awareness', ':eye:'], craft: ['Skill', ':hand:'] };
-export const STUFF = { food: ['Food', ':meat:'], wood: ['Wood', ':logs:'], stone: ['Stone', ':rocks:'], fur: ['Fur', ':bull:'] };
+export const SKILLS = { might: ['Strength', ':pamight:'], sense: ['Awareness', ':pasense:'], craft: ['Skill', ':pacraft:'] };
+export const STUFF = { food: ['Food', ':pafood:'], wood: ['Wood', ':pawood:'], stone: ['Stone', ':pastone:'], fur: ['Fur', ':pafur:'],
+  // Only some packs bring these.
+  grain: ['Grain', ':pagrain:'], trap: ['Trap', ':patrap:'], glass: ['Black glass', ':paglass:'], egg: ['Giant egg', ':paegg:'] };
 
 // A tool works once. `adds` counts for one card.
 export const TOOLS = {
-  torch: { name: 'Torch', icon: ':fire:', cost: { wood: 1 }, adds: { sense: 2 } },
-  axe: { name: 'Stone axe', icon: ':axe:', cost: { wood: 1, stone: 1 }, adds: { craft: 2 } },
-  spear: { name: 'Spear', icon: ':spear:', cost: { wood: 1, stone: 1 }, adds: { might: 2 } },
-  charm: { name: 'Talisman', icon: ':amulet:', cost: { fur: 1 }, adds: {}, text: 'Ignore one danger.' },
-  bow: { name: 'Bow', icon: ':bow:', cost: { wood: 2 }, adds: { might: 3 } },
-  lamp: { name: 'Oil lamp', icon: ':lamp:', cost: { stone: 1, food: 1 }, adds: { sense: 3 } },
-  needle: { name: 'Needle', icon: ':needle:', cost: { stone: 1 }, adds: { craft: 2 } },
+  torch: { name: 'Torch', icon: ':patorch:', cost: { wood: 1 }, adds: { sense: 2 } },
+  axe: { name: 'Stone axe', icon: ':paaxe:', cost: { wood: 1, stone: 1 }, adds: { craft: 2 } },
+  spear: { name: 'Spear', icon: ':paspear:', cost: { wood: 1, stone: 1 }, adds: { might: 2 } },
+  charm: { name: 'Talisman', icon: ':pacharm:', cost: { fur: 1 }, adds: {}, text: 'Ignore one danger.' },
+  bow: { name: 'Bow', icon: ':pabow:', cost: { wood: 2 }, adds: { might: 3 } },
+  lamp: { name: 'Oil lamp', icon: ':palamp:', cost: { stone: 1, food: 1 }, adds: { sense: 3 } },
+  raft: { name: 'Raft', icon: ':paraft:', cost: { wood: 2 }, adds: {}, text: 'You can pick from the river deck.' },
+  hatchet: { name: 'Black hatchet', icon: ':pahatchet:', cost: { wood: 1, glass: 1 }, adds: { might: 2, craft: 2 } },
+  needle: { name: 'Needle', icon: ':paneedle:', cost: { stone: 1 }, adds: { craft: 2 } },
 };
 export const BASIC = ['torch', 'axe', 'spear'];
 export const IDEAS = ['charm', 'bow', 'lamp', 'needle'];
@@ -32,6 +38,12 @@ export const PEOPLE = [
   person('Crafter', ':smith:', { craft: 1 }, 2, 'axe'), person('Healer', ':doctor:', { craft: 1, sense: 1 }, 1), person('Painter', ':painter:', { craft: 2 }, 1),
   person('Weaver', ':yarn:', { craft: 1 }, 3), person('Cook', ':cook:', { craft: 1 }, 2), person('Digger', ':pickaxe:', { might: 1 }, 3),
 ];
+export const FOLK = PEOPLE.length;
+// These come only with a card: four heroes, four young people.
+PEOPLE.push(
+  person('Bru the strong', '', { might: 3 }, 2), person('Ima the fast', '', { sense: 2, might: 1 }, 2), person('Oto the wise', '', { sense: 2, craft: 1 }, 2), person('Sena the clever', '', { craft: 3 }, 2),
+  person('Young warrior', '', { might: 2 }, 2), person('Young scout', '', { sense: 2 }, 2), person('Young crafter', '', { craft: 2 }, 2), person('Young talent', '', { might: 1, sense: 1, craft: 1 }, 2),
+);
 
 const card = (back, name, icon, ...options) => ({ back, name, icon, options });
 const danger = (name, icon, ...options) => ({ back: 'danger', name, icon, danger: true, options });
@@ -61,10 +73,11 @@ const BASE = [
   danger('Rockfall', ':rocks:', { need: { craft: 2 }, gain: { stone: 2 } }, FORCED({ wound: 1 })),
 ];
 
-// Each game uses two of these. `night` must be paid every night.
+// The packs. A game can mix them freely, two are normal. `night` must be paid every night.
+// New packs go to the end: saved games keep the numbers of the cards.
 export const MODULES = {
   herd: {
-    name: 'The great herd', icon: ':mammoth:', text: 'Hunt the mammoths. The tribe needs a feast every night.',
+    name: 'The great herd', picture: 'Mammoth', text: 'Hunt the mammoths. The tribe needs a feast every night.',
     night: { text: 'Feast', cost: { food: 3 } },
     cards: [
       ...times(3, out(card('mountain', 'Mammoth', ':mammoth:', { need: { might: 5 }, discard: 1, gain: { food: 6, fur: 1, paint: 1 } }, { need: { sense: 1 }, stay: true, gain: { food: 1 } }))),
@@ -74,7 +87,7 @@ export const MODULES = {
     ],
   },
   winter: {
-    name: 'The long winter', icon: ':snowflake:', text: 'Keep the fire burning and find the ice caves.',
+    name: 'The long winter', picture: 'Ice cave', text: 'Keep the fire burning and find the ice caves.',
     night: { text: 'Fire', cost: { wood: 2 } },
     cards: [
       ...times(3, out(card('mountain', 'Ice cave', ':ice:', { need: { sense: 4 }, discard: 2, gain: { paint: 1 } }, { stay: true, gain: { stone: 1 } }))),
@@ -84,7 +97,7 @@ export const MODULES = {
     ],
   },
   wolves: {
-    name: 'The wolf pack', icon: ':wolf:', text: 'The wolves come closer. Win them over, or drive them away.',
+    name: 'The wolf pack', picture: 'Wolf den', text: 'The wolves come closer. Win them over, or drive them away.',
     night: { text: 'Scraps for the wolves', cost: { food: 1 } },
     cards: [
       ...times(2, out(card('forest', 'Wolf den', ':wolf:', { need: { might: 4 }, discard: 1, gain: { fur: 2, paint: 1 } }, { need: { sense: 1 }, stay: true, gain: { fur: 1 } }))),
@@ -95,7 +108,7 @@ export const MODULES = {
     ],
   },
   mammothbone: {
-    name: 'The great hut', icon: ':hut:', text: 'Build a hut for the whole tribe. New people join you.',
+    name: 'The great hut', picture: 'Build the hut', text: 'Build a hut for the whole tribe. New people join you.',
     night: { text: 'Repairs', cost: { stone: 1 } },
     cards: [
       ...times(3, out(card('camp', 'Build the hut', ':crane:', { need: { craft: 3 }, cost: { wood: 3, stone: 1 }, gain: { paint: 1 } }, { stay: true, gain: { heal: 1 } }))),
@@ -104,7 +117,48 @@ export const MODULES = {
       danger('Collapse', ':boom:', { need: { craft: 3 }, gain: { wood: 2 } }, FORCED({ wound: 1 })),
     ],
   },
+  coast: {
+    name: 'The wild coast', picture: 'Boat trip', text: 'Build a boat and find the islands.',
+    night: { text: 'Mend the boat', cost: { wood: 1 } },
+    cards: [
+      ...times(3, out(card('river', 'Boat trip', ':canoe:', { need: { craft: 2, sense: 1 }, cost: { wood: 2 }, discard: 1, gain: { paint: 1 } }, { stay: true, gain: { food: 1 } }))),
+      card('river', 'Shells', ':crab:', { gain: { food: 1, stone: 1 } }, { need: { sense: 1 }, discard: 1, gain: { food: 4 } }),
+      danger('High tide', ':wave:', { need: { sense: 2 }, gain: { wood: 1 } }, { discard: 2 }, FORCED({ wound: 1 })),
+      danger('Shark', ':shark:', { need: { might: 3 }, gain: { food: 4 } }, FORCED({ wound: 1 })),
+    ],
+  },
+  volcano: {
+    name: 'The fire mountain', picture: 'Crater', text: 'The mountain smokes. Climb up to the crater before it breaks out.',
+    night: { text: 'Gift for the mountain', cost: { stone: 1 } },
+    cards: [
+      ...times(3, out(card('mountain', 'Crater', ':volcano:', { need: { might: 2, sense: 2 }, discard: 2, gain: { paint: 1 } }, { stay: true, gain: { stone: 2 } }))),
+      card('mountain', 'Black glass', ':gem:', { gain: { stone: 2 } }, { need: { craft: 2 }, gain: { idea: 1, stone: 1 } }),
+      danger('Lava', ':fire:', { need: { sense: 3 }, gain: { stone: 2 } }, { discard: 3 }, FORCED({ wound: 1 })),
+      danger('Ash rain', ':cloud:', { cost: { food: 1 } }, { need: { craft: 2 } }, FORCED({ wound: 1 })),
+    ],
+  },
+  neighbors: {
+    name: 'The other tribe', picture: 'Feast of friends', text: 'Strangers live behind the hills. Make friends with gifts.',
+    night: { text: 'Food for the guests', cost: { food: 2 } },
+    cards: [
+      ...times(3, out(card('camp', 'Feast of friends', ':drum:', { need: { craft: 1, sense: 1 }, cost: { food: 3, fur: 1 }, gain: { paint: 1 } }, { stay: true, gain: { dream: 1 } }))),
+      card('forest', 'Trade', ':gift:', { cost: { wood: 1 }, gain: { food: 2, fur: 1 } }, { cost: { stone: 1 }, gain: { fur: 2 } }),
+      danger('Night raid', ':thief:', { need: { might: 2 }, gain: { fur: 1 } }, { cost: { food: 2 } }, FORCED({ wound: 1 })),
+      danger('Quarrel', ':boom:', { need: { sense: 2 }, gain: { food: 1 } }, FORCED({ wound: 1 })),
+    ],
+  },
+  fever: {
+    name: 'The fever', picture: 'Rare herb', text: 'The tribe is ill. Find the rare herbs and keep the sick warm.',
+    night: { text: 'Furs for the sick', cost: { fur: 1 } },
+    cards: [
+      ...times(3, out(card('forest', 'Rare herb', ':clover:', { need: { sense: 3 }, discard: 1, gain: { paint: 1, heal: 1 } }, { stay: true, gain: { heal: 1 } }))),
+      card('river', 'Trap line', ':paw:', { gain: { fur: 1 } }, { need: { craft: 1 }, discard: 1, gain: { fur: 2, food: 1 } }),
+      danger('Bad water', ':drop:', { need: { craft: 2 } }, { cost: { food: 1 } }, FORCED({ wound: 1 })),
+      danger('Fever dreams', ':cloud:', { need: { sense: 2 }, gain: { dream: 1 } }, FORCED({ wound: 1 })),
+    ],
+  },
 };
+Object.assign(MODULES, PACKS);
 
 const DREAMS = [
   out(card('dream', 'The spirit animal', ':owl:', { gain: { idea: 1 } }, { gain: { heal: 3 } })),

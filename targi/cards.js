@@ -2,28 +2,28 @@
 // tribe cards are our own mix, close to the examples in the manual.
 // d = dates, s = salt, p = pepper, g = gold
 
-export const GOODS = { d: ['Dates', ':datefruit:'], s: ['Salt', ':salt:'], p: ['Pepper', ':chili:'] };
+export const GOODS = { d: ['Dates', ':tadates:'], s: ['Salt', ':tasalt:'], p: ['Pepper', ':tapepper:'] };
 export const SYMBOLS = {
-  well: ['Well', ':drop:'], camel: ['Camel Rider', ':camel:'], oasis: ['Oasis', ':palm:'], targia: ['Targia', ':veiled:'], camp: ['Camp', ':tent:'],
+  well: ['Well', ':tawell:'], camel: ['Camel Rider', ':tacamel:'], oasis: ['Oasis', ':taoasis:'], targia: ['Targia', ':tatargia:'], camp: ['Camp', ':tacamp:'],
 };
 
-const take = (good) => ({ kind: 'take', good, name: GOODS[good][0], icon: GOODS[good][1], text: `Take 1 ${GOODS[good][0].toLowerCase()}.` });
+const take = (good) => ({ kind: 'take', good, name: GOODS[good][0], text: `Take 1 ${GOODS[good][0].toLowerCase()}.` });
 const raid = (goods, points, gold = 0) => ({
-  kind: 'raid', name: 'Raid', icon: ':swords:', goods, points, gold,
+  kind: 'raid', name: 'Raid', goods, points, gold,
   text: gold ? `The robber wants ${gold} gold or ${points} points.` : `The robber wants ${goods} goods or ${points} ${points === 1 ? 'point' : 'points'}.`,
 });
 
 // Clockwise. Index 0 is number 1, right of the top left corner.
 export const BORDER = [
-  { kind: 'noble', name: 'Noble', icon: ':crown:', text: 'Lay the card from your hand and pay for it. Or throw it away.' },
+  { kind: 'noble', name: 'Noble', text: 'Lay the card from your hand and pay for it. Or throw it away.' },
   take('d'), take('s'), raid(1, 1),
-  { kind: 'trader', name: 'Trader', icon: ':scales:', text: 'Swap 3 equal goods for 1 gold, or 2 equal goods for 1 other. As often as you like.' },
+  { kind: 'trader', name: 'Trader', text: 'Swap 3 equal goods for 1 gold, or 2 equal goods for 1 other. As often as you like.' },
   take('p'), take('d'), raid(2, 1),
-  { kind: 'mirage', name: 'Fata Morgana', icon: ':fog:', text: 'Move one of your tribe markers to another free card.' },
-  { kind: 'smith', name: 'Silversmith', icon: ':tools:', text: 'Once: 2 equal goods for 1 point, 4 equal for 3. Or 1 gold for 1 point, 2 gold for 3.' },
+  { kind: 'mirage', name: 'Fata Morgana', text: 'Move one of your tribe markers to another free card.' },
+  { kind: 'smith', name: 'Silversmith', text: 'Once: 2 equal goods for 1 point, 4 equal for 3. Or 1 gold for 1 point, 2 gold for 3.' },
   take('p'), raid(3, 2),
-  { kind: 'caravan', name: 'Caravan', icon: ':camel:', text: 'Draw a goods card and take what it shows.' },
-  { kind: 'tribe', name: 'Tribal Expansion', icon: ':wildcard:', text: 'Draw a tribe card. Lay it, keep it or throw it away.' },
+  { kind: 'caravan', name: 'Caravan', text: 'Draw a goods card and take what it shows.' },
+  { kind: 'tribe', name: 'Tribal Expansion', text: 'Draw a tribe card. Lay it, keep it or throw it away.' },
   take('s'), raid(0, 3, 1),
 ];
 

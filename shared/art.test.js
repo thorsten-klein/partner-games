@@ -14,6 +14,8 @@ test('names in texts become pictures', () => {
   assert.match(withArt('2 :meat:, at 12:30'), /^2 <svg.*<\/svg>, at 12:30$/);
   assert.equal(withArt(':nothere:'), ':nothere:');
   assert.equal(withoutArt('Take :meat: now'), 'Take now');
+  assert.match(withArt('1 :pafood:'), /^1 <img [^>]*icon-food\.webp"[^>]*>$/);
+  assert.equal(withoutArt('1 :pafood:'), '1');
 });
 test('the code has no emojis, and only known pictures', () => {
   for (const file of files) {

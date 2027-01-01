@@ -1,11 +1,11 @@
 import { countdown, withClock } from '../shared/clock.js';
-import { icons, html, json, mountScreen, nameOf, stat, steps, who } from '../shared/screen.js';
+import { icons, html, json, mountScreen, nameOf, raw, stat, steps, who } from '../shared/screen.js';
 import { FIRST_LIMITS, MISSIONS, OWN_TURN } from './missions.js';
 import { act, canPoint, canSolo, mayDetect, mayUseGear, newGame, onlyReds, passCost, usable, viewFor, whyNot } from './rules.js';
 
 export { act, viewFor };
 export const options = [
-  { name: 'mission', label: 'Mission', choices: MISSIONS.map((_, i) => [i + 1, `${i + 1}`]) },
+  { name: 'mission', finished: (game) => [game.mission], label: 'Mission', choices: MISSIONS.map((_, i) => [i + 1, `${i + 1}`]) },
   { name: 'pace', label: 'Lives', choices: [['relaxed', 'Relaxed'], ['normal', 'Normal']] },
 ];
 export const create = ({ options: { mission, pace }, players }) => {
@@ -207,7 +207,7 @@ function render({ me, players, game }, local) {
     if (w.cut) classes.push('cut');
     if (w.x) classes.push('unsorted');
     if (w.known !== undefined) classes.push('peek');
-    const shown = known === undefined ? '' : known === 'yellow' ? 'Y' : known === 'red' ? 'R' : known;
+    const shown = known === undefined ? '' : known === 'yellow' ? w.size ?? 'Y' : known === 'red' ? w.size ?? 'R' : known; // like 4.1 or 7.5
     const tap = tapOn(w, stand);
     if (isMine && !w.cut && (w.value === value || w.value === value2) && w.value !== undefined && mode !== 'three') classes.push('picked');
     if (chosen.includes(w.id) || local.give === w.id || local.show === w.id || (tool === 5 && local.stand === stands.indexOf(stand) && !w.cut && !w.x && !isMine)) classes.push('picked');
@@ -232,14 +232,15 @@ function render({ me, players, game }, local) {
     ${stands.filter((s) => s.owner === id).map(standOf)}</div>`;
 
   // Equipment on the table.
+  const gearArt = (id) => `./bombbusters/art/gear-${String(id).padStart(2, '0')}.webp`;
   const usableNow = (g) => g.open && !g.used && playing && phase === 'play' && mayUseGear(game, me, g.id) && (!OWN_TURN.includes(g.id) || mine) && !(g.id === 6 && game.lives >= game.maxLives);
   const gearRow = game.gear.length > 0 && html`<div class="gear-row" aria-label="Equipment">${game.gear.map((g) => (g.hidden
     ? html`<span class="gear hidden-gear" aria-label="Hidden equipment">?</span>`
     : html`<button class="gear ${g.open && !g.used ? 'open' : ''} ${g.used ? 'used' : ''} ${local.read === g.id ? 'picked' : ''}" data-set="${json({ read: g.id })}">
-      <b>${g.id === 13 ? 'Y' : g.id}${g.tape && html`<i>+${g.tape}</i>`}</b>${TOOLS[g.id][0]}</button>`))}</div>`;
+      <img class="gear-thumb" src="${raw(gearArt(g.id))}" alt="" draggable="false"><b>${g.id === 13 ? 'Y' : g.id}${g.tape && html`<i>+${g.tape}</i>`}</b>${TOOLS[g.id][0]}</button>`))}</div>`;
   const reading = game.gear.find((g) => g.id && g.id === local.read && !g.hidden);
   const direct = [6, 9, 13];
-  const readBox = reading && mode === null && html`<div class="sheet center"><p><b>${TOOLS[reading.id][0]}</b></p><p>${TOOLS[reading.id][1]}</p>
+  const readBox = reading && mode === null && html`<div class="sheet center"><img class="gear-big" src="${raw(gearArt(reading.id))}" alt="" draggable="false"><p><b>${TOOLS[reading.id][0]}</b></p><p>${TOOLS[reading.id][1]}</p>
     <p class="hint">${reading.used ? 'This is used up.' : reading.id === 6 && game.lives >= game.maxLives ? 'You have all lives.' : reading.open ? (OWN_TURN.includes(reading.id) ? 'Use it on your own turn.' : 'You can use it at any time.')
       : reading.id === 13 ? 'Ready after two yellow wires.' : reading.tape ? `Ready after two wires of ${reading.id} and two of ${reading.tape}.` : `Ready after two wires of ${reading.id}.`}</p>
     <div class="cta">${usableNow(reading) && (direct.includes(reading.id) ? button({ t: 'gear', id: reading.id }, 'Use it') : html`<button class="primary" data-put="${start(`g${reading.id}`)}">Use it</button>`)}

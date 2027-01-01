@@ -120,6 +120,7 @@ export function step(id) {
     },
     darkcards() { return tap(main[0] ?? any(fresh(open('.answer'))), 'answer'); },
     dixit() {
+      if (document.querySelector('#table.waits')) return null; // the last tap still waits
       const [form] = open('form');
       const pictures = fresh(open('.dream-card'));
       if (form && open('.dream-card.chosen').length) { form.querySelector('[name=clue]').value = word(); return tap(main[0], 'tell'); }

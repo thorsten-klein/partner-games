@@ -43,7 +43,7 @@ const specials = ({ rule, ask, deal, dead, order, ends, tokens = [] }) => [
 const radioText = (quiet) => (quiet === 1 ? 'No radio in the next trick.' : `No radio in the next ${quiet} tricks.`);
 const TOKENS = { last: 'Ω', a1: '›', a2: '››', a3: '›››', a4: '››››' };
 export const options = [{
-  name: 'mission', label: 'Mission', choices: MISSIONS.map((m, i) => [i + 1, `${i + 1}`]),
+  name: 'mission', finished: (game) => [game.mission], label: 'Mission', choices: MISSIONS.map((m, i) => [i + 1, `${i + 1}`]),
 }];
 export const create = ({ options: { mission }, players }) => newGame({ players, mission: Number(mission) });
 export const isOver = (game) => game.phase === 'over';
@@ -210,7 +210,7 @@ function render({ me, players, game }, local) {
       <header><b>${'Your cards'}</b><small class="count">${game.hand.length === 1 ? '(1 card)' : `(${game.hand.length} cards)`}</small>${badge(me)}${phase !== 'over' && text !== 'Your cards' && html`<small class="to-do ${actorOf(game) === me ? 'now' : ''}">${text}</small>`}</header>
       <div class="row">${game.tasks.some((t) => t.owner === me) && html`<small class="must-win">${allDone(me) ? 'You won all' : 'You must win'}</small>`}${game.tasks.map((t, i) => t.owner === me && task(t, i))}
         ${game.radio[me] && html`<span class="radio">${face(game.radio[me].card, 'small')}<small>${game.radio[me].kind ?? '?'}</small></span>`}</div>
-      <div class="hand">${game.hand.map((card) => {
+      <div class="hand" style="--n:${game.hand.length}">${game.hand.map((card) => {
     const ok = passing ? suitOf(card) !== 'rocket' : radioing ? radioKind(game.hand, card) : canPlay.includes(card);
     const action = { t: passing ? 'pass' : radioing ? 'radio' : 'play', card };
     return html`<button class="card ${suitOf(card)} ${ok || (!radioing && !passing && !canPlay.length) ? '' : 'dull'}" aria-label="${label(card)}"

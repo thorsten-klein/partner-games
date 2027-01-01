@@ -110,6 +110,7 @@ export const test = base.extend({
       // Opens a game. `options` are the settings to pick, like { mission: 2 }.
       async start(host, id, options = {}) {
         if (await host.locator('#lobby').isVisible()) await host.click('#to-menu:not([disabled])');
+        if (await host.locator('#setup').isVisible()) await host.click('#back'); // from the page of the last game
         await host.click(`.game-card.${id}`);
         await host.waitForSelector('#setup:not([hidden]) #start:not([disabled])');
         for (const [name, value] of Object.entries(options)) await host.locator(`#options label:has(input[name="${name}"][value="${value}"])`).click();

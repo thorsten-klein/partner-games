@@ -1,4 +1,4 @@
-import { html, json, mountScreen, nameOf, stat, steps, who } from '../shared/screen.js';
+import { html, json, mountScreen, nameOf, raw, stat, steps, who } from '../shared/screen.js';
 import { MISSIONS, TOO_FAMOUS, act, isBust, newGame, other, points, total, viewFor } from './rules.js';
 
 export { act, viewFor };
@@ -10,7 +10,8 @@ export const tag = (game, id) => (game.turn?.id === id ? 'Turn' : '');
 
 export const story = (game) => game.phase === 'reveal' && { id: `${game.round}-${game.reveal.mission}`, round: game.round, card: game.row[game.reveal.mission].card, winner: game.reveal.winner,
   sums: game.players.map((id) => [id, total(game.tries[id][game.reveal.mission])]) };
-export const tell = ({ round, card, winner, sums }, players) => html`<small>${`Round ${round}`}</small> <b>${MISSIONS[card].icon} ${MISSIONS[card].name}</b>: ${winner ? nameOf(players, winner) : 'Nobody'}
+const picture = (index) => html`<img class="kp-thumb" src="${raw(missionArt(index))}" alt="" draggable="false">`;
+export const tell = ({ round, card, winner, sums }, players) => html`<small>${`Round ${round}`}</small> <b>${picture(card)} ${MISSIONS[card].name}</b>: ${winner ? nameOf(players, winner) : 'Nobody'}
   <div><small>${sums.map(([id, n], i) => html`${i > 0 && ' · '}${nameOf(players, id)} ${n}`)}</small></div>`;
 
 export { extras } from './extras.js';
@@ -25,10 +26,16 @@ export const rules = `
     <li>Then all cards are shown. The higher total wins the mission. On a tie, the one with more cards.</li>
   </ol>
   <p>Over 21? You get 1 <b>notoriety</b> :eye:. With 9 you lose at once. Exactly 21 lets you give one back.</p>
-  <p><b>:bang: Counterintelligence:</b> who wins this mission also gets the notoriety shown.</p>
+  <p><b>:bomb: Counterintelligence:</b> who wins this mission also gets the notoriety shown.</p>
   <p>Your cards: ½, 1 or 11 (twice), 2 to 6, 7 (three times), 8, 9, 10.</p>
   <p>At the end: points of the missions, 1 for each item and each notoriety. Documents and codes give 2, 6 or 12 points for 1, 2 or 3 of a kind.</p>`;
 
+const missionArt = (index) => {
+  const m = MISSIONS[index];
+  if (m.kind === 'target') return `./kompromat/art/m-${String(index).padStart(2, '0')}.webp`;
+  if (m.kind === 'item') return `./kompromat/art/item-${m.use}.webp`;
+  return `./kompromat/art/${m.kind}.webp`;
+};
 const face = (n) => (n === 0.5 ? '½' : n === 1 ? '1/11' : n);
 const small = (cards, fresh) => cards.map((n, i) =>
   html`<i class="kp-card ${n === null ? 'back' : ''} ${n === 1 ? 'ace' : ''} ${fresh && i === cards.length - 1 ? 'fresh' : ''}">${n === null ? '' : face(n)}</i>`);
@@ -53,8 +60,9 @@ function render({ me, players, game }, local) {
     return html`<div class="kp-column ${now ? 'now' : ''} ${turn?.mission === m ? 'busy' : ''}">
       <div class="kp-cards top">${up.length ? small(up) : html`<u class="kp-empty"></u>`}</div>${sum(up)}
       <button class="kp-mission ${go ? 'target' : ''}" ${go ? html`data-send="${json(go)}" data-set='{"item":null}'` : 'disabled'} aria-label="${mission.name}, ${worth(mission)}">
-        <span>${mission.icon}</span><small>${mission.name}</small><em>${worth(mission)}</em>
-        ${trap !== null && html`<u>${':bang:'.repeat(MISSIONS[trap].marks)}</u>`}</button>
+        <img class="kp-art" src="${raw(missionArt(card))}" alt="" draggable="false">
+        <small>${mission.name}</small><em>${worth(mission)}</em>
+        ${trap !== null && html`<u>${':bomb:'.repeat(MISSIONS[trap].marks)}</u>`}</button>
       ${sum(down)}<div class="kp-cards">${down.length ? small(down, turn?.mission === m && mine) : html`<u class="kp-empty"></u>`}</div></div>`;
   };
 
@@ -62,7 +70,7 @@ function render({ me, players, game }, local) {
     const own = game.won[id].map((i) => MISSIONS[i]);
     return html`<div class="kp-agent ${turn?.id === id ? 'turn' : ''}">${who(players, id)}
       <span class="kp-fame" role="img" aria-label="Notoriety ${game.fame[id]} of ${TOO_FAMOUS}">:eye: ${game.fame[id]}/${TOO_FAMOUS}</span>
-      <span class="kp-won">${own.map((m) => html`<span title="${m.name}">${m.icon}</span>`)}</span><b>${points(game.won[id], game.fame[id])}</b></div>`;
+      <span class="kp-won">${own.map((m) => html`<span title="${m.name}">${picture(MISSIONS.indexOf(m))}</span>`)}</span><b>${points(game.won[id], game.fame[id])}</b></div>`;
   };
 
   let text = '';
@@ -70,7 +78,7 @@ function render({ me, players, game }, local) {
   if (phase === 'reveal') {
     const { winner, bust, perfect } = reveal;
     const mission = MISSIONS[game.row[reveal.mission].card];
-    text = html`<p class="center"><b>${mission.icon} ${mission.name}</b></p>
+    text = html`<p class="center">${picture(MISSIONS.indexOf(mission))} <b>${mission.name}</b></p>
       <p class="center">${winner ? `${nameOf(players, winner)} wins this mission.` : 'Nobody wins this mission.'}
       ${bust.map((id) => ` ${nameOf(players, id)} went over 21.`)}</p>`;
     buttons = html`${perfect.includes(me) && html`<button data-send='{"t":"calm"}'>21! Give back 1 notoriety</button>`}
@@ -98,7 +106,7 @@ function render({ me, players, game }, local) {
     ${phase !== 'over' && html`<div class="sheet own ${mine ? 'my-turn' : ''}">${text}<div class="cta">${buttons}</div>
       ${plays && game.peeked[0] !== undefined && html`<p class="center hint">Your next cards: ${game.peeked.map(face).join(', ')}</p>`}
       ${items.map((c) => { const m = MISSIONS[c]; return html`<button class="kp-item ${local.item === c ? 'chosen' : ''}" ${m.use === 'tap' ? html`data-set="${json({ item: c })}"` : html`data-send="${json({ t: 'item', card: c })}"`}>
-        <span>${m.icon}</span><span><b>${m.name}</b><small>${m.text}</small></span></button>`; })}</div>`}
+        <img class="kp-item-art" src="${raw(missionArt(c))}" alt="" draggable="false"><span><b>${m.name}</b><small>${m.text}</small></span></button>`; })}</div>`}
   </div>`;
 }
 

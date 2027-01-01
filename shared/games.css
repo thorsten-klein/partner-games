@@ -382,9 +382,8 @@ button.task { box-shadow: 0 0 0 3px var(--main); }
 /* Targi */
 .ta-board { display: grid; grid-template: repeat(5, minmax(0, 1fr)) / repeat(5, minmax(0, 1fr)); gap: 4px; width: min(100%, 72dvh); aspect-ratio: 1; margin-inline: auto; container-type: inline-size; padding: 5px; border-radius: 18px; background: linear-gradient(145deg, #e5b165, #b87b31); box-shadow: inset 0 1px 0 #fff3d166, 0 8px 20px -10px #45230466; }
 .ta-cell { position: relative; overflow: hidden; display: grid; align-content: center; justify-items: center; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 10px; background: #fff1d2; color: #3a2510; box-shadow: inset 0 0 0 1px #7a3b1e22; line-height: 1.1; }
-.ta-cell .ta-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .34; pointer-events: none; }
-.ta-cell.corner .ta-bg { opacity: .48; }
-.ta-cell .ta-bg.dim { opacity: .55; }
+.ta-cell .ta-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.ta-cell .ta-bg.dim { opacity: .6; }
 .ta-cell > :not(.ta-bg) { position: relative; z-index: 1; }
 .ta-cell > span { font-size: 6.4cqi; filter: drop-shadow(0 1px 2px #ffffffaa); }
 .ta-cell.corner > span { filter: drop-shadow(0 1px 2px #000000aa); }
@@ -556,15 +555,15 @@ button.pa-tool { min-height: 44px; }
 
 /* Sky Team: the flight */
 .flight { display: grid; gap: .35rem; }
-.sky { position: relative; height: 80px; overflow: hidden; border-radius: 14px 14px 0 0; background: linear-gradient(#7cc4f2, #cfeafb 78%, #7dbb76 78%); color: #0d2b33; }
+.sky { position: relative; height: 80px; overflow: hidden; border-radius: 14px 14px 0 0; background: url(../skyteam/art/sky.webp) center bottom / cover #7cc4f2; color: #0d2b33; }
 .sky svg:not(.art) { position: absolute; inset: 0; width: 100%; height: 100%; }
-.sky > svg:not(.sky-scenery) line { stroke: #ffffff8c; stroke-width: 1; vector-effect: non-scaling-stroke; }
-.sky > svg:not(.sky-scenery) path { fill: none; stroke: #0d2b33; stroke-width: 2.5; stroke-dasharray: 5 5; vector-effect: non-scaling-stroke; }
+.sky > svg line { stroke: #ffffff8c; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.sky > svg path { fill: none; stroke: #0d2b33; stroke-width: 2.5; stroke-dasharray: 5 5; vector-effect: non-scaling-stroke; }
 .sky .me { position: absolute; display: grid; justify-items: center; font-size: 1.55rem; line-height: 1; }
 .sky .me .art { rotate: 12deg; }
 .sky .me small { margin-top: -2px; padding: 0 .4rem; border-radius: 99px; background: var(--main); color: #2a0d03; font-size: .68rem; line-height: 1.35; }
 .sky .runway { position: absolute; bottom: 5px; width: 13%; height: 13px; translate: -50% 0; border-radius: 3px; background: repeating-linear-gradient(90deg, #fff 0 7px, transparent 7px 13px) center / 90% 2px no-repeat, #4a545c; }
-.sky > svg:not(.sky-scenery) .plan { stroke: #fff; stroke-width: 3; stroke-dasharray: none; opacity: .75; }
+.sky > svg .plan { stroke: #fff; stroke-width: 3; stroke-dasharray: none; opacity: .75; }
 .flight-plan { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .9rem; margin: 0; padding: .3rem .7rem; background: var(--panel); font-size: .84rem; }
 .flight-plan > div { display: flex; align-items: baseline; gap: .35rem; } .flight-plan dt { color: var(--dim); font-weight: 600; } .flight-plan dd { display: flex; align-items: baseline; gap: .35rem; margin: 0; white-space: nowrap; } .flight-plan small { color: var(--dim); font-weight: 600; }
 .flight-plan p { margin: 0 0 0 auto; font-weight: 700; } .flight-plan.good p { color: var(--good); } .flight-plan:is(.late, .early) p { color: var(--bad); }
@@ -913,7 +912,6 @@ dialog.viewer > footer { position: static; flex-wrap: nowrap; justify-content: s
 .crew .own > * { margin: 0; } .crew .own > header { flex: 1 1 auto; } .crew .own > .row:empty { display: none; }
 .crew .own > .quiet { order: 1; min-height: 34px; padding-block: 0; font-size: .92rem; } .crew .own > .row { order: 1; }
 .crew .own > .hand { order: 2; flex: 1 0 100%; justify-content: center; margin-top: .3rem; }
-.crew .own > .row .card { width: 34px; height: 46px; min-height: 0; padding: 0; font-size: 1rem; line-height: 1.1; }
 .crew .own > header .count { margin: 0; white-space: nowrap; }
 .crew .crew-seat:has(.robot) { order: -1; } /* you often play for it, so it is always in sight */
 @media (orientation: portrait) { .crew .own > header { flex-basis: 100%; } .crew .trick { min-height: 104px; } }
@@ -922,8 +920,114 @@ dialog.viewer > footer { position: static; flex-wrap: nowrap; justify-content: s
   .crew .own > .quiet, .crew .own .must-win, .crew .own .to-do { font-size: .78rem; } .crew .own > .quiet { padding-inline: .3rem; }
   .crew .crew-seat { padding: .4rem .7rem; } .crew .crew-seat > .hint { margin: 0; margin-top: .3rem; font-size: .74rem; line-height: 1.25; } .crew .robot { margin-top: .25rem; }
 }
-.crew .own > .row .card small { font-size: .6rem; }
 
 /* The Crew: a won task has a big green tick on it. */
 .crew .task .tick { inset: auto -9px -7px auto; width: 30px; height: 30px; border: 2px solid var(--panel); background: #12a150; color: #fff; font-size: 1.15rem; box-shadow: 0 2px 6px #0d2b3355; }
 .crew-seat > .hint { margin-top: .5rem; }
+
+/* Paleo: small painted pictures in a text */
+img.art { object-fit: contain; }
+.pa-thumb { width: 2.4em; height: 1.5em; border-radius: 5px; object-fit: cover; vertical-align: -.42em; } .pa-stories .pa-thumb { flex: none; width: 84px; height: 52px; border-radius: 9px; }
+.paleo .art { width: 1.45em; height: 1.45em; vertical-align: -.34em; } .pa-camp .art { width: 1.7em; height: 1.7em; }
+
+/* Targi: bright pictures, the words at the bottom */
+.targi .art { width: 1.45em; height: 1.45em; vertical-align: -.34em; } .ta-rows .art { border-radius: 5px; object-fit: cover; }
+.ta-cell:has(> .ta-bg) { align-content: end; padding-bottom: 3px; } .ta-cell:has(> .ta-bg) > small { background: #fff8ebe6; line-height: 1.05; hyphens: auto; overflow-wrap: anywhere; }
+.ta-cell.corner > small { background: #2b0c04d9; } .ta-cell small .art { width: 2.1em; height: 2.1em; } .ta-cell .pack .art { width: 1.7em; height: 1.7em; } .ta-cell .art { filter: drop-shadow(0 0 1px #2b1806) contrast(1.15); }
+.ta-big { display: block; width: 92px; height: 92px; margin: 0 auto .4rem; border-radius: 14px; object-fit: cover; box-shadow: 0 4px 12px -4px #0006; }
+/* Kompromat: a small picture of a mission in a text. Long words get smaller letters. */
+.kp-thumb { width: 2.2em; height: 1.5em; border-radius: 5px; object-fit: cover; vertical-align: -.42em; }
+.kp-mission .kp-art { opacity: .95; } .kp-mission small { max-width: 100%; font-size: clamp(.58rem, 2.9vw, .78rem); hyphens: auto; overflow-wrap: anywhere; } .kp-mission em { max-width: 100%; font-size: clamp(.62rem, 3vw, .85rem); }
+/* Bomb Busters: the number of equipment is never cut off */
+.gear b { display: flex; justify-content: center; gap: 2px; white-space: nowrap; }
+
+/* Painted number cards: a white number with a dark edge, so it is easy to read on each picture */
+.crew .card.pink { background: url(../crew/art/card-pink.webp) center / cover; }
+.crew .card.blue { background: url(../crew/art/card-blue.webp) center / cover; }
+.crew .card.green { background: url(../crew/art/card-green.webp) center / cover; }
+.crew .card.yellow { background: url(../crew/art/card-yellow.webp) center / cover; }
+.crew .card.rocket { background: url(../crew/art/card-rocket.webp) center / cover; }
+.crew .card.back { background: url(../crew/art/card-back.webp) center / cover; }
+.hanabi .card.red { background: url(../hanabi/art/card-red.webp) center / cover; }
+.hanabi .card.yellow { background: url(../hanabi/art/card-yellow.webp) center / cover; }
+.hanabi .card.green { background: url(../hanabi/art/card-green.webp) center / cover; }
+.hanabi .card.blue { background: url(../hanabi/art/card-blue.webp) center / cover; }
+.hanabi .card.white { background: url(../hanabi/art/card-white.webp) center / cover; }
+.hanabi .card.rainbow { background: url(../hanabi/art/card-rainbow.webp) center / cover; }
+.hanabi .card.back { background: url(../hanabi/art/card-back.webp) center / cover; }
+.card.tt.orange { background: url(../tippitoppi/art/card-orange.webp) center / cover; }
+.card.tt.purple { background: url(../tippitoppi/art/card-purple.webp) center / cover; }
+.card.tt.green { background: url(../tippitoppi/art/card-green.webp) center / cover; }
+.card.tt.pink { background: url(../tippitoppi/art/card-pink.webp) center / cover; }
+.mind .card:not(.empty, .red) { background: url(../mind/art/card.webp) center / cover; }
+.thegame .card { background: url(../thegame/art/card.webp) center / cover; }
+.gang .card.back { background: url(../gang/art/card-back.webp) center / cover; }
+.kp-card:not(.back) { background: url(../kompromat/art/card-face.webp) center / cover; }
+:is(.crew .card:is(.pink, .blue, .green, .yellow, .rocket), .hanabi .card:is(.red, .yellow, .green, .blue, .white, .rainbow), .card.tt, .mind .card:not(.empty), .thegame .card) {
+  border-color: #ffffffb0; color: #fff; font-weight: 800; text-shadow: 0 0 2px #0b1220, 0 0 2px #0b1220, 0 0 3px #0b1220, 0 1px 5px #0b1220; }
+/* The Crew: big cards. All sizes come from the width --w. The border has the color of the suit and 10% of the width. */
+.crew .card { --w: 64px; width: var(--w); height: calc(var(--w) * 1.42); border: calc(var(--w) * .1) solid #8fa3b5; border-radius: calc(var(--w) * .2); font-size: calc(var(--w) * .5); line-height: 1.1; }
+.crew .card.small { --w: 50px; } .crew .own > .row .card { --w: 42px; }
+.crew .card small { bottom: 0; font-size: calc(var(--w) * .24); line-height: 1.2; }
+.crew .card.pink { border-color: #ff4fa3; } .crew .card.blue { border-color: #2f9bff; } .crew .card.green { border-color: #2fcf5a; } .crew .card.yellow { border-color: #ffc414; } .crew .card.rocket { border-color: #c3ced9; }
+/* The hand fills its row, so fewer cards are bigger. A narrow screen has two rows. */
+.crew .hand, .crew .robot { container-type: inline-size; gap: 4px; }
+.crew .hand { --cols: max(var(--n), 7); } .crew .hand .card { --w: clamp(42px, (100cqw - (var(--cols) - 1) * 4px - 1px) / var(--cols), 64px); }
+.crew .robot .card.small { --w: clamp(36px, (100cqw - 28px) / 7, 54px); }
+#table.zoomed.crew .hand .card { --w: 48px; }
+@media (orientation: portrait) and (max-width: 600px) { .crew .hand { --cols: clamp(5, round(up, var(--n) / 2, 1), 7); } .crew .felt > .own { padding-inline: .5rem; } .crew .own > .row .card { --w: 38px; } }
+@media (orientation: portrait) and (min-height: 700px) { body:has(#pics:not([hidden])) .crew .felt > .own { bottom: calc(88px + env(safe-area-inset-bottom)); } } /* the bar below has two rows */
+/* You often play for the robot. So it comes before the text of the mission. */
+@media (orientation: portrait) { .crew .felt:has(.robot) > .hint { order: 1; } .crew .felt:has(.robot) > .own { order: 2; } }
+@media (orientation: landscape) and (max-height: 500px) { .crew .hand .card { --w: clamp(42px, (100cqw - (var(--cols) - 1) * 4px - 1px) / var(--cols), 54px); } .crew .card { --w: 52px; } .crew .card.small { --w: 42px; } .crew .own > .row .card { --w: 36px; } }
+.hanabi .card.waiting { background-blend-mode: luminosity; opacity: .6; }
+.mind-pile .card { border: 2px solid #ffffff90; }
+/* Codenames Duet: a picture on top, the word on paper below */
+.word-card, [data-look=dark] .word-card { overflow: hidden; align-content: end; padding: 0; background: url(../duet/art/file-n.webp) center / cover; }
+.word-card.key-a { background: url(../duet/art/file-a.webp) center / cover; } .word-card.key-k { background: url(../duet/art/file-k.webp) center / cover; }
+.word-card.open.key-k { background-image: url(../duet/art/killer.webp); } .word-card.open.key-n { background-image: url(../duet/art/nobody.webp); }
+.word-card:is(.found, .open.key-a) { background: url(../duet/art/agent-1.webp) center 20% / cover; opacity: 1; }
+.word-card:is(.found, .open.key-a).p1 { background-image: url(../duet/art/agent-2.webp); } .word-card:is(.found, .open.key-a).p2 { background-image: url(../duet/art/agent-3.webp); } .word-card:is(.found, .open.key-a).p3 { background-image: url(../duet/art/agent-4.webp); }
+.word-card > span:first-child { align-self: end; width: 100%; padding: 4px 1px; background: #fffaf0ee; color: #1b1a17; text-align: center; }
+.word-card.key-a > span:first-child { background: #d3f0e0f2; } .word-card.key-k > span:first-child { background: #14161cf0; color: #fff; }
+.word-card.found > span:first-child { background: #0b6e4bf0; color: #fff; }
+.word-card .marks { top: 3px; bottom: auto; justify-self: center; }
+
+/* Hanabi: the night sky. Each card that fits lights up one more firework. */
+.hanabi .fires { align-items: end; min-height: 210px; padding: .6rem .5rem; border-radius: 18px; background: url(../hanabi/art/sky.webp) center bottom / cover #0d1b3a; color: #fff; box-shadow: inset 0 0 0 1px #ffffff22; }
+.hanabi .fire { flex: 1 1 0; max-width: 92px; } .hanabi .fire > small { padding: 0 .4rem; border-radius: 99px; background: #0b1220b8; }
+.hanabi .burst { display: flex; flex-wrap: wrap; justify-content: center; align-content: end; min-height: 78px; }
+.hanabi .burst .art { width: 30px; height: 30px; margin: -3px; filter: drop-shadow(0 0 5px #ffffffb0) brightness(1.25) saturate(1.3); animation: burst .5s ease-out backwards; }
+.hanabi .burst .art:nth-child(even) { translate: 0 -7px; } .hanabi .burst .art:last-child { width: 42px; height: 42px; }
+@keyframes burst { from { scale: 0; opacity: 0; } }
+.hanabi .felt .card.small:not(.clue-row *) { width: 48px; height: 66px; font-size: 1.5rem; }
+.hanabi .card small .art { width: 1.5em; height: 1.5em; filter: drop-shadow(0 0 2px #0b1220); }
+@media (prefers-reduced-motion: reduce) { .hanabi .burst .art { animation: none; } }
+@media (orientation: landscape) and (max-height: 520px) { .hanabi .fires { min-height: 130px; } .hanabi .burst { min-height: 34px; } .hanabi .burst .art, .hanabi .burst .art:last-child { width: 22px; height: 22px; } }
+
+/* Bomb Busters: 11.5 must fit on a wire */
+.wire:is(.yellow, .red) > span { font-size: .82em; letter-spacing: -.03em; }
+
+/* ---- Only the pictures and cards get bigger or smaller, see zoom.js ---- */
+.board-box { min-width: 0; }
+#table.cards-zoom .board-box { overflow: auto; border-radius: 18px; } /* a big board moves inside its box */
+#table.cards-zoom :is(.card, .wire, .chip-face, .kp-card, .note, .pa-avatar, .pa-tool-img, .gear-thumb, .be-joker-art, .prompt, .die-button, .tr-thumb, .burst .art, .pa-camp .art) { zoom: var(--pics); }
+#table.cards-zoom :is(.row, .hand, .stand, .fires, .robot, .pa-camp, .kp-cards) { flex-wrap: wrap; }
+#table.cards-zoom :is(.card, .wire, .chip-face) { flex-shrink: 0; }
+#table.cards-zoom .fire { flex: none; max-width: none; }
+/* Rows with a fixed number of cards */
+#table.cards-zoom .word-grid { grid-template-columns: repeat(var(--in5), minmax(0, 1fr)); } #table.cards-zoom .word-card { zoom: var(--grow5); }
+#table.cards-zoom :is(.tg-piles, .tt-piles, .kp-table) { grid-template-columns: repeat(var(--in4), minmax(0, 1fr)); } #table.cards-zoom :is(.tg-pile, .kp-mission) { zoom: var(--grow4); }
+#table.cards-zoom :is(.pa-backs, .tray) { grid-template-columns: repeat(var(--in3), minmax(0, 1fr)); } #table.cards-zoom :is(.pa-back, .tray .kcard) { zoom: var(--grow3); }
+#table.cards-zoom :is(.word-grid, .tg-piles, .kp-table, .pa-backs, .tray) { width: calc(100% * min(1, var(--pics))); margin-inline: auto; }
+#table.cards-zoom .answers { grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(150px * var(--pics))), 1fr)); } #table.cards-zoom .answer { zoom: var(--pics); }
+/* Boards and pictures */
+#table.cards-zoom .ta-board { width: calc(min(100%, 72dvh) * var(--pics)); }
+#table.cards-zoom .clover { zoom: var(--pics); width: calc(100% * var(--pics)); }
+#table.cards-zoom .pa-banner > img { height: calc(102px * var(--pics)); } #table.cards-zoom .pa-stories .pa-thumb { width: calc(84px * min(2, var(--pics))); height: calc(52px * min(2, var(--pics))); }
+#table.cards-zoom .uv-frame { width: min(100%, calc(62dvh * var(--pics)), calc(100% * var(--pics))); } #table.cards-zoom .uv-sheet { width: min(100%, calc(44dvh * var(--pics))); }
+/* Sky Team: the sky, the dice and their places */
+#table.cards-zoom .sky { height: calc(80px * var(--pics)); } #table.cards-zoom.skyteam { --s: min(1.45, var(--pics)); }
+#table.cards-zoom .slot { flex: 0 0 auto; width: calc(42px * var(--s)); max-width: none; height: calc(44px * var(--s)); min-height: 0; } #table.cards-zoom .slot .die { zoom: var(--s); } #table.cards-zoom .slots { flex-wrap: wrap; }
+#table.cards-zoom .gauge.duty .slot { width: 100%; }
+@media (orientation: landscape) { #table.cards-zoom .ta-board { width: calc(min(100%, 84dvh) * var(--pics)); } #table.cards-zoom .uv-frame { width: min(100%, calc(78dvh * var(--pics))); } #table.cards-zoom .uv-sheet { width: min(100%, calc(74dvh * var(--pics))); } }

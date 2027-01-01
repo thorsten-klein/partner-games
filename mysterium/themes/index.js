@@ -11,7 +11,6 @@ import manor from './manor/cards.js';
 const FOLDERS = ['character', 'location', 'object'];
 
 const drawn = {
-  label: 'Drawn dreams',
   sizes: CARDS.map((list) => list.length),
   visions: DREAMS,
   picture: dream,
@@ -37,10 +36,13 @@ function painted(theme) {
   };
 }
 
+// `drawn` has no label: it is only for older saved games.
 const THEMES = {
   manor: painted(makeTheme('The old manor', 'mysterium/themes/manor', manor)),
   drawn,
 };
-export const choices = [...Object.entries(THEMES).map(([id, { label }]) => [id, label]), ['own', 'My own pictures']];
+export const choices = [...Object.entries(THEMES).filter(([, { label }]) => label).map(([id, { label }]) => [id, label]), ['own', 'My own pictures']];
 // Older saved games have no theme.
-export const lookOf = ({ own, theme }) => (own ? { ...drawn, picture: ownPicture } : THEMES[theme] ?? drawn);
+// Own pictures are only the visions. Persons, places and items are painted ones.
+const own = { ...THEMES.manor, picture: ownPicture, eye: drawn.eye };
+export const lookOf = ({ own: isOwn, theme }) => (theme === 'own' ? own : isOwn ? { ...drawn, picture: ownPicture } : THEMES[theme] ?? drawn);

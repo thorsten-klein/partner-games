@@ -1,28 +1,33 @@
 // Paleo: a computer player reads the open cards, helps where a picture can be won,
 // and keeps enough food for the night.
 import { CARDS, PEOPLE, TOOLS } from './cards.js';
-import { blocked, helpersOf, people, strength } from './rules.js';
+import { blocked, helpersOf, nightCost, people, strength } from './rules.js';
 
 const SKILL = 'You need more skills.';
-const TOOL_ORDER = ['bow', 'axe', 'spear', 'lamp', 'torch', 'needle', 'charm'];
+const TOOL_ORDER = ['raft', 'hatchet', 'bow', 'axe', 'spear', 'lamp', 'torch', 'needle', 'charm'];
 
 function worth(view, o) {
   const g = { ...o.gain };
-  const eaters = people(view) + (view.modules.includes('herd') ? 3 : 0) + (view.modules.includes('wolves') ? 1 : 0);
+  const night = nightCost(view);
+  const eaters = people(view) + night.food;
   const hungry = view.camp.food < eaters;
-  const wood = view.camp.wood < (view.modules.includes('winter') ? 5 : 3) ? 1.8 : 0.8;
+  const wood = view.camp.wood < 3 + night.wood ? 1.8 : 0.8;
   const spent = o.cost ?? {};
-  return (g.paint ?? 0) * 40 + (g.food ?? 0) * (hungry ? 2.6 : 0.5) + (g.wood ?? 0) * wood + (g.stone ?? 0) * (view.camp.stone < 3 ? 1.6 : 0.7)
-    + (g.fur ?? 0) * 0.5 + (g.person ?? 0) * (hungry ? 0.5 : 3) + (g.idea ?? 0) * 1.5 + (g.dream ?? 0) * 3
+  // Things of the packs: take them as long as there are few.
+  const special = ['grain', 'trap', 'glass', 'egg'].reduce((n, s) => n + (g[s] ?? 0) * ((view.camp[s] ?? 0) < 4 ? 3 : 0.4) - (spent[s] ?? 0) * 1.5, 0);
+  const mood = o.turn === 'angry' && view.mood === 'friendly' ? -6 : o.turn === 'friendly' && view.mood === 'angry' ? 7 : 0;
+  return special + mood + (g.hit ?? 0) * (view.quests?.beast ? 20 : 0) + (g.saved ?? 0) * (view.quests?.rescue ? 15 : 0) + (g.guard ?? 0) * (view.guards < 3 ? 1.5 : 0.5) + (o.join ? 2 : 0) + (g.paint ?? 0) * 40 + (g.food ?? 0) * (hungry ? 2.6 : 0.5) + (g.wood ?? 0) * wood + (g.stone ?? 0) * (view.camp.stone < 2 + Math.max(1, night.stone) ? 1.6 : 0.7)
+    + (g.fur ?? 0) * (view.camp.fur < night.fur * 2 ? 1.8 : 0.5) + (g.person ?? 0) * (hungry ? 0.5 : 3) + (g.idea ?? 0) * 1.5 + (g.dream ?? 0) * 3
     + (g.heal ?? 0) * 0.3 + (g.craft ?? 0) * (view.camp.wood + view.camp.stone > 1 ? 2 : 0) - (o.discard ?? 0) * 0.8
     - (spent.food ?? 0) * (hungry ? 2.6 : 0.8) - ((spent.wood ?? 0) + (spent.stone ?? 0)) * 0.8 - (o.lose?.wound ?? 0) * 5;
 }
-const paints = (option) => Boolean(option.gain?.paint);
+const paints = ({ gain = {} }) => Boolean(gain.paint || gain.hit || gain.saved);
 
 export function think(view, me, { memory, nameOf, now }) {
   if (!view.players.includes(me)) return null;
   if (view.phase === 'pick') {
     if (view.table[me] || !view.backs.length) return null;
+    if (view.river && view.tools[me].raft) return { action: { t: 'river' } };
     const rate = { dream: 6, camp: 4, mountain: 4.5, forest: view.camp.food < people(view) ? 5 : 3.5, river: view.camp.food < people(view) ? 5 : 3, danger: 1 };
     // Many different cards at once help more.
     const taken = Object.values(view.table).map((s) => s.back);
@@ -35,10 +40,11 @@ export function think(view, me, { memory, nameOf, now }) {
   if (!seat) return null;
   const group = view.groups[me];
   const left = (p) => PEOPLE[p.kind].hearts - p.wounds;
+  if (seat.hurt && view.guards) return { action: { t: 'guard' } };
   if (seat.hurt) return { action: { t: 'hurt', person: group.map((p, i) => [left(p), i]).sort((a, b) => b[0] - a[0])[0][1] } };
   if (seat.heal) return { action: { t: 'heal', person: group.map((p, i) => [p.wounds ? left(p) : 99, i]).sort((a, b) => a[0] - b[0])[0][1] } };
   if (seat.craft) {
-    const tool = TOOL_ORDER.find((x) => view.recipes.includes(x) && Object.entries(TOOLS[x].cost).every(([s, k]) => view.camp[s] >= k));
+    const tool = TOOL_ORDER.find((x) => view.recipes.includes(x) && !(x === 'raft' && view.tools[me].raft) && Object.entries(TOOLS[x].cost).every(([s, k]) => (view.camp[s] ?? 0) >= k));
     return { action: tool ? { t: 'craft', tool } : { t: 'enough' } };
   }
   if (seat.done || seat.help) return null;

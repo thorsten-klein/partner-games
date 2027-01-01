@@ -49,10 +49,10 @@ function board(size, clues, cell) {
     const row = Math.floor(Math.min(...places) / 2);
     return `grid-area: ${row * 2 + 3} / ${side === 1 ? 4 : 1} / ${row * 2 + 5} / ${side === 1 ? 5 : 2}`;
   };
-  return html`<div class="clover size-${size}" style="--rows:${rows * 2}">
+  return html`<div class="board-box"><div class="clover size-${size}" style="--rows:${rows * 2}">
     ${edgesOf(size).map((edge, i) => html`<span class="leaf ${SIDES[edge.side]}" style="${spot(edge)}"><b>${clues?.[i] ?? i + 1}</b></span>`)}
     ${Array.from({ length: size }, (_, i) => html`<div class="spot" style="grid-area: ${Math.floor(i / 2) * 2 + 2} / ${(i % 2) + 2} / span 2 / auto">${cell(i)}</div>`)}
-  </div>`;
+  </div></div>`;
 }
 
 function render({ me, players, game }, local) {

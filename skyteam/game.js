@@ -6,7 +6,7 @@ import { AIRPORTS, MAX_COFFEE, ROUNDS, SKILLS, SLOTS, act, canPlace, flightPlan,
 export { act, viewFor };
 export const options = [
   { name: 'pilot', label: 'Who is the pilot?', choices: 'players' },
-  { name: 'airport', label: 'Airport', choices: AIRPORTS.map((a, i) => [i + 1, `${i + 1}, ${a.name}`]) },
+  { name: 'airport', finished: (game) => [game.airport], label: 'Airport', choices: AIRPORTS.map((a, i) => [i + 1, `${i + 1}, ${a.name}`]) },
   { name: 'rerolls', label: 'Extra rolls', choices: [[1, '1, relaxed'], [0, 'None'], [2, '2']] },
 ];
 export const create = ({ options: { pilot, airport, rerolls }, players }) =>
@@ -160,11 +160,6 @@ function render({ me, players, game }, local) {
   const at = (space, round) => [((space + 0.5) / game.planes.length) * 100, 20 + ((round - 1) / (ROUNDS - 1)) * 56];
   const [x, y] = at(game.position, Math.min(ROUNDS, game.speed === null ? game.round : game.round + 1));
   const sky = html`<div class="sky" role="img" aria-label="Your plane: space ${game.position + 1} of ${game.planes.length}, round ${game.round} of ${ROUNDS}">
-    <svg class="sky-scenery" viewBox="0 0 320 80" preserveAspectRatio="none" aria-hidden="true">
-      <g fill="#ffffff88"><ellipse cx="46" cy="18" rx="22" ry="6"/><ellipse cx="60" cy="16" rx="14" ry="7"/><ellipse cx="176" cy="24" rx="26" ry="6"/><ellipse cx="192" cy="21" rx="16" ry="7"/><ellipse cx="272" cy="15" rx="18" ry="5"/></g>
-      <path d="M0 62 L38 48 L72 58 L118 43 L162 59 L210 49 L254 60 L320 53 L320 63 L0 63Z" fill="#5e94b8" opacity=".45"/>
-      <rect x="292" y="45" width="4" height="18" fill="#2c4352"/><polygon points="289,45 299,45 297,40 291,40" fill="#3a596e"/><rect x="291" y="41" width="6" height="3" fill="#9ef2ff"/>
-    </svg>
     <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${Array.from({ length: ROUNDS }, (_, i) => html`<line x1="0" x2="100" y1="${at(0, i + 1)[1]}" y2="${at(0, i + 1)[1]}"/>`)}
       <path class="plan" d="M${at(0, 1).join(' ')} L${at(last, ROUNDS).join(' ')}"/><path d="M${x} ${y} L${at(last, ROUNDS).join(' ')}"/></svg>
     <i class="runway" style="left:${at(last, 1)[0]}%"></i>

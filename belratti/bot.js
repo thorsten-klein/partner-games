@@ -1,9 +1,10 @@
 // Belratti: a computer player asks itself which pictures belong together.
 import { closeness } from '../shared/ideas.js';
 import { isBot, leads } from '../shared/bot-team.js';
-import { PAINTINGS, nameOfPainting } from './paintings.js';
+import { PAINTINGS, colorOfPainting, nameOfPainting } from './paintings.js';
 
-const fit = (card, theme) => closeness(nameOfPainting(card), nameOfPainting(theme));
+const fit = (card, theme) => closeness(nameOfPainting(card), nameOfPainting(theme))
+  + (colorOfPainting(card) === colorOfPainting(theme) ? 0.16 : 0);
 const art = (card) => `:${nameOfPainting(card)}:`;
 const best = (card, themes) => { const [a, b] = themes.map((t) => fit(card, t)); return b > a ? { theme: 1, value: b, other: a } : { theme: 0, value: a, other: b }; };
 

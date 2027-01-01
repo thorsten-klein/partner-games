@@ -55,7 +55,7 @@ function render({ me, players, game }, local) {
 
   const cell = (word, i) => {
     const marks = Object.entries(game.picks).filter(([, n]) => n === i).map(([id]) => id);
-    const classes = ['word-card'];
+    const classes = ['word-card', `p${i % 4}`];
     if (game.found[i]) classes.push('found');
     else if (over) classes.push('open', `key-${game.keys[0][i] === 'a' || game.keys[1][i] === 'a' ? 'a' : game.keys[0][i] === 'k' || game.keys[1][i] === 'k' ? 'k' : 'n'}`);
     else if (myKey) classes.push(`key-${myKey[i]}`);

@@ -8,6 +8,8 @@ import { createZoom } from './shared/zoom.js';
 import { joinRoom, roomFromUrl } from './shared/room.js';
 import { createExtras, extraData, isOn, switches, waits } from './shared/extras.js';
 import { askFirst, bigPictures, setting, signal } from './shared/device.js';
+import { getAllFresh } from './shared/fresh.js';
+import { doneLevels, keepLevels } from './shared/levels.js';
 import { createNotes } from './shared/notes.js';
 import { createViewer } from './shared/viewer.js';
 import { createTips } from './shared/tips.js';
@@ -120,12 +122,19 @@ const FLAGS = {
 };
 
 // The choices of one rule. `locked` ones are grey.
-function ruleField({ name, label, choices, preset }, players, value, locked = false) {
+function ruleField({ name, label, hint, choices, preset, many }, players, value, locked = false, done = []) {
   const list = choices === 'players' ? players.map((p) => [p.id, p.name, badge(players, p)]) : choices;
-  const known = list.some(([key]) => String(key) === String(value));
-  const row = choice(name, list, known ? value : preset?.() ?? list[0][0]);
-  for (const input of row.querySelectorAll('input')) input.disabled = locked;
-  const field = el('div', { className: 'field' }, el('span', { textContent: label }), row);
+  const known = (many ? String(value).split(',') : [String(value)]).some((part) => list.some(([key]) => String(key) === part));
+  const row = choice(name, list, known ? value : preset?.() ?? list[0][0], many);
+  for (const input of row.querySelectorAll('input')) {
+    input.disabled = locked;
+    if (!done.includes(input.value)) continue;
+    const tick = el('i', { className: 'done', innerHTML: withArt(':tick:') });
+    tick.setAttribute('role', 'img');
+    tick.setAttribute('aria-label', tr('Completed'));
+    input.nextElementSibling.append(tick);
+  }
+  const field = el('div', { className: 'field' }, el('span', { textContent: label }), row, ...(hint ? [el('small', { className: 'hint', textContent: hint })] : []));
   field.classList.toggle('locked', locked);
   field.classList.toggle('x-switch', name.startsWith('x_'));
   field.dataset.rule = name;
@@ -138,7 +147,7 @@ function gameRules() {
   const { module } = table;
   const { players, rules } = latest;
   const field = (option) => {
-    const node = ruleField(option, players, rules[option.name], !app.setRule || !option.live || latest.over);
+    const node = ruleField(option, players, rules[option.name], !app.setRule || !option.live || latest.over, option.finished && doneLevels(module, latest.gameId));
     node.addEventListener('change', () => {
       const value = node.querySelector(':checked').value;
       if (app.setRule(option, value)) return;
@@ -177,6 +186,15 @@ async function showSettings() {
   const bell = choice('signal', [['off', 'Off'], ['sound', 'Sound'], ['buzz', 'Vibrate'], ['both', 'Both']], setting('signal') ?? 'off');
   bell.addEventListener('change', () => { localStorage.setItem('signal', bell.querySelector(':checked').value); signal(); });
   const redraw = () => drawTools();
+  const reload = el('button', { type: 'button', id: 'force-reload', textContent: 'Force reload' });
+  reload.onclick = async () => {
+    reload.disabled = true;
+    reload.textContent = tr('Loading …');
+    if (await getAllFresh()) return location.reload();
+    reload.disabled = false;
+    reload.textContent = tr('Force reload');
+    toast('No connection. Try again later.');
+  };
   await modal({
     title: 'Settings',
     body: el('div', {},
@@ -189,7 +207,8 @@ async function showSettings() {
       deviceSwitch('ask', 'Ask me before I play', 'no'),
       ...(table?.gameId === 'belratti' ? [deviceSwitch('big', 'Press long on a picture to see it big', 'no')] : []),
       deviceSwitch('show-story', 'Button for the history', 'yes', redraw),
-      deviceSwitch('show-notes', 'Button for private notes', 'yes', redraw)),
+      deviceSwitch('show-notes', 'Button for private notes', 'yes', redraw),
+      el('div', { className: 'reload' }, reload, el('p', { className: 'hint', textContent: 'Gets all files of the website again. Your game goes on.' }))),
     actions: [{ label: 'Done', value: true, primary: true }],
   });
   if (name.value.trim()) app?.rename(name.value.trim());
@@ -255,8 +274,11 @@ const loaded = new Map(); // game id -> promise of its module
 // After an update, the browser may still keep some old files. They do not fit the new ones.
 // Then get all files again and refresh the page. Players keep their places.
 async function getNewFiles(error, id) {
-  if (!(error instanceof SyntaxError) || Date.now() - Number(sessionStorage.getItem('new-files')) < 60000) return false;
-  sessionStorage.setItem('new-files', Date.now());
+  const mixed = error instanceof SyntaxError || error instanceof TypeError || error instanceof ReferenceError;
+  // Once for each error: if it comes again, old files are not the reason.
+  const tried = JSON.parse(sessionStorage.getItem('files-tried') ?? '[]');
+  if (!mixed || tried.includes(error.message)) return false;
+  sessionStorage.setItem('files-tried', JSON.stringify([...tried, error.message]));
   const used = performance.getEntriesByType('resource').map((entry) => entry.name).filter((url) => url.startsWith(location.origin) && /\.(js|css)$/.test(url));
   const own = ['game', 'rules', 'bot'].map((name) => new URL(`./${id}/${name}.js`, document.baseURI).href);
   await Promise.all([...new Set([...used, ...own])].map((url) => fetch(url, { cache: 'reload' }).catch(() => null)));
@@ -296,6 +318,11 @@ let sendChat = () => {};
 const chat = createChat({ button: $('chat'), bubble: $('chat-bubble'), send: (msg) => sendChat(msg) });
 
 async function showView(from, send) {
+  try { await drawView(from, send); } catch (error) {
+    if (!await getNewFiles(error, from.gameId)) throw error;
+  }
+}
+async function drawView(from, send) {
   const view = { ...from, players: withYou(from.players, from.me) };
   latest = view;
   const module = await loadGame(view.gameId);
@@ -312,6 +339,7 @@ async function showView(from, send) {
   show('game', { info });
   showCrew(view.players, (id) => module.tag?.(view.game, id), (id) => module.decided?.(view.game, id));
   table.ui.update(view);
+  keepLevels(module, view);
   extras.update({ module, view });
   chat.quick(Boolean(view.extras.phrases));
   zoom.start(view.gameId);
@@ -655,8 +683,9 @@ function runHost() {
     for (const p of players.filter((p) => p.gone)) players.splice(players.indexOf(p), 1);
   }
 
-  function openMenu() {
-    stage = 'menu';
+  function openMenu() { closeGame('menu'); }
+  function closeGame(next) {
+    stage = next;
     past = [];
     game = null;
     bots.stop();
@@ -683,14 +712,19 @@ function runHost() {
     }
   }
 
-  const readOptions = () => Object.fromEntries(new FormData($('setup-form')));
+  // Several values of one rule become a list like "a,b".
+  const readOptions = () => {
+    const data = new FormData($('setup-form'));
+    return Object.fromEntries([...new Set(data.keys())].map((name) => [name, data.getAll(name).join(',')]));
+  };
 
   function drawSetup() {
     const info = infoOf(gameId);
     const before = { ...remembered(gameId), ...readOptions() };
     $('setup-head').replaceChildren(el('img', { src: info.logo, alt: '' }),
       el('h1', { textContent: `Adjust ${info.name} rules` }), el('p', { textContent: info.text }));
-    const field = (option) => ruleField(option, players, before[option.name]);
+    const done = module.options.some((option) => option.finished) ? doneLevels(module, gameId, listGames()) : [];
+    const field = (option) => ruleField(option, players, before[option.name], false, option.finished && done);
     $('options').replaceChildren(...module.options.map(field), el('h2', { textContent: 'Extra help' }),
       el('p', { className: 'hint', textContent: 'You can also change this during the game, in the settings.' }), ...switches(module).map(field));
     const fits = players.length >= info.min && players.length <= info.max;
@@ -880,10 +914,12 @@ function runHost() {
     else if (stage === 'game') {
       const end = module.isOver(game) || await modal({
         title: 'End this game?',
-        body: 'All players go back to the game list. They stay connected. You can continue the game later from the history.',
+        body: 'You go back to the page of this game. All players stay connected. You can continue the game later from the history.',
         actions: [{ label: 'Keep playing', value: false }, { label: 'End game', value: true, danger: true }],
       });
-      if (end && stage === 'game') openMenu();
+      if (!end || stage !== 'game') return;
+      $('options').replaceChildren(); // the page of this game comes first, then the list
+      closeGame('setup');
     }
   }
 

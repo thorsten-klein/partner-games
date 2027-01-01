@@ -1,5 +1,5 @@
-// 192 simple paintings: one thing on a colored canvas.
-import { html, picture } from '../shared/screen.js';
+// 192 museum paintings across 7 distinct color moods, so players can associate by subject and by color mood.
+import { html, raw } from '../shared/screen.js';
 
 const THINGS = `duck cat dog horse cow pig elephant giraffe lion monkey penguin owl fox frog turtle snake octopus crab fish whale shark snail butterfly bee ladybug spider hedgehog bat rooster peacock flamingo rabbit
   cactus pine palm clover rose sunflower mushroom maple apple banana grapes strawberry lemon melon carrot corn egg cheese bread croissant pizza burger hotdog sushi cookie cake icecream donut chocolate honey coffee wineglass
@@ -10,12 +10,9 @@ const THINGS = `duck cat dog horse cow pig elephant giraffe lion monkey penguin 
 export const PAINTINGS = THINGS.length;
 export const nameOfPainting = (n) => THINGS[n];
 
-const CANVAS = [
-  ['#f7c873', '#e58f4e'], ['#8ecae6', '#457b9d'], ['#cdeac0', '#6ba368'], ['#f4acb7', '#c9546c'], ['#d9c6f0', '#8d6cc0'],
-  ['#f1ede3', '#c9bfa7'], ['#ffd6a5', '#d9738c'], ['#a8dadc', '#3f8f8b'], ['#e9e29c', '#b7a43c'], ['#c3cbd6', '#6b7a90'], ['#f6b48f', '#b34e36'],
-];
+export const MOODS = ['crimson', 'gold', 'emerald', 'cobalt', 'violet', 'tangerine', 'pearl'];
+export const colorOfPainting = (n) => MOODS[(n * 5 + Math.floor(n / 7)) % MOODS.length];
 
-export const painting = (n) => {
-  const [light, dark] = CANVAS[(n * 5 + Math.floor(n / 11)) % CANVAS.length];
-  return html`<span class="painting" style="--a:${light};--b:${dark};--turn:${(n * 37) % 360}deg">${picture(THINGS[n])}</span>`;
-};
+const number = (n) => String(n + 1).padStart(3, '0');
+
+export const painting = (n) => html`<span class="painting mood-${colorOfPainting(n)}"><img src="${raw(`./belratti/paintings/${number(n)}.webp`)}" alt="" draggable="false"></span>`;

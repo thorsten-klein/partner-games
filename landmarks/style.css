@@ -1,4 +1,4 @@
-#table.landmarks { display: flex; flex-direction: column; gap: .5rem; width: 100%; max-width: 1200px; margin: 0 auto; padding: .3rem .7rem .8rem; }
+#table.landmarks { --tall: 64dvh; display: flex; flex-direction: column; gap: .5rem; width: 100%; max-width: 1200px; margin: 0 auto; padding: .3rem .7rem .8rem; }
 .landmarks #tracker { display: flex; flex-wrap: wrap; justify-content: center; gap: .4rem .5rem; }
 .landmarks .tiles, .landmarks .count { display: flex; align-items: center; gap: 4px; padding: .25rem .7rem; border-radius: 99px; background: var(--panel); font-weight: 700; font-variant-numeric: tabular-nums; box-shadow: 0 2px 6px -2px #0d2b3322; }
 .landmarks .tiles b { margin-right: .3rem; }
@@ -20,7 +20,7 @@
 .legend.legend { padding: 0; list-style: none; }
 .legend li { display: flex; align-items: center; gap: .7rem; }
 
-.landmarks #board { display: block; width: 100%; max-height: 64dvh; touch-action: manipulation; user-select: none; border-radius: 24px; background: radial-gradient(circle at 50% 45%, #66d9e8, #2b9eb3 68%, #19748a); box-shadow: inset 0 2px 12px #062b3644, 0 8px 24px -12px #062b3666; }
+.landmarks #board { display: block; width: 100%; max-height: var(--tall); touch-action: manipulation; user-select: none; border-radius: 24px; background: radial-gradient(circle at 50% 45%, #66d9e8, #2b9eb3 68%, #19748a); box-shadow: inset 0 2px 12px #062b3644, 0 8px 24px -12px #062b3666; }
 [data-look=dark] .landmarks #board { background: radial-gradient(circle at 50% 45%, #1d6473, #114552 68%, #092933); }
 .shore polygon { stroke-linejoin: round; }
 .reef polygon { fill: #8cecf5; stroke: #8cecf5; stroke-width: 60; opacity: .55; }
@@ -36,10 +36,10 @@
 .cell .icon { background: none; box-shadow: none; }
 .cell .top { fill: #3f8f4e; stroke: #2d6e3b; stroke-width: 1.2; }
 .cell .edge { fill: #235733; }
-.cell .foliage { fill: #2d6e3b; opacity: .45; pointer-events: none; }
+.cell .foliage { pointer-events: none; } .cell.far .foliage { filter: brightness(2.6) saturate(.8); }
 .cell.open .top { fill: #8fd450; stroke: #b8f07c; stroke-width: 1.6; }
 .cell.open .edge { fill: #518a27; }
-.cell.open .foliage { fill: #69b330; opacity: .5; }
+.cell.open .foliage { filter: brightness(2.4) saturate(1.3); }
 .cell.treasure .top { fill: #ffd043; stroke: #ffe999; }
 .cell.treasure .edge { fill: #b57e0d; }
 .cell.water .top { fill: #55b8f7; stroke: #b8e6ff; }
@@ -77,12 +77,26 @@
 .clue-word { display: block; font-size: 2.1rem; font-weight: 800; line-height: 1.15; letter-spacing: -.02em; overflow-wrap: anywhere; }
 @media (min-width: 900px), (orientation: landscape) and (max-height: 500px) {
   #table.landmarks { display: grid; grid-template-columns: minmax(0, 1fr) min(370px, 45%); grid-template-rows: auto auto 1fr; column-gap: 1.5rem; }
-  .landmarks #board { grid-row: 1 / 4; max-height: calc(100dvh - 130px); }
+  .landmarks .board-box { grid-row: 1 / 4; }
+  #table.landmarks { --tall: calc(100dvh - 130px); }
   .landmarks #tracker { grid-column: 2; justify-content: start; }
   .landmarks #panel, .landmarks #steps { grid-column: 2; align-self: start; }
   .landmarks #steps { justify-content: start; }
 }
-@media (orientation: landscape) and (max-height: 500px) { .landmarks #board { max-height: calc(100dvh - 56px); } }
+@media (orientation: landscape) and (max-height: 500px) { #table.landmarks { --tall: calc(100dvh - 56px); } }
 
 .landmarks #goal { margin: 0 0 .3rem; }
 .landmarks #steps { font-size: .85rem; }
+
+/* The sea around the island */
+.landmarks #board { background: url(art/sea.webp) center / cover; } [data-look=dark] .landmarks #board { background: linear-gradient(#04222cb0, #04222cb0), url(art/sea.webp) center / cover; }
+
+#table.cards-zoom.landmarks #board { width: calc(100% * var(--pics)); max-height: calc(var(--tall) * var(--pics)); margin-inline: auto; }
+
+/* Free fields are pale, so the explored ones and the marks stand out. */
+.landmarks .cell.far:not(.known) .top { fill: #e3ecda; }
+.landmarks .cell.open:not(.known) .top { fill: #e4fac8; }
+.landmarks .cell .foliage { opacity: .5; }
+[data-look=dark] .landmarks .cell:is(.open, .far):not(.known) .top { fill: #a9bfa4; }
+.landmarks .cell.far:not(.known) .top { stroke: #a9c79a; } .landmarks .cell.far:not(.known) .edge { fill: #7fa173; }
+@media (hover: hover) { .landmarks .cell[role=button]:not(.known):hover .top { fill: #ace86b; } }

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as rules from './rules.js';
-import { CARDS, MODULES, PEOPLE, TOOLS } from './cards.js';
+import { CARDS, MODULES, SETS, PEOPLE, TOOLS } from './cards.js';
 import { seeded } from '../shared/random.js';
 import { PEOPLE as NAMES, playOut, report } from '../shared/testplay.js';
 
@@ -94,8 +94,32 @@ test('the others can go on when a group leaves', () => {
   assert.equal(state.phase, 'face');
 });
 
+test('healing ends when the last person with a wound dies', () => {
+  const state = start(['ana']);
+  state.phase = 'face';
+  state.groups.ana = [{ kind: 2, wounds: 1 }, { kind: 1, wounds: 0 }]; // a fighter with one heart
+  state.table.ana = { card: 0, done: true, help: null, used: {}, hurt: 1, heal: 1, craft: 0 };
+  assert.equal(rules.act(state, 'ana', { t: 'hurt', person: 0 }), null);
+  assert.equal(state.skulls, 1);
+  assert.notEqual(state.phase, 'face', 'the game goes on');
+});
+
+test('packs can be mixed freely', () => {
+  const all = Object.keys(MODULES);
+  for (const packs of [['fever'], ['coast', 'volcano', 'wolves'], all]) {
+    const state = rules.newGame({ players: ['ana', 'ben'], packs, random: seeded(3) });
+    assert.deepEqual([...state.modules].sort(), [...packs].sort());
+    const cards = [...Object.values(state.decks).flat()];
+    for (const id of all) assert.equal(SETS[id].every((c) => cards.includes(c) || state.river.includes(c) || state.dreams.includes(c)), packs.includes(id), id);
+    assert.ok(packs.every((id) => MODULES[id].cards.filter((c) => c.options.some((o) => o.gain?.paint)).length >= 2), 'pictures in each pack');
+  }
+  // Nothing useful picked: the first story.
+  assert.deepEqual(rules.newGame({ players: ['ana'], packs: ['nothing'], random: seeded(3) }).modules, rules.LEVELS[1]);
+});
+
 test('people can play it', (t) => {
-  for (const level of [1, 4]) for (const n of [2, 3, 4]) {
+  const mixes = [rules.LEVELS[1], rules.LEVELS[4], ['coast', 'fever'], ['volcano', 'neighbors'], ['fever'], ['coast', 'volcano', 'wolves'], Object.keys(MODULES)];
+  for (const packs of mixes) for (const n of [2, 3, 4]) {
     let wins = 0; let days = 0;
     for (let game = 0; game < 60; game++) {
       const random = seeded(game + n * 100);
@@ -147,9 +171,9 @@ test('people can play it', (t) => {
         if (danger && view.tools[me].charm && fine[0] < 0) return { t: 'charm' };
         return fine[0] < 0 && !danger ? { t: 'skip' } : { t: 'do', option: fine[1] };
       };
-      const end = playOut({ rules, state: rules.newGame({ players, level, random }), ids: players, random, think, isOver: (s) => s.phase === 'over' });
+      const end = playOut({ rules, state: rules.newGame({ players, packs, random }), ids: players, random, think, isOver: (s) => s.phase === 'over' });
       wins += end.won; days += end.day;
     }
-    report(t, `level ${level}, ${n} players: ${wins} of 60 won, ${(days / 60).toFixed(1)} days`);
+    report(t, `${packs.join(' + ')}, ${n} players: ${wins} of 60 won, ${(days / 60).toFixed(1)} days`);
   }
 });

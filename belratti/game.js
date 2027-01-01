@@ -1,4 +1,4 @@
-import { dots, html, json, mountScreen, nameOf, stat, steps, who } from '../shared/screen.js';
+import { dots, html, json, mountScreen, nameOf, raw, stat, steps, who } from '../shared/screen.js';
 import { PAINTINGS, painting } from './paintings.js';
 import { ASK, JOKERS, act, newGame, removePlayer, viewFor } from './rules.js';
 
@@ -49,7 +49,7 @@ function render({ me, players, game }, local) {
   const themes = html`<div class="be-themes">${game.themes.map((card, i) => html`<div class="be-theme t${i}"><b>${i ? 'Theme B' : 'Theme A'}</b>${painting(card)}</div>`)}</div>`;
 
   const jokers = html`<p class="hint center">Jokers. Each one works once.</p><div class="be-jokers">${Object.entries(JOKERS).map(([name, j]) => html`<button class="be-joker ${game.used.includes(name) ? 'used' : ''} ${playing === name ? 'chosen' : ''}" ${can(name) ? '' : 'disabled'}
-    data-set="${json({ joker: name })}" aria-label="${j.name}">${j.icon}<em>${j.name}</em><small>${j.number}</small></button>`)}</div>`;
+    data-set="${json({ joker: name })}" aria-label="${j.name}"><img class="be-joker-art" src="${raw(`./belratti/art/joker-${name}.webp`)}" alt="" draggable="false"><em>${j.name}</em><small>${j.number}</small></button>`)}</div>`;
   const jokerBox = playing && html`<div class="be-play"><p class="center"><b>${JOKERS[playing].icon} ${JOKERS[playing].name}:</b> ${JOKERS[playing].text}</p>
     <div class="cta">${playing === 'themes' ? [[[0], 'Only A'], [[1], 'Only B'], [[0, 1], 'Both']].map(([which, label]) => send({ t: 'joker', name: 'themes', which }, label))
     : playing === 'count' ? [[-1, `Only ${count - 1}`], [1, `${count + 1} pictures`]].map(([by, label]) => send({ t: 'joker', name: 'count', by }, label))

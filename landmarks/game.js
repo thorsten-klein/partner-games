@@ -94,7 +94,7 @@ export const rules = `
 const SCREEN = `
   <section id="tracker" aria-label="Progress"></section>
   <ol id="steps" class="steps" aria-label="Steps of a round"><li>Clue</li><li>Pick a space</li><li>Explore</li></ol>
-  <svg id="board" aria-label="Island"></svg>
+  <div class="board-box"><svg id="board" aria-label="Island"></svg></div>
   <section id="panel" class="sheet">
     <p id="goal" class="hint"></p>
     <p id="news" role="status"></p>

@@ -21,10 +21,11 @@ test('Paleo', async (t) => {
     return { action: i < 0 ? { t: 'morning' } : { t: 'bill', i, pay: canPayBill(view, view.bills[i].module) } };
   };
   const { canPayBill } = await import('../paleo/rules.js');
-  for (const level of [1, 4]) {
+  for (const packs of [['wolves', 'mammothbone'], ['herd', 'winter'], ['coast', 'fever'], ['volcano', 'neighbors'], ['coast', 'volcano', 'neighbors', 'fever'],
+    ['valley', 'nextstep'], ['heroes', 'wideriver'], ['whitehands', 'beast'], ['birds', 'initiation'], ['nightfall', 'jungle'], ['blackrock', 'dreamland'], ['firegod', 'whale'], ['caves', 'spark']]) {
     await run(t, 'paleo', {
-      counts: [2, 4], games: 20, human: night(canPayBill), create: (r, players, random) => r.newGame({ players, level, random }),
-      note: (list) => `level ${level}: ${share(list, (s) => s.won)} won`,
+      counts: [2, 4], games: 20, human: night(canPayBill), create: (r, players, random) => r.newGame({ players, packs, random }),
+      note: (list) => `${packs.join(' + ')}: ${share(list, (s) => s.won)} won`,
     });
   }
 });

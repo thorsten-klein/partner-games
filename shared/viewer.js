@@ -21,6 +21,7 @@ const lookOf = (node) => artOf(node)?.getAttribute('src') ?? artOf(node)?.getAtt
 export function createViewer(table) {
   // `where` finds the group again. Without it, people can only look.
   function open(group, first, where = null) {
+    if (table.matches('.dixit')) where = null; // here people select on the table only
     const list = (group ? [...group.querySelectorAll(PICTURE)] : [first]).filter(artOf);
     if (!list.length) return;
     const items = list.map((node) => ({ art: artOf(node).cloneNode(true), name: node.matches('.photo') ? node.textContent.trim() : '', look: lookOf(node) }));
@@ -163,7 +164,8 @@ export function createViewer(table) {
 
   const DOUBLE = 320; // ms between two taps
   let last = null; // { look, time } of the last tap on a picture to select
-  let held = 0; // a tap that plays at once waits, as a second tap may come
+  let held = 0; // a tap waits, as a second tap may come
+  let waiting = null; // a selection that waits: it must not get lost when the next tap is somewhere else
   let passing = false; // the tap that waited goes on now
 
   // Opens the picture with its whole group. The page may be new, so both are found again.
@@ -184,33 +186,48 @@ export function createViewer(table) {
     const where = group.dataset.case ? `.my-row[data-case="${group.dataset.case}"]` : `.${group.classList[0]}`;
     const second = isSecond(e, look);
     const plays = button.hasAttribute('data-send');
-    if (plays) {
-      clearTimeout(held);
-      table.classList.remove('waits');
-      e.stopPropagation();
-      e.preventDefault();
-      for (const old of table.querySelectorAll('.held-tap')) old.classList.remove('held-tap');
-    }
-    // The second tap also reaches the game. So a selection is back to what it was before.
+    e.stopPropagation();
+    e.preventDefault();
+    if (second) waiting = null; else selectNow();
+    clearTimeout(held);
+    table.classList.remove('waits');
+    for (const old of table.querySelectorAll('.held-tap')) old.classList.remove('held-tap');
     if (second) { setTimeout(() => openAgain(where, look)); return; }
-    if (!plays) return;
-    button.classList.add('held-tap');
+    button.classList.add('held-tap'); // shows at once that the tap came
     table.classList.add('waits');
+    // The game may be drawn again in between. So the button is found again.
     const play = () => {
+      waiting = null;
       table.classList.remove('waits');
       button.classList.remove('held-tap');
-      const now = button.isConnected ? button : buttonOf([...table.querySelector(where)?.querySelectorAll('button') ?? []].find((it) => it.dataset.send === button.dataset.send));
+      const now = button.isConnected ? button : buttonOf([...table.querySelectorAll(where)].flatMap((box) => [...box.querySelectorAll(PICTURE)]).find((it) => lookOf(it) === look));
+      if (plays && now?.dataset.send !== button.dataset.send) return;
       passing = true;
       now?.click();
       passing = false;
     };
+    if (!plays) waiting = play;
     // On a slow device the second tap may already wait in line. So it gets one more moment.
     held = setTimeout(() => { held = setTimeout(play, 60); }, DOUBLE);
+  }
+  function selectNow() {
+    if (!waiting) return false;
+    clearTimeout(held);
+    waiting();
+    return true;
   }
 
   document.addEventListener('click', (e) => {
     if (passing || table.classList.contains('noting') || e.target.closest('.viewer')) return;
     const inside = table.contains(e.target);
+    // A tap on another button: first the selection that waits, then this tap on the new page.
+    if (waiting && inside && e.target.closest('button') && !e.target.closest(PICTURE)) {
+      e.stopPropagation();
+      e.preventDefault();
+      selectNow();
+      document.elementFromPoint(e.clientX, e.clientY)?.closest('button')?.click();
+      return;
+    }
     const where = inside && e.target.closest('[data-details]')?.dataset.details;
     if (where) return open(table.querySelector(where), null, where);
     if (!inside && !e.target.closest('dialog')) return;
