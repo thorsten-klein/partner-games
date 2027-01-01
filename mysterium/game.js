@@ -21,7 +21,32 @@ export const tag = (game, id) => (id === game.ghost ? 'Ghost' : '');
 
 export const notes = (game) => (isOver(game) ? null : 'text');
 export const story = (game) => game.phase === 'morning' && { id: game.hour, right: game.cases.map((c, i) => ({ by: c.by, ok: game.right.includes(i), done: c.step > 2 })) };
-export const tell = ({ id, right }, players) => html`<small>${`Hour ${id}`}</small>${right.map((c, i) => html`<div class="${c.ok ? 'good' : c.done ? '' : 'bad'}">${nameOf(players, c.by)}${right.filter((x) => x.by === c.by).length > 1 ? ` case ${i + 1}` : ''}: ${c.ok ? 'Right!' : c.done ? 'All found!' : 'Wrong'}</div>`)}`;
+
+function caseClass(c) {
+  if (c.ok) return 'good';
+  if (c.done) return '';
+  return 'bad';
+}
+
+function caseResult(c) {
+  if (c.ok) return 'Right!';
+  if (c.done) return 'All found!';
+  return 'Wrong';
+}
+
+function caseSuffix(i) {
+  return ` case ${i + 1}`;
+}
+
+function hourName(id) {
+  return `Hour ${id}`;
+}
+
+function caseRow(c, players, right, i) {
+  return html`<div class="${caseClass(c)}">${nameOf(players, c.by)}${right.filter((x) => x.by === c.by).length > 1 ? caseSuffix(i) : ''}: ${caseResult(c)}</div>`;
+}
+
+export const tell = ({ id, right }, players) => html`<small>${hourName(id)}</small>${right.map((c, i) => caseRow(c, players, right, i))}`;
 
 // The next player is the ghost.
 export function nextOptions(game, before, players) {
@@ -45,37 +70,185 @@ export const rules = `
   <p>You have ${HOURS} hours to solve all cases. Then comes the last vision: the ghost picks the real case and sends three pictures to all. More than half of the seers must vote for it.</p>
   <p>The ghost can change the whole hand three times. Pictures and cards are our own. The painted ones are made with AI.</p>`;
 
+function answerCard(c, k, ghost, phase, face) {
+  if (c.answer[k] !== undefined && (ghost || phase === 'over' || k < c.step)) return html`<span data-note="c${k}-${c.answer[k]}" class="${k < c.step ? 'found' : ''}">${face(k, c.answer[k])}</span>`;
+  return html`<span class="my-face open"><i>?</i></span>`;
+}
+
+function endingText(game) {
+  if (game.reason === 'time') return 'The night is over, but not all cases are solved.';
+  if (game.reason === 'vote') return 'Too few of you found the real case.';
+  return 'You read the visions well.';
+}
+
+function finalHelp(phase, ghost, voted) {
+  if (phase === 'final') {
+    if (ghost) return 'Choose the real case. Tap three pictures for it. Then tap “This one”.';
+    return 'The ghost chooses the real case.';
+  }
+  if (ghost) return 'Shh. The seers vote.';
+  if (voted) return 'You voted. Wait for the others.';
+  return 'Which case do these pictures show? You may talk.';
+}
+
+function stateOfCase(done, morning, game, i, c) {
+  if (done) return 'All found!';
+  if (morning) {
+    if (game.right.includes(i)) return 'Right!';
+    return 'Wrong';
+  }
+  if (!c.given) return 'Waits for a picture';
+  if (c.guess === null) return `Looks for the ${KINDS[c.step]}`;
+  return 'Has a guess';
+}
+
+function morningClass(morning, done, game, i) {
+  if (morning && !done) {
+    if (game.right.includes(i)) return 'good';
+    return 'bad';
+  }
+  return '';
+}
+
+function hourClass(i, game) {
+  if (i + 1 < game.hour) return 'past';
+  if (i + 1 === game.hour) return 'now';
+  return '';
+}
+
+function stepIndex(phase, cases) {
+  if (phase === 'morning') return 2;
+  if (cases.some((c) => c.step < 3 && !c.given)) return 0;
+  return 1;
+}
+
+function rightText(game) {
+  return `${game.right.length} right!`;
+}
+
+function sendText(cards, players, c) {
+  return `Send ${cards.length} to ${nameOf(players, c.by)}`;
+}
+
+function takeButton(pick, c, i) {
+  return html`<button class="primary" ${pick === null || pick === c.guess ? 'disabled' : ''} data-send="${json({ t: 'guess', case: i, card: pick })}">Take this card</button>`;
+}
+
+function rowOf(i) {
+  return `.my-row[data-case="${i}"]`;
+}
+
+function voteButton(i) {
+  return html`<button class="mini primary" data-send="${json({ t: 'vote', case: i })}">Vote</button>`;
+}
+
+function voteNote(players, id) {
+  return html`<small>${nameOf(players, id)} voted here. </small>`;
+}
+
+function caseTagText(i) {
+  return ` case ${i + 1}`;
+}
+
+function visionSpan(n, picture) {
+  return html`<span class="vision" data-note="v${n}">${picture(n)}</span>`;
+}
+
+function caseTag(i) {
+  return html`<span class="case">${caseTagText(i)}</span>`;
+}
+
+function partHtml(k, c, phase, kind, ghost, face) {
+  return html`<div class="part ${k === c.step && phase !== 'over' ? 'now' : ''}"><small>${kind}</small>${(answerCard(c, k, ghost, phase, face))}</div>`;
+}
+
+function handCard(n, cards, toggled, picture) {
+  return html`
+      <button data-note="v${n}" class="dream-card ${cards.includes(n) ? 'chosen' : ''}" data-put="${json({ cards: toggled(n) })}">${picture(n)}</button>`;
+}
+
+function swapButton(game) {
+  return html`<button class="quiet" data-send='{"t":"swap"}'>New hand (${game.swaps} left)</button>`;
+}
+
+function caseSection(game, i, title, c, story, players) {
+  return html`<section class="seat ${game.culprit?.case === i ? 'turn' : ''}"><header>${title(c, i)}${game.culprit?.case === i ? ' · the real case' : ''}</header>${story(c)}
+        ${Object.entries(game.votes).filter(([, v]) => v === i).map(([id]) => voteNote(players, id))}</section>`;
+}
+
+function voteSection({ title, c, i, phase, ghost, cards, voted, story }) {
+  return html`<section class="seat"><header>${title(c, i)}
+        ${phase === 'final' && ghost && html`<button class="mini primary" ${cards.length === 3 ? '' : 'disabled'} data-send="${json({ t: 'final', case: i, cards })}">This one</button>`}
+        ${phase === 'vote' && !ghost && !voted && voteButton(i)}</header>${story(c)}</section>`;
+}
+
+function guessKey(i) {
+  return `g${i}`;
+}
+
+function visionsOf(i) {
+  return `.visions[data-case="${i}"]`;
+}
+
+function rowTools(game, i, c, pick) {
+  return html`<div class="row center">${game.theme && game.theme !== 'drawn' && details(rowOf(i))}
+          ${c.given && takeButton(pick, c, i)}</div>`;
+}
+
+function sendRow(cards, i, players, c) {
+  return html`<div class="cta"><button class="primary" ${cards.length ? '' : 'disabled'} data-put='{"cards":[]}'
+          data-send="${json({ t: 'give', case: i, cards })}">${cards.length ? sendText(cards, players, c) : 'Tap pictures below'}</button></div>`;
+}
+
+function ghostHint() {
+  return html`<p class="hint">You see all cards that the seers can pick. The green one is right.</p>`;
+}
+
+function morningSheet(game) {
+  return html`<div class="sheet center"><p class="result">${game.right.length ? rightText(game) : 'Nobody was right.'}</p>
+        <div class="cta"><button class="primary" data-send='{"t":"next"}'>${game.hour === HOURS ? 'Go on' : 'Next hour'}</button></div></div>`;
+}
+
+function myCases(table, rest, row) {
+  return html`<div class="my-cases">${table}${rest.map(row)}</div>`;
+}
+
+function hourText(game) {
+  return `${game.hour} of ${HOURS}`;
+}
+
+function hourDot(i, game) {
+  return html`<i class="${hourClass(i, game)}"></i>`;
+}
+
+function solvedText(cases) {
+  return `${cases.filter((c) => c.step > 2).length} of ${cases.length}`;
+}
+
 function render({ me, players, game }, local) {
   const { phase, cases } = game;
   const { picture, face } = lookOf(game);
-  const visions = (list, i = '') => html`<div class="visions" data-case="${i}">${list.map((n) => html`<span class="vision" data-note="v${n}">${picture(n)}</span>`)}</div>`;
+  const visions = (list, i = '') => html`<div class="visions" data-case="${i}">${list.map((n) => visionSpan(n, picture))}</div>`;
   const ghost = me === game.ghost;
-  const title = (c, i) => html`${who(players, c.by)}${cases.filter((x) => x.by === c.by).length > 1 ? html`<span class="case">${` case ${i + 1}`}</span>` : ''}`;
-  const story = (c) => html`<div class="row story">${KINDS.map((kind, k) => html`<div class="part ${k === c.step && phase !== 'over' ? 'now' : ''}"><small>${kind}</small>${(c.answer[k] !== undefined && (ghost || phase === 'over' || k < c.step)
-    ? html`<span data-note="c${k}-${c.answer[k]}" class="${k < c.step ? 'found' : ''}">${face(k, c.answer[k])}</span>` : html`<span class="my-face open"><i>?</i></span>`)}</div>`)}</div>`;
+  const title = (c, i) => html`${who(players, c.by)}${cases.filter((x) => x.by === c.by).length > 1 ? caseTag(i) : ''}`;
+  const story = (c) => html`<div class="row story">${KINDS.map((kind, k) => partHtml(k, c, phase, kind, ghost, face))}</div>`;
   const cards = (game.hand ?? []).filter((n) => (local.cards ?? []).includes(n));
   const toggled = (n) => (cards.includes(n) ? cards.filter((x) => x !== n) : [...cards, n]);
-  const hand = (label) => html`<section class="sheet hand-strip"><p class="center">${label}</p><div class="dreams">${game.hand.map((n) => html`
-      <button data-note="v${n}" class="dream-card ${cards.includes(n) ? 'chosen' : ''}" data-put="${json({ cards: toggled(n) })}">${picture(n)}</button>`)}</div>
-    <div class="row center">${details('.hand-strip .dreams')}${game.swaps > 0 && html`<button class="quiet" data-send='{"t":"swap"}'>New hand (${game.swaps} left)</button>`}</div></section>`;
+  const hand = (label) => html`<section class="sheet hand-strip"><p class="center">${label}</p><div class="dreams">${game.hand.map((n) => handCard(n, cards, toggled, picture))}</div>
+    <div class="row center">${details('.hand-strip .dreams')}${game.swaps > 0 && swapButton(game)}</div></section>`;
 
   let body;
   if (phase === 'over') {
     body = html`<div class="sheet center"><p class="result ${game.won ? 'good' : 'bad'}">${game.won ? 'The ghost can rest. You win!' : 'The ghost must stay.'}</p>
-        <p>${game.reason === 'time' ? 'The night is over, but not all cases are solved.' : game.reason === 'vote' ? 'Too few of you found the real case.' : 'You read the visions well.'}</p></div>
+        <p>${endingText(game)}</p></div>
       ${game.culprit && html`<div class="sheet">${visions(game.culprit.visions)}</div>`}
-      ${cases.map((c, i) => html`<section class="seat ${game.culprit?.case === i ? 'turn' : ''}"><header>${title(c, i)}${game.culprit?.case === i ? ' · the real case' : ''}</header>${story(c)}
-        ${Object.entries(game.votes).filter(([, v]) => v === i).map(([id]) => html`<small>${nameOf(players, id)} voted here. </small>`)}</section>`)}`;
+      ${cases.map((c, i) => caseSection(game, i, title, c, story, players))}`;
   } else if (phase === 'final' || phase === 'vote') {
     const voted = game.votes[me] !== undefined;
-    body = html`<div class="sheet center"><p class="result">The last vision</p><p>${phase === 'final'
-      ? (ghost ? 'Choose the real case. Tap three pictures for it. Then tap “This one”.' : 'The ghost chooses the real case.')
-      : ghost ? 'Shh. The seers vote.' : voted ? 'You voted. Wait for the others.' : 'Which case do these pictures show? You may talk.'}</p>
+    body = html`<div class="sheet center"><p class="result">The last vision</p><p>${finalHelp(phase, ghost, voted)}</p>
       ${game.culprit && visions(game.culprit.visions)}</div>
       ${phase === 'final' && ghost && hand(`${cards.length} of 3 pictures`)}
-      ${cases.map((c, i) => html`<section class="seat"><header>${title(c, i)}
-        ${phase === 'final' && ghost && html`<button class="mini primary" ${cards.length === 3 ? '' : 'disabled'} data-send="${json({ t: 'final', case: i, cards })}">This one</button>`}
-        ${phase === 'vote' && !ghost && !voted && html`<button class="mini primary" data-send="${json({ t: 'vote', case: i })}">Vote</button>`}</header>${story(c)}</section>`)}`;
+      ${cases.map((c, i) => voteSection({ title, c, i, phase, ghost, cards, voted, story }))}`;
   } else {
     const morning = phase === 'morning';
     const own = cases.map((c, i) => ({ c, i })).filter(({ c }) => ghost || c.by === me);
@@ -85,31 +258,28 @@ function render({ me, players, game }, local) {
       const wrong = wrongOf(c).includes(n);
       const classes = [pick === n && 'chosen', wrong && 'crossed', ghost && c.answer[c.step] === n && 'answer-card'].filter(Boolean);
       return html`<button data-note="c${c.step}-${n}" class="${classes.join(' ')}" ${open && !wrong ? '' : 'disabled'}
-        data-set="${json({ [`g${i}`]: n })}">${face(c.step, n)}</button>`;
+        data-set="${json({ [guessKey(i)]: n })}">${face(c.step, n)}</button>`;
     };
     const row = ({ c, i }) => {
       const done = c.step > 2;
       const mine = c.by === me && !morning && !done;
       const pick = mine ? local[`g${i}`] ?? c.guess : c.guess;
-      const state = done ? 'All found!' : morning ? (game.right.includes(i) ? 'Right!' : 'Wrong') : !c.given ? 'Waits for a picture' : c.guess === null ? `Looks for the ${KINDS[c.step]}` : 'Has a guess';
+      const state = stateOfCase(done, morning, game, i, c);
       return html`<section class="seat ${mine && c.given && c.guess === null ? 'turn' : ''}"><header>${title(c, i)}
-          <small class="${morning && !done ? (game.right.includes(i) ? 'good' : 'bad') : ''}">${state}</small></header>
+          <small class="${morningClass(morning, done, game, i)}">${state}</small></header>
         ${(ghost || c.step > 0) && story(c)}
         ${c.visions.length > 0 && visions(c.visions, i)}
-        ${mine && c.visions.length > 0 && html`<div class="row center">${details(`.visions[data-case="${i}"]`)}</div>`}
-        ${!done && (mine || ghost || c.guess !== null) && html`<div class="my-row ${ghost ? 'for-ghost' : ''}" data-case="${i}">${game.rows[c.step].map((n) => choice(c, i, n, pick, mine && c.given))}</div>${mine && html`<div class="row center">${game.theme && game.theme !== 'drawn' && details(`.my-row[data-case="${i}"]`)}
-          ${c.given && html`<button class="primary" ${pick === null || pick === c.guess ? 'disabled' : ''} data-send="${json({ t: 'guess', case: i, card: pick })}">Take this card</button>`}</div>`}`}
-        ${ghost && !morning && !done && !c.given && html`<div class="cta"><button class="primary" ${cards.length ? '' : 'disabled'} data-put='{"cards":[]}'
-          data-send="${json({ t: 'give', case: i, cards })}">${cards.length ? `Send ${cards.length} to ${nameOf(players, c.by)}` : 'Tap pictures below'}</button></div>`}</section>`;
+        ${mine && c.visions.length > 0 && html`<div class="row center">${details(visionsOf(i))}</div>`}
+        ${!done && (mine || ghost || c.guess !== null) && html`<div class="my-row ${ghost ? 'for-ghost' : ''}" data-case="${i}">${game.rows[c.step].map((n) => choice(c, i, n, pick, mine && c.given))}</div>${mine && rowTools(game, i, c, pick)}`}
+        ${ghost && !morning && !done && !c.given && sendRow(cards, i, players, c)}</section>`;
     };
-    const table = html`${ghost && !morning && html`<p class="hint">You see all cards that the seers can pick. The green one is right.</p>`}${own.map(row)}`;
-    body = html`${morning && html`<div class="sheet center"><p class="result">${game.right.length ? `${game.right.length} right!` : 'Nobody was right.'}</p>
-        <div class="cta"><button class="primary" data-send='{"t":"next"}'>${game.hour === HOURS ? 'Go on' : 'Next hour'}</button></div></div>`}
+    const table = html`${ghost && !morning && ghostHint()}${own.map(row)}`;
+    body = html`${morning && morningSheet(game)}
       ${ghost && !morning ? html`<div class="split"><div class="side-bar">${table}</div>${hand('Your pictures. Tap one or more.')}</div>`
-      : html`<div class="my-cases">${table}${rest.map(row)}</div>`}`;
+      : myCases(table, rest, row)}`;
   }
-  return html`<div class="felt wide-felt"><div class="stats">${stat('Hour', `${game.hour} of ${HOURS}`)}<span class="hours" aria-hidden="true">${Array.from({ length: HOURS }, (_, i) => html`<i class="${i + 1 < game.hour ? 'past' : i + 1 === game.hour ? 'now' : ''}"></i>`)}</span>${stat('Solved', `${cases.filter((c) => c.step > 2).length} of ${cases.length}`)}
-    ${!['over', 'final', 'vote'].includes(phase) && steps(['The ghost sends pictures', 'Guess', 'Result'], phase === 'morning' ? 2 : cases.some((c) => c.step < 3 && !c.given) ? 0 : 1)}</div>${body}</div>`;
+  return html`<div class="felt wide-felt"><div class="stats">${stat('Hour', hourText(game))}<span class="hours" aria-hidden="true">${Array.from({ length: HOURS }, (_, i) => hourDot(i, game))}</span>${stat('Solved', solvedText(cases))}
+    ${!['over', 'final', 'vote'].includes(phase) && steps(['The ghost sends pictures', 'Guess', 'Result'], stepIndex(phase, cases))}</div>${body}</div>`;
 }
 
 // What a window says to a seer about the own card: the person, the place or the item.

@@ -29,11 +29,27 @@ export function waits(module, game, id) {
   return Boolean(module.waits?.(game, id)) || ['Turn', 'Picks'].includes(module.tag?.(game, id)) || module.decided?.(game, id) === false;
 }
 
+function goalText(goal, n) {
+  return `${goal - n} to go`;
+}
+
+function goalNote(n, goal) {
+  return html`<small>${n >= goal ? ':tick:' : goalText(goal, n)}</small>`;
+}
+
+function scoreRow(players, id, n, goal) {
+  return html`<li>${who(players, id)}<b>${n}</b>${goal && goalNote(n, goal)}</li>`;
+}
+
 // Points of all players, best first.
 export const ranking = (points, players, goal) => html`<ol class="x-rank">${Object.entries(points).sort((a, b) => b[1] - a[1]).map(([id, n]) =>
-  html`<li>${who(players, id)}<b>${n}</b>${goal && html`<small>${n >= goal ? ':tick:' : `${goal - n} to go`}</small>`}</li>`)}</ol>`;
+  scoreRow(players, id, n, goal))}</ol>`;
 
 const time = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
+
+function playersText(ids) {
+  return `${ids.length} players`;
+}
 
 export function createExtras({ bar, onUndo }) {
   let now = null; // { module, view }
@@ -57,7 +73,7 @@ export function createExtras({ bar, onUndo }) {
     if (!now || !thinking) { clock.hidden = true; return; }
     const ids = thinking.split(' ');
     clock.hidden = false;
-    clock.textContent = `${ids.length > 1 ? tr(`${ids.length} players`) : nameOf(now.view.players, ids[0])} ${time(Date.now() - since)}`;
+    clock.textContent = `${ids.length > 1 ? tr(playersText(ids)) : nameOf(now.view.players, ids[0])} ${time(Date.now() - since)}`;
   }
   setInterval(tick, 1000);
 

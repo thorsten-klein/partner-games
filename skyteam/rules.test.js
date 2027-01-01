@@ -202,6 +202,28 @@ test('skills', () => {
   assert.equal(extra.turn, 'pilot');
 });
 
+function stepsFor(sum, view) {
+  if (sum <= view.marks.low) return 0;
+  if (sum <= view.marks.high) return 1;
+  return 2;
+}
+
+function tiltAfter(o, view, me, v) {
+  if (o) return view.axis + (me === 'p' ? v - o : o - v);
+  return null;
+}
+
+function axisValue(o, tilt, v, me, view) {
+  if (o) return 12 - Math.abs(tilt) * 7;
+  return 13 - Math.abs(v - 3.5 + (me === 'p' ? 1 : -1) * Math.sign(view.axis)) * 3;
+}
+
+function speedGoal(view, last) {
+  if (view.position >= last) return 2;
+  if (view.position < view.round - 1) return (view.marks.high + 13) / 2;
+  return (view.marks.low + 1 + view.marks.high) / 2;
+}
+
 // A careful crew: first what is needed now, then switches, then radio.
 test('people can play it', (t) => {
   for (const airport of [1, 4]) {
@@ -219,7 +241,7 @@ test('people can play it', (t) => {
         const dice = view.dice[role].filter((d) => !d.used);
         const must = [`axis-${me}`, `engine-${me}`].filter((s) => !view.placed[s]);
         const last = view.planes.length - 1;
-        const steps = (sum) => (sum <= view.marks.low ? 0 : sum <= view.marks.high ? 1 : 2);
+        const steps = (sum) => stepsFor(sum, view);
         const moves = [];
         for (const d of dice) {
           for (const { id: slot, group } of rules.SLOTS) {
@@ -230,12 +252,12 @@ test('people can play it', (t) => {
               let good = -Math.abs(change) * 2;
               if (group === 'axis') {
                 const o = view.placed[`axis-${other}`]?.value;
-                const tilt = o ? view.axis + (me === 'p' ? v - o : o - v) : null;
-                good += o ? 12 - Math.abs(tilt) * 7 : 13 - Math.abs(v - 3.5 + (me === 'p' ? 1 : -1) * Math.sign(view.axis)) * 3;
+                const tilt = tiltAfter(o, view, me, v);
+                good += axisValue(o, tilt, v, me, view);
               } else if (group === 'engine') {
                 const o = view.placed[`engine-${other}`]?.value;
                 // The first die is about half of the speed that is needed.
-                const goal = view.position >= last ? 2 : view.position < view.round - 1 ? (view.marks.high + 13) / 2 : (view.marks.low + 1 + view.marks.high) / 2;
+                const goal = speedGoal(view, last);
                 if (!o) good += 14 - (view.round === 7 ? v * 2 : Math.abs(v - goal / 2) * 3);
                 else if (view.round === 7) good += v + o <= view.marks.brake ? 12 : -9;
                 else {

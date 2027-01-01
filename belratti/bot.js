@@ -8,6 +8,12 @@ const fit = (card, theme) => closeness(nameOfPainting(card), nameOfPainting(them
 const art = (card) => `:${nameOfPainting(card)}:`;
 const best = (card, themes) => { const [a, b] = themes.map((t) => fit(card, t)); return b > a ? { theme: 1, value: b, other: a } : { theme: 0, value: a, other: b }; };
 
+function guessValue(p) {
+  if (p.answer === true) return 9 + p.value;
+  if (p.answer === false) return -9;
+  return p.value;
+}
+
 export function think(view, me, { memory, now }) {
   const role = view.roles[me];
   if (!role || ['show', 'over'].includes(view.phase)) return null;
@@ -57,7 +63,7 @@ export function think(view, me, { memory, now }) {
 
   if (role !== 'director') return null;
   const rated = view.table.map((p, i) => ({ i, card: p.card, answer: p.answer, ...best(p.card, view.themes) }))
-    .map((p) => ({ ...p, value: p.answer === true ? 9 + p.value : p.answer === false ? -9 : p.value })).sort((a, b) => b.value - a.value);
+    .map((p) => ({ ...p, value: guessValue(p) })).sort((a, b) => b.value - a.value);
   const taken = rated.slice(0, view.count);
   const [last, next] = [taken.at(-1), rated[view.count]];
   const close = next && last.value < 9 && last.value - next.value < 0.12;

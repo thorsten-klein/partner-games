@@ -66,8 +66,12 @@ export function gotPicture(n, url) {
   for (const node of document.querySelectorAll(`img[data-picture="${n}"]`)) node.src = url;
 }
 
+function sourceOf(url) {
+  return html`src="${url}"`;
+}
+
 export function ownPicture(n) {
   const url = pictures.get(n);
   if (!url && !asked.has(n)) { asked.add(n); missing(n); }
-  return html`<img class="dream own-picture" data-picture="${n}" alt="Picture ${n + 1}" ${url ? html`src="${url}"` : ''}>`;
+  return html`<img class="dream own-picture" data-picture="${n}" alt="Picture ${n + 1}" ${url ? sourceOf(url) : ''}>`;
 }

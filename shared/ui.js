@@ -9,6 +9,12 @@ export function el(tag, props = {}, ...children) {
   return node;
 }
 
+function buttonClass(primary, danger) {
+  if (primary) return 'primary';
+  if (danger) return 'danger';
+  return '';
+}
+
 // Shows a modal. Resolves with the value of the clicked button,
 // or null if it is closed in another way.
 // `body` is a text or an element.
@@ -27,7 +33,7 @@ export function modal({ title, body = '', actions = [{ label: 'OK', value: true,
         el('button', {
           type: 'button',
           textContent: label,
-          className: primary ? 'primary' : danger ? 'danger' : '',
+          className: buttonClass(primary, danger),
           autofocus: Boolean(primary),
           onclick: () => { result = value; dialog.close(); },
         }))));

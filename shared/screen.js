@@ -17,12 +17,24 @@ const toText = (value) => {
   if (Array.isArray(value)) return value.map(toText).join('');
   return value === null || value === undefined || value === false ? '' : escape(tr(value));
 };
+
 // The same for a text on the page: names like :apple: become pictures.
-const toPage = (value) => (Array.isArray(value) ? value.map(toPage).join('') : value instanceof Html ? value.text : withArt(toText(value)));
+function toPage(value) {
+  if (Array.isArray(value)) return value.map(toPage).join('');
+  if (value instanceof Html) return value.text;
+  return withArt(toText(value));
+}
 
 // Splits a template once, in the language of this device. A piece is a fixed text or
 // { n, place }: value n goes into a text, into a text inside of a tag, or into the code of a tag.
 const templates = new WeakMap();
+
+function placeOf(inTag, tag) {
+  if (!inTag) return 'text';
+  if (/\s(aria-label|title|placeholder|alt)="[^"]*$/.test(tag)) return 'spoken';
+  return 'code';
+}
+
 function prepare(parts) {
   let before = '';
   const pieces = translateParts(parts).map((piece) => {
@@ -30,7 +42,7 @@ function prepare(parts) {
     const tag = before.slice(before.lastIndexOf('<'));
     const inTag = tag.startsWith('<') && !tag.includes('>');
     before += '?';
-    return { n: piece, place: !inTag ? 'text' : /\s(aria-label|title|placeholder|alt)="[^"]*$/.test(tag) ? 'spoken' : 'code' };
+    return { n: piece, place: placeOf(inTag, tag) };
   });
   templates.set(parts, pieces);
   return pieces;
@@ -130,20 +142,42 @@ export const nameOf = (players, id) => (id === 'robot' ? 'Robot' : player(player
 export const who = (players, id) => html`<span class="who" data-who="${id}"><span class="badge" aria-hidden="true"
   style="--color:${id === 'robot' ? '#c6d3d6' : playerColor(players, id)}">${initial(nameOf(players, id))}</span>${plain(nameOf(players, id))}</span>`;
 
+function lifeDot(i, on) {
+  return html`<i class="${i < on ? 'on' : ''}"></i>`;
+}
+
 export const dots = (label, on, all, color = 'var(--main)') => html`<span class="stat" role="img"
   aria-label="${label}: ${on} of ${all}">${label}<span class="dots" style="--dot:${color}">${
-  Array.from({ length: all }, (_, i) => html`<i class="${i < on ? 'on' : ''}"></i>`)}</span></span>`;
+  Array.from({ length: all }, (_, i) => lifeDot(i, on))}</span></span>`;
+
+function iconDot(i, on, icon) {
+  return html`<i class="${i < on ? 'on' : ''}">${icon}</i>`;
+}
 
 // The same with small pictures, like hearts. Lost ones are pale.
 export const icons = (label, icon, on, all) => html`<span class="stat" role="img"
   aria-label="${label}: ${on} of ${all}"><span class="stat-name">${label}</span><span class="icons">${
-  Array.from({ length: Math.max(on, all) }, (_, i) => html`<i class="${i < on ? 'on' : ''}">${icon}</i>`)}</span></span>`;
+  Array.from({ length: Math.max(on, all) }, (_, i) => iconDot(i, on, icon))}</span></span>`;
+
+function stepClass(i, now) {
+  if (i === now) return 'now';
+  if (i < now) return 'past';
+  return '';
+}
+
+function stepItem(i, now, name) {
+  return html`<li class="${stepClass(i, now)}" aria-current="${i === now ? 'step' : 'false'}">${name}</li>`;
+}
 
 // The steps of a round. The step of now is marked.
 export const steps = (names, now) => html`<ol class="steps" aria-label="Steps of a round">${names.map((name, i) =>
-  html`<li class="${i === now ? 'now' : i < now ? 'past' : ''}" aria-current="${i === now ? 'step' : 'false'}">${name}</li>`)}</ol>`;
+  stepItem(i, now, name))}</ol>`;
+
+function stepDot() {
+  return html`<i></i>`;
+}
 
 // A goal with a tick if it is reached.
-export const goal = (done, text) => html`<li class="${done ? 'done' : ''}">${done ? ':tick:' : html`<i></i>`}<span>${text}</span></li>`;
+export const goal = (done, text) => html`<li class="${done ? 'done' : ''}">${done ? ':tick:' : stepDot()}<span>${text}</span></li>`;
 
 export const stat = (label, value) => html`<span class="stat">${label} <b>${value}</b></span>`;

@@ -110,6 +110,51 @@ const SCREEN = `
     </div>
   </section>`;
 
+function pipClass(i, game) {
+  if (i >= game.limit) return 'gone';
+  if (i < game.tiles) return 'full';
+  return '';
+}
+
+function stepIndex(game, open) {
+  if (game.phase === 'clue') return 0;
+  if (open.length || !Object.keys(game.marks).length) return 1;
+  return 2;
+}
+
+function stepClass(i, step) {
+  if (i === step) return 'now';
+  if (i < step) return 'past';
+  return '';
+}
+
+function goalText(game) {
+  if (game.found.curse > game.found.amulet) return 'Goal: the amulet, then the exit.';
+  if (game.found.treasure) return 'Goal: the exit, or one more treasure.';
+  return 'Goal: a treasure, then the exit.';
+}
+
+function newsClass(isOver, game) {
+  if (isOver) {
+    if (game.result.won) return 'won';
+    return 'lost';
+  }
+  return game.last?.type ?? '';
+}
+
+function guideText(isGuide, myKey, game, open, nameOf) {
+  if (isGuide) return 'The others pick a space. Stay quiet!';
+  if (myKey) {
+    if (game.decider) {
+      if (open.length) return `${nameOf(game.decider)} decides.`;
+      return 'Your pick counts. Explore!';
+    }
+    if (open.length) return `Not here yet: ${open.map(nameOf).join(', ')}.`;
+    return 'All agree. Explore!';
+  }
+  return 'Which space fits? Tap it.';
+}
+
 export function mount(root, { send }) {
   root.innerHTML = translatePage(SCREEN);
   const $ = (id) => root.querySelector(`#${id}`);
@@ -118,7 +163,7 @@ export function mount(root, { send }) {
   function renderTracker(game) {
     const pips = Array.from({ length: START_TILES }, (_, i) => {
       const pip = document.createElement('i');
-      pip.className = i >= game.limit ? 'gone' : i < game.tiles ? 'full' : '';
+      pip.className = pipClass(i, game);
       return pip;
     });
     const tiles = document.createElement('div');
@@ -151,11 +196,10 @@ export function mount(root, { send }) {
 
     renderTracker(game);
     $('steps').hidden = isOver;
-    const step = game.phase === 'clue' ? 0 : open.length || !Object.keys(game.marks).length ? 1 : 2;
-    [...$('steps').children].forEach((node, i) => { node.className = i === step ? 'now' : i < step ? 'past' : ''; });
+    const step = stepIndex(game, open);
+    [...$('steps').children].forEach((node, i) => { node.className = stepClass(i, step); });
     $('goal').hidden = isOver;
-    $('goal').textContent = tr(game.found.curse > game.found.amulet ? 'Goal: the amulet, then the exit.'
-      : game.found.treasure ? 'Goal: the exit, or one more treasure.' : 'Goal: a treasure, then the exit.');
+    $('goal').textContent = tr(goalText(game));
     const marks = {};
     for (const [id, key] of Object.entries(game.marks)) {
     marks[key] ??= [];
@@ -177,17 +221,14 @@ export function mount(root, { send }) {
     } else {
       $('news').textContent = tr(game.last ? NEWS[game.last.type] : '');
     }
-    $('news').className = isOver ? (game.result.won ? 'won' : 'lost') : (game.last?.type ?? '');
+    $('news').className = newsClass(isOver, game);
 
     const task = $('task');
     if (placing) {
       const word = document.createElement('strong');
       word.className = 'clue-word';
       word.textContent = game.clue;
-      task.replaceChildren(word, tr(isGuide
-        ? 'The others pick a space. Stay quiet!'
-        : myKey ? (game.decider ? (open.length ? `${nameOf(game.decider)} decides.` : 'Your pick counts. Explore!')
-            : open.length ? `Not here yet: ${open.map(nameOf).join(', ')}.` : 'All agree. Explore!') : 'Which space fits? Tap it.'));
+      task.replaceChildren(word, tr(guideText(isGuide, myKey, game, open, nameOf)));
     } else if (isOver) {
       task.textContent = tr('The map is open now.');
     } else {

@@ -32,6 +32,13 @@ function distances(view, goal) {
   return steps;
 }
 
+function typeBonus(type, tiles, cursed) {
+  if (type === 'treasure') return 4;
+  if (type === 'water' && tiles < 5) return 3;
+  if (type === 'amulet' && cursed) return 4;
+  return 0;
+}
+
 // What each open space is worth for the plan of the guide.
 function plan(view) {
   const open = openCells(view.words);
@@ -49,7 +56,7 @@ function plan(view) {
   const worth = Object.fromEntries(open.map((k) => {
     const type = view.map[k];
     if (type in danger) return [k, danger[type]];
-    const extra = type === 'treasure' ? 4 : type === 'water' && tiles < 5 ? 3 : type === 'amulet' && cursed ? 4 : 0;
+    const extra = typeBonus(type, tiles, cursed);
     return [k, extra + (k === goal.goal ? 6 : 4 - ((goal.steps[k] ?? 9) + 1 - goal.far) * 2)];
   }));
   return { worth };
@@ -73,6 +80,12 @@ function giveClue(view, random) {
   return best?.clue ?? vocabulary(lang).find((w) => !checkClue(view, w));
 }
 
+function clueWords(same, clue, name, a, b) {
+  if (same) return ['“{0}”: I had to decide between the space at {1} and the one at {2}. It was a 50:50 chance.', clue, asIs(name(a)), asIs(name(b))];
+  if (a.value <= 0) return ['“{0}” fits to no word that I know. I am not sure at all.', clue];
+  return ['“{0}” fits best to {1}.', clue, asIs(name(a))];
+}
+
 export function think(view, me, { memory, random, nameOf, now }) {
   if (view.phase === 'over') return null;
   if (me === view.guide) return view.phase === 'clue' ? { action: { t: 'clue', word: giveClue(view, random) } } : null;
@@ -89,9 +102,7 @@ export function think(view, me, { memory, random, nameOf, now }) {
     const pick = same && random() < 0.5 && team.filter(isBot).length === 1 ? b : a;
     return {
       action: { t: 'mark', key: pick.key },
-      say: same ? ['“{0}”: I had to decide between the space at {1} and the one at {2}. It was a 50:50 chance.', clue, asIs(name(a)), asIs(name(b))]
-        : a.value <= 0 ? ['“{0}” fits to no word that I know. I am not sure at all.', clue]
-          : ['“{0}” fits best to {1}.', clue, asIs(name(a))],
+      say: clueWords(same, clue, name, a, b),
     };
   }
   if (!missing(view, mine).length) {

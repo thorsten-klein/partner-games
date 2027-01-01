@@ -162,9 +162,15 @@ export function playable(cards, trick) {
   return same.length ? same : cards;
 }
 
+function cardPower(card, lead) {
+  if (suitOf(card) === 'rocket') return 100;
+  if (suitOf(card) === lead) return 10;
+  return 0;
+}
+
 export function winnerOf(trick) {
   const lead = suitOf(trick[0].card);
-  const power = ({ card }) => rankOf(card) + (suitOf(card) === 'rocket' ? 100 : suitOf(card) === lead ? 10 : 0);
+  const power = ({ card }) => rankOf(card) + cardPower(card, lead);
   return trick.reduce((best, play) => (power(play) > power(best) ? play : best)).seat;
 }
 
@@ -185,6 +191,12 @@ function end(state, reason) {
 }
 
 const every = (list, fn) => list.every(fn);
+
+function rightJob(played, last) {
+  if (played <= 4) return 'first';
+  if (last) return 'last';
+  return undefined;
+}
 
 // The special rule of a mission. Returns why it failed, or null.
 function broken(state, winner, winCard, cards) {
@@ -212,7 +224,7 @@ function broken(state, winner, winCard, cards) {
     if (now !== (job === 'ends') || (now && suit === 'rocket')) return 'ends';
   }
   if (state.question === 'start') {
-    const right = played <= 4 ? 'first' : last ? 'last' : undefined;
+    const right = rightJob(played, last);
     if (job !== right) return 'start';
   }
   if (rule === 'pink' && cards.some((c) => suitOf(c) === 'pink') && winner !== holder('pink')) return 'pink';

@@ -24,16 +24,34 @@ export const rules = `
 export const SIGNS = { orange: ':ttorange:', purple: ':ttpurple:', green: ':ttgreen:', pink: ':ttpink:' };
 
 export const story = (game) => game.last && { ...game.last, card: game.piles[game.last.pile] };
-export const tell = ({ by, pile, card, done }, players) => html`${nameOf(players, by)}: <span class="card small tt ${card.color}">${card.number}<small>${SIGNS[card.color]}</small></span> ${`Pile ${pile + 1}`}
-  ${done.length > 0 && html`<b class="good">Done: ${done.join('. ')}</b>`}`;
+
+function pileName(pile) {
+  return `Pile ${pile + 1}`;
+}
+
+function doneNote(done) {
+  return html`<b class="good">Done: ${done.join('. ')}</b>`;
+}
+
+export const tell = ({ by, pile, card, done }, players) => html`${nameOf(players, by)}: <span class="card small tt ${card.color}">${card.number}<small>${SIGNS[card.color]}</small></span> ${pileName(pile)}
+  ${done.length > 0 && doneNote(done)}`;
 
 // A task as a small picture: four piles, and what they must show.
 const box = (look, text = '') => html`<i class="${look}">${text}</i>`;
 const many = (n, make) => Array.from({ length: n }, (_, i) => make(i));
+
+function belowText(n) {
+  return `< ${n}`;
+}
+
+function aboveText(n) {
+  return `> ${n}`;
+}
+
 const SKETCH = {
   sum: (n) => html`${many(4, () => box('any'))}<b>= ${n}</b>`,
-  below: (n) => html`${many(4, () => box('any'))}<b>${`< ${n}`}</b>`,
-  above: (n) => html`${many(4, () => box('any'))}<b>${`> ${n}`}</b>`,
+  below: (n) => html`${many(4, () => box('any'))}<b>${belowText(n)}</b>`,
+  above: (n) => html`${many(4, () => box('any'))}<b>${aboveText(n)}</b>`,
   colorSum: (c, n) => html`${box(c, SIGNS[c])}${box(c, SIGNS[c])}<b>= ${n}</b>`,
   colorCount: (n, c) => html`${many(n, () => box(c, SIGNS[c]))}${many(4 - n, () => box('no', ':cross:'))}`,
   apart: (c) => html`${box(c, SIGNS[c])}${box('no', ':cross:')}${box(c, SIGNS[c])}${box('no', ':cross:')}`,
@@ -51,6 +69,42 @@ const SKETCH = {
   run: () => ['4', '2', '3', '5'].map((n) => box('any', n)),
 };
 
+function pileClass(ok, card, mine) {
+  if (ok) return 'target';
+  if (card && mine) return 'dull';
+  return '';
+}
+
+function turnText(game, mine, card, players) {
+  if (game.over) return 'Your cards';
+  if (mine) {
+    if (card) return 'Tap a pile.';
+    return 'Your turn. Pick a card.';
+  }
+  return `${nameOf(players, game.players[game.turn])} plays.`;
+}
+
+function nowText(now) {
+  return `now ${now}`;
+}
+
+function hintNote(h, players, id) {
+  return html`<small>${h.good ? ':thumb:' : ':hand:'} ${nameOf(players, id)}</small>`;
+}
+
+function stuckText(players, game) {
+  return `${nameOf(players, game.players[game.turn])} cannot play. ${game.total - game.done} tasks left.`;
+}
+
+function nowNote(now) {
+  return html`<small>${nowText(now)}</small>`;
+}
+
+function handCard(c, card, mine, face) {
+  return html`<button class="card tt ${c.color} ${c === card ? 'chosen' : ''}" ${mine ? '' : 'disabled'}
+        data-set="${json({ card: c.id })}" aria-label="${c.color} ${c.number}">${face(c)}</button>`;
+}
+
 function render({ me, players, game }, local) {
   const mine = !game.over && game.players[game.turn] === me;
   const { hand } = game;
@@ -60,24 +114,23 @@ function render({ me, players, game }, local) {
     const ok = mine && card && fits(card, top);
     const hints = Object.entries(game.hints).filter(([, h]) => h.pile === i);
     return html`<div class="tt-pile">
-      <button class="card tt ${top.color} ${ok ? 'target' : card && mine ? 'dull' : ''} ${game.last?.pile === i ? 'fresh' : ''}" ${ok ? '' : 'disabled'}
+      <button class="card tt ${top.color} ${pileClass(ok, card, mine)} ${game.last?.pile === i ? 'fresh' : ''}" ${ok ? '' : 'disabled'}
         data-send="${json({ t: 'play', card: card?.id, pile: i })}" data-set='{"card":null}' aria-label="Pile ${i + 1}: ${top.color} ${top.number}">${face(top)}</button>
       ${!game.over && hand && !mine && html`<span class="tt-talk">
         <button data-send="${json({ t: 'hint', pile: i, good: true })}" aria-label="Pile ${i + 1} is good for me">:thumb:</button>
         <button data-send="${json({ t: 'hint', pile: i, good: false })}" aria-label="Leave pile ${i + 1}">:hand:</button></span>`}
-      ${hints.map(([id, h]) => html`<small>${h.good ? ':thumb:' : ':hand:'} ${nameOf(players, id)}</small>`)}</div>`;
+      ${hints.map(([id, h]) => hintNote(h, players, id))}</div>`;
   };
   return html`<div class="felt">
     <div class="stats">${stat('Tasks', `${game.done} of ${game.total}`)}${stat('Deck', game.deck)}<span class="stat-bar" aria-hidden="true"><i style="width:${Math.round((game.done / game.total) * 100)}%"></i></span></div>
-    ${game.over && html`<p class="result center ${game.won ? 'good' : 'bad'}">${game.won ? 'All tasks done. Tippi toppi!' : `${nameOf(players, game.players[game.turn])} cannot play. ${game.total - game.done} tasks left.`}</p>`}
-    <div class="tt-tasks">${game.tasks.map((text, i) => { const now = progress(game.jobs[i], game.piles); return html`<div class="tt-task"><span class="tt-sketch" aria-hidden="true">${SKETCH[game.jobs[i][0]](...game.jobs[i].slice(1))}</span><p>${text}</p>${now !== null && html`<small>${`now ${now}`}</small>`}</div>`; })}</div>
+    ${game.over && html`<p class="result center ${game.won ? 'good' : 'bad'}">${game.won ? 'All tasks done. Tippi toppi!' : stuckText(players, game)}</p>`}
+    <div class="tt-tasks">${game.tasks.map((text, i) => { const now = progress(game.jobs[i], game.piles); return html`<div class="tt-task"><span class="tt-sketch" aria-hidden="true">${SKETCH[game.jobs[i][0]](...game.jobs[i].slice(1))}</span><p>${text}</p>${now !== null && nowNote(now)}</div>`; })}</div>
     ${game.last?.done.length > 0 && html`<p class="news good center">Done: ${game.last.done.join('. ')}</p>`}
     <div class="tt-piles">${game.piles.map(pile)}</div>
     ${!game.over && html`<p class="hint center">Same color or same number fits on a pile.</p>`}
     ${hand && html`<div class="sheet own ${mine ? 'my-turn' : ''}">
-      <p class="center">${game.over ? 'Your cards' : mine ? (card ? 'Tap a pile.' : 'Your turn. Pick a card.') : `${nameOf(players, game.players[game.turn])} plays.`}</p>
-      <div class="row center">${hand.map((c) => html`<button class="card tt ${c.color} ${c === card ? 'chosen' : ''}" ${mine ? '' : 'disabled'}
-        data-set="${json({ card: c.id })}" aria-label="${c.color} ${c.number}">${face(c)}</button>`)}</div></div>`}
+      <p class="center">${turnText(game, mine, card, players)}</p>
+      <div class="row center">${hand.map((c) => handCard(c, card, mine, face))}</div></div>`}
     <div class="row center">${game.players.filter((id) => id !== me).map((id) => who(players, id))}</div>
   </div>`;
 }

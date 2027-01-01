@@ -44,9 +44,17 @@ function known(card) {
   return { color, number };
 }
 
+function colorDot(c, card) {
+  return html`<i class="${c} ${card.colors.includes(c) ? '' : 'off'}"></i>`;
+}
+
+function numberMark(card, n) {
+  return html`<b class="${card.numbers.includes(n) ? '' : 'off'}">${n}</b>`;
+}
+
 // All colors and numbers. What the card cannot be is pale.
-const memory = (card, all) => html`<span class="memory" aria-hidden="true"><span>${all.map((c) => html`<i class="${c} ${card.colors.includes(c) ? '' : 'off'}"></i>`)}</span>
-  <span>${[1, 2, 3, 4, 5].map((n) => html`<b class="${card.numbers.includes(n) ? '' : 'off'}">${n}</b>`)}</span></span>`;
+const memory = (card, all) => html`<span class="memory" aria-hidden="true"><span>${all.map((c) => colorDot(c, card))}</span>
+  <span>${[1, 2, 3, 4, 5].map((n) => numberMark(card, n))}</span></span>`;
 const ago = (n) => (n <= 1 ? 'in the last turn' : `${n} turns ago`);
 
 function ratings(points) {
@@ -55,6 +63,12 @@ function ratings(points) {
   if (points > 15) return 'Great show!';
   if (points > 10) return 'A nice show.';
   return points > 5 ? 'Polite applause.' : 'Oh dear. Try again.';
+}
+
+function newsClass(n) {
+  if (n.type === 'play') return 'good';
+  if (n.type === 'miss') return 'bad';
+  return '';
 }
 
 function newsLine(n, players, me) {
@@ -67,7 +81,43 @@ function newsLine(n, players, me) {
   }
   const card = `${n.card.color} ${n.card.number}`;
   const text = { play: `${by} played ${card}.`, miss: `${by} played ${card}. It does not fit!`, discard: `${by} threw away ${card}.` }[n.type];
-  return html`<p class="news center ${n.type === 'play' ? 'good' : n.type === 'miss' ? 'bad' : ''}">${text}</p>`;
+  return html`<p class="news center ${newsClass(n)}">${text}</p>`;
+}
+
+function turnText(game, mine, players, turn) {
+  if (game.over) return '';
+  if (mine) return 'Your turn';
+  return `${nameOf(players, turn)}’s turn`;
+}
+
+function fullTick() {
+  return html`<b class="good">:tick:</b>`;
+}
+
+function needsNote(game, c) {
+  return html`needs <b>${game.fires[c] + 1}</b>`;
+}
+
+function colorPip(c) {
+  return html`<span class="pip ${c}">${SIGNS[c]}</span>`;
+}
+
+function numberHint(c) {
+  return `number ${c.value}`;
+}
+
+function handButtons(chosen, game) {
+  return html`<div class="cta">
+          <button data-send="${json({ t: 'discard', card: chosen.id })}" ${game.clues === MAX_CLUES ? 'disabled' : ''}>Throw away</button>
+          <button class="primary" data-send="${json({ t: 'play', card: chosen.id })}">Play</button></div>`;
+}
+
+function lastCopy(n) {
+  return html`<b class="bad">${n}</b> `;
+}
+
+function copyText(n) {
+  return `${n} `;
 }
 
 function render({ me, players, game }, local) {
@@ -103,12 +153,12 @@ function render({ me, players, game }, local) {
     </div>
     <div class="fires">${colorsOf(game).map((c) => html`<div class="fire"><div class="burst" aria-hidden="true">${SIGNS[c].repeat(game.fires[c])}</div><span class="card ${c} ${game.fires[c] ? '' : 'waiting'}"
       aria-label="${c}: ${game.fires[c]}">${game.fires[c] || ''}<small>${SIGNS[c]}</small></span>
-      <small>${game.fires[c] === 5 ? html`<b class="good">:tick:</b>` : html`needs <b>${game.fires[c] + 1}</b>`}</small></div>`)}</div>
+      <small>${game.fires[c] === 5 ? fullTick() : needsNote(game, c)}</small></div>`)}</div>
     ${newsLine(game.news, players, me)}
     ${game.over && html`<p class="result center">${points} of ${5 * colorsOf(game).length} points. ${ratings(points * 5 / colorsOf(game).length)}</p>`}
     ${game.players.filter((id) => id !== me).map(other)}
     ${game.hands[me] && html`<div class="seat own ${mine ? 'turn' : ''}">
-      <header>Your cards<small>${game.over ? '' : mine ? 'Your turn' : `${nameOf(players, turn)}’s turn`}</small></header>
+      <header>Your cards<small>${turnText(game, mine, players, turn)}</small></header>
       <div class="row center">${game.hands[me].map((card) => {
     if (game.over) return face(card);
     const k = known(card);
@@ -116,11 +166,9 @@ function render({ me, players, game }, local) {
           data-note="h${card.id}" data-set="${json({ card: card.id })}" aria-pressed="${card.id === local.card}"
           aria-label="Your card: ${k.color ?? 'unknown color'}, ${k.number ?? 'unknown number'}">${k.number ?? '?'}<small>${k.color ? SIGNS[k.color] : ''}</small></button>${game.memory !== 'clues' && memory(card, colorsOf(game))}</span>`;
   })}</div>
-      ${chosen && html`<p class="could">Can be ${chosen.colors.map((c) => html`<span class="pip ${c}">${SIGNS[c]}</span>`)} and ${chosen.numbers.join(', ')}</p>
-        ${chosen.clues?.slice(-2).map((c) => html`<p class="hint center clue-by">${nameOf(players, c.by)}: ${c.kind === 'color' ? SIGNS[c.value] : ''} ${c.kind === 'color' ? c.value : `number ${c.value}`}, ${ago(game.turns - c.turn)}</p>`)}
-        ${mine && html`<div class="cta">
-          <button data-send="${json({ t: 'discard', card: chosen.id })}" ${game.clues === MAX_CLUES ? 'disabled' : ''}>Throw away</button>
-          <button class="primary" data-send="${json({ t: 'play', card: chosen.id })}">Play</button></div>`}`}
+      ${chosen && html`<p class="could">Can be ${chosen.colors.map((c) => colorPip(c))} and ${chosen.numbers.join(', ')}</p>
+        ${chosen.clues?.slice(-2).map((c) => html`<p class="hint center clue-by">${nameOf(players, c.by)}: ${c.kind === 'color' ? SIGNS[c.value] : ''} ${c.kind === 'color' ? c.value : numberHint(c)}, ${ago(game.turns - c.turn)}</p>`)}
+        ${mine && handButtons(chosen, game)}`}
       ${mine && !chosen && html`<p class="hint center">Tap one of your cards, or give a clue.</p>
         <ul class="turn-ways"><li><b>Clue</b>−1 :idea:</li><li><b>Play</b>must fit, or −1 :bomb:</li><li><b>Throw away</b>+1 :idea:</li></ul>`}
     </div>`}
@@ -128,7 +176,7 @@ function render({ me, players, game }, local) {
       ${colorsOf(game).map((c) => {
     const gone = game.trash.filter((card) => card.color === c).map((card) => card.number).sort();
     return gone.length > 0 && html`<p><span class="pip ${c}">${SIGNS[c]}</span> ${gone.map((n) =>
-      (gone.filter((x) => x === n).length === COPIES[n] && n > game.fires[c] ? html`<b class="bad">${n}</b> ` : `${n} `))}</p>`;
+      (gone.filter((x) => x === n).length === COPIES[n] && n > game.fires[c] ? lastCopy(n) : copyText(n)))}</p>`;
   })}</details>`}
   </div>`;
 }

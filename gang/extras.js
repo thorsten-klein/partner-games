@@ -2,6 +2,12 @@
 import { html } from '../shared/screen.js';
 import { SUITS, bestHand, compareHands } from './rules.js';
 
+function shareOfWin(order) {
+  if (order > 0) return 1;
+  if (order === 0) return 0.5;
+  return 0;
+}
+
 // Share of all other pairs of cards that are weaker. Equal hands count half.
 export function strength(hand, table) {
   const seen = new Set([...hand, ...table].map((c) => `${c.suit}${c.rank}`));
@@ -12,7 +18,7 @@ export function strength(hand, table) {
   for (let i = 0; i < rest.length; i++) {
     for (let k = i + 1; k < rest.length; k++) {
       const order = compareHands(mine, bestHand([rest[i], rest[k], ...table]));
-      wins += order > 0 ? 1 : order === 0 ? 0.5 : 0;
+      wins += shareOfWin(order);
       all += 1;
     }
   }

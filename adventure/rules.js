@@ -115,15 +115,23 @@ function giveBack(state, dice) {
     else state.pool[die.owner === 'ally' ? turnOf(state) : die.owner].push(die);
   }
 }
+
 function bonusFor(state, id, count = 1) {
   for (let i = 0; i < count && state.bonus > 0; i++) {
     state.bonus -= 1;
     state.pool[id].push({ id: state.nextDie++, owner: 'bonus', value: 1 });
   }
 }
+
+function freeRank(d, state) {
+  if (d.owner === 'bonus') return 1000;
+  if (d.owner === 'ally') return 500;
+  return state.pool[d.owner].length;
+}
+
 // Which die goes first if the enemies take one: a bonus die, then an ally die, then one of the player with the most dice.
 const cheapest = (state, dice) => {
-  const free = (d) => (d.owner === 'bonus' ? 1000 : d.owner === 'ally' ? 500 : state.pool[d.owner].length);
+  const free = (d) => freeRank(d, state);
   return [...dice].sort((a, b) => free(b) - free(a))[0];
 };
 
@@ -132,6 +140,7 @@ function stone(state, land) {
   state.news.push(['stone', land]);
   if (state.stones.length >= state.goal) end(state, true, 'stones');
 }
+
 function end(state, won, reason) { state.phase = 'over'; state.won = won; state.reason = reason; state.ask = []; }
 
 function hurt(state, land, n) {
@@ -251,6 +260,7 @@ function passOn(state, from) {
   if (owners.size > 1) return state.ask.push({ t: 'pass', from });
   return moveOn(state, from, at[from][0].id);
 }
+
 function moveOn(state, from, id) {
   const at = state.lands.desert;
   const die = at[from].find((d) => d.id === id);
@@ -302,6 +312,7 @@ function claimRow(state) {
 }
 // Ice cave, side B
 export const fullLines = (at) => LINES.filter(([line]) => line.every((c) => at.cells[c]));
+
 function claimLines(state) {
   const at = state.lands.cave;
   const full = fullLines(at);
@@ -317,7 +328,9 @@ function claimLines(state) {
   if (gifts.includes('free') && state.vortex.length) state.ask.push({ t: 'free' });
   if (heal) askHeal(state, heal);
 }
+
 function askKill(state) { if (state.foes.length) state.ask.push({ t: 'kill' }); }
+
 function askHeal(state, n) { if (LANDS.some((land) => state.damage[land])) state.ask.push({ t: 'heal', n }); }
 
 // ---- Enemies ----
@@ -357,6 +370,7 @@ function taken(state, land) {
   const help = (die) => CHAINS.filter((chain, i) => !at.done.includes(i) && chain.includes(at.cells.indexOf(die))).length;
   return [...dice].sort((a, b) => help(a) - help(b)).slice(0, 2).map(clear);
 }
+
 function strike(state, land) {
   if (state.phase === 'over') return;
   const dice = taken(state, land);
@@ -364,11 +378,19 @@ function strike(state, land) {
   state.vortex.push(...dice);
   state.news.push(['lost', land, dice.length]);
 }
+
+function landsOf(face) {
+  if (face === 'all') return LANDS;
+  if (face === 'none') return [];
+  return [face];
+}
+
 function rollLand(state, random) {
   const face = [...LANDS, 'all', 'none'][Math.floor(random() * 6)];
   state.news.push(['face', face]);
-  return face === 'all' ? LANDS : face === 'none' ? [] : [face];
+  return landsOf(face);
 }
+
 function attack(state, foe, random) {
   if (state.phase === 'over') return;
   state.news.push(['attack', foe.kind]);
@@ -382,6 +404,7 @@ function attack(state, foe, random) {
     }
   } else strike(state, FOES[foe.kind][1]);
 }
+
 function dragon(state, number) {
   const gone = [];
   const sift = (list) => { const keep = list.filter((d) => d.value !== number); gone.push(...list.filter((d) => d.value === number)); return keep; };
@@ -422,6 +445,7 @@ function reveal(state, random) {
   if (state.turn === 0) state.round += 1;
   startTurn(state);
 }
+
 function startTurn(state) {
   Object.assign(state, { phase: 'start', used: false, rolled: [], ask: [] });
   if (state.order.every((id) => !state.pool[id].length)) end(state, false, 'dice');
@@ -431,6 +455,7 @@ function beat(state, foe) {
   state.foes.splice(state.foes.indexOf(foe), 1);
   state.news.push(['beaten', foe.kind]);
 }
+
 function checkFoe(state, foe) {
   const me = turnOf(state);
   const total = sum(foe.dice);

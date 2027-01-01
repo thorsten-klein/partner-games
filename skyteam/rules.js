@@ -163,6 +163,12 @@ export function canPlace(state, role, id, value, extra = null) {
   return true;
 }
 
+function stepsFor(state) {
+  if (state.speed <= lowMark(state)) return 0;
+  if (state.speed <= highMark(state)) return 1;
+  return 2;
+}
+
 function apply(state, s, value, random) {
   state.news = [];
   const both = (name) => {
@@ -188,7 +194,7 @@ function apply(state, s, value, random) {
       if (state.fuel < 0) return crash(state, 'fuel');
     }
     if (state.round === ROUNDS) return; // the last round is about the brakes
-    const steps = state.speed <= lowMark(state) ? 0 : state.speed <= highMark(state) ? 1 : 2;
+    const steps = stepsFor(state);
     state.news = [`moved-${steps}`];
     for (let i = 0; i < steps; i++) {
       if (state.planes[state.position]) return crash(state, 'collision');
@@ -228,6 +234,16 @@ function advance(state, random) {
   else endRound(state, random);
 }
 
+function failReason(state) {
+  if (state.planes.some(Boolean)) return 'traffic';
+  if (switched(state, 'gear') < 3 || switched(state, 'flaps') < 4) return 'switches';
+  if (state.axis !== 0) return 'tilted';
+  if (state.tokens.length) return 'trainee';
+  if (has(state, 'ice') && switched(state, 'ice') < 8) return 'ice';
+  if (state.speed > brakeMark(state)) return 'fast';
+  return null;
+}
+
 function endRound(state, random) {
   for (const name of ['axis', 'engine']) {
     if (!state.placed[`${name}-p`] || !state.placed[`${name}-c`]) return crash(state, 'missing');
@@ -238,12 +254,7 @@ function endRound(state, random) {
   }
   const last = state.planes.length - 1;
   if (state.round === ROUNDS) {
-    const fail = state.planes.some(Boolean) ? 'traffic'
-      : switched(state, 'gear') < 3 || switched(state, 'flaps') < 4 ? 'switches'
-        : state.axis !== 0 ? 'tilted'
-          : state.tokens.length ? 'trainee'
-            : has(state, 'ice') && switched(state, 'ice') < 8 ? 'ice'
-              : state.speed > brakeMark(state) ? 'fast' : null;
+    const fail = failReason(state);
     if (fail) return crash(state, fail);
     state.phase = 'over';
     state.won = true;
@@ -253,8 +264,13 @@ function endRound(state, random) {
   startRound(state, random);
 }
 
+function roleToAct(state) {
+  if (state.trade) return other(state.trade.role);
+  return state.held?.role ?? (state.bonus ? 'copilot' : state.turn);
+}
+
 // Who has to do something now?
-export const toAct = (state) => (state.trade ? other(state.trade.role) : state.held?.role ?? (state.bonus ? 'copilot' : state.turn));
+export const toAct = (state) => roleToAct(state);
 
 function put(state, role, id, value, extra) {
   if (!canPlace(state, role, id, value, extra)) return 'This die does not fit there.';
@@ -396,6 +412,13 @@ export function viewFor(state, player, now = Date.now()) {
 // How high and how far away is the plane, and how should it be?
 // The plan is a straight line: from 6000 ft at the start down to the airport in round 7.
 export const START_HEIGHT = 6000; // ft
+
+function timeState(behind) {
+  if (Math.abs(behind) < 1) return 'good';
+  if (behind > 0) return 'late';
+  return 'early';
+}
+
 export function flightPlan({ round, speed, position, planes }) {
   const all = planes.length - 1;
   const now = Math.min(ROUNDS, speed === null ? round : round + 1); // after the engines, the plane is on its new space
@@ -407,6 +430,6 @@ export function flightPlan({ round, speed, position, planes }) {
     distance,
     planHeight: Math.round((START_HEIGHT * distance) / all / 100) * 100,
     planDistance: Math.round(all * left),
-    state: Math.abs(behind) < 1 ? 'good' : behind > 0 ? 'late' : 'early',
+    state: timeState(behind),
   };
 }

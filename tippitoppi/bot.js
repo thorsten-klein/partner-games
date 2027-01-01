@@ -16,6 +16,12 @@ function outlook(piles, jobs) {
   }, 0);
 }
 
+function pileWords(best, equal) {
+  if (best.done) return null;
+  if (equal.length === 2) return ['I had to decide between two equal moves, a 50:50 chance.'];
+  return ['No task done yet, but now more cards can finish one.'];
+}
+
 export function think(view, me, { random }) {
   if (view.over || !view.hand) return null;
   const moves = view.hand.flatMap((card) => view.piles.map((top, pile) => ({ card, pile })).filter(({ pile }) => fits(card, view.piles[pile])));
@@ -40,8 +46,6 @@ export function think(view, me, { random }) {
   const best = equal[Math.floor(random() * equal.length)];
   return {
     action: { t: 'play', card: best.card.id, pile: best.pile },
-    say: best.done ? null
-      : equal.length === 2 ? ['I had to decide between two equal moves, a 50:50 chance.']
-        : ['No task done yet, but now more cards can finish one.'],
+    say: pileWords(best, equal),
   };
 }

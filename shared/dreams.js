@@ -27,6 +27,22 @@ export const dream = (n) => drawn(n).picture;
 // What everybody can see on the picture. The first ones are the biggest.
 export const inDream = (n) => drawn(n).seen;
 
+function waveLine(i, line) {
+  return html`<path d="M-5 ${90 + i * 8}q8-5 16 0t16 0 16 0 16 0 16 0 16 0" fill="none" stroke="${line}" stroke-width="1.2" opacity="${0.7 - i * 0.12}"/>`;
+}
+
+function roofTile(i) {
+  return html`<path d="M${(i % 6) * 15 + (i > 5 ? 7 : 0)} ${i > 5 ? 103 : 86}h8l${(i % 6) - 2} 17h-9z" fill="#2a2140"/>`;
+}
+
+function shelfLine(lx, i, ly) {
+  return html`<path d="M${lx - 3 + ((20 - lx + 3) * (i + 1)) / 7} ${ly + 10 + ((82 - ly) * (i + 1)) / 7}h6.500"/>`;
+}
+
+function stripeLine(x, i) {
+  return html`<path d="M${x} 0V${22 + i * 5}"/>`;
+}
+
 // The view is 90 x 120.
 function draw(n) {
   const random = seeded(n * 7919 + 13);
@@ -51,9 +67,9 @@ function draw(n) {
   if (land === 0) parts.push(html`<path d="M0 88q22-12 45-3t45-5v40H0z" fill="${ground}"/>`);
   if (land === 1) {
     parts.push(html`<rect y="86" width="90" height="34" fill="${sky[1]}"/>${[0, 1, 2, 3].map((i) =>
-      html`<path d="M-5 ${90 + i * 8}q8-5 16 0t16 0 16 0 16 0 16 0 16 0" fill="none" stroke="${line}" stroke-width="1.2" opacity="${0.7 - i * 0.12}"/>`)}`);
+      waveLine(i, line))}`);
   }
-  if (land === 2) parts.push(html`<path d="M0 86h90v34H0z" fill="#f4eee0"/>${Array.from({ length: 12 }, (_, i) => html`<path d="M${(i % 6) * 15 + (i > 5 ? 7 : 0)} ${i > 5 ? 103 : 86}h8l${(i % 6) - 2} 17h-9z" fill="#2a2140"/>`)}`);
+  if (land === 2) parts.push(html`<path d="M0 86h90v34H0z" fill="#f4eee0"/>${Array.from({ length: 12 }, (_, i) => roofTile(i))}`);
   if (land === 3) parts.push(html`<g fill="#ffffffd9"><ellipse cx="14" cy="100" rx="24" ry="13"/><ellipse cx="46" cy="104" rx="26" ry="15"/><ellipse cx="78" cy="99" rx="22" ry="13"/><rect y="104" width="90" height="16"/></g>`);
   if (land === 4) parts.push(html`<path d="M20 92h50l-9 13-14 12-12-9z" fill="${ground}"/><ellipse cx="45" cy="92" rx="25" ry="4" fill="#8ccf7e"/>`);
   if (land === 5) parts.push(html`<path d="M0 120V112h18v-8h18v-8h18v-8h18v-8h18v40z" fill="${ground}"/>`);
@@ -64,11 +80,11 @@ function draw(n) {
   const [hx, hy, size] = [between(34, 56), between(70, 78), between(34, 44)];
   if (twist === 0) parts.push(put(far, between(20, 70), 46, 24, 180));
   if (twist === 1) parts.push(html`<g stroke="${line}" stroke-width="1.4"><path d="M${lx - 3} ${ly + 10}L20 92M${lx + 3} ${ly + 10}L27 92"/>${[0, 1, 2, 3, 4, 5].map((i) =>
-    html`<path d="M${lx - 3 + ((20 - lx + 3) * (i + 1)) / 7} ${ly + 10 + ((82 - ly) * (i + 1)) / 7}h6.500"/>`)}</g>`);
+    shelfLine(lx, i, ly))}</g>`);
   if (twist === 2) parts.push(Array.from({ length: 9 }, () => put(thing, between(6, 84), between(8, 74), between(6, 10), between(-60, 60))));
   if (twist === 3) parts.push(put(far, between(16, 74), 62, 16), put(far, between(16, 74), 66, 10));
   if (twist === 4) parts.push(html`<path d="M62 86V52a9 9 0 0 1 18 0v34z" fill="#fff3c4"/><path d="M62 86V52a9 9 0 0 1 9-9v43z" fill="#7a3b2a"/>`);
-  if (twist === 5) parts.push(html`<g stroke="${line}" stroke-width=".7">${[14, 32, 50, 68].map((x, i) => html`<path d="M${x} 0V${22 + i * 5}"/>`)}</g>${[14, 32, 50, 68].map((x, i) => put(any(THINGS), x, 26 + i * 5, 10))}`);
+  if (twist === 5) parts.push(html`<g stroke="${line}" stroke-width=".7">${[14, 32, 50, 68].map((x, i) => stripeLine(x, i))}</g>${[14, 32, 50, 68].map((x, i) => put(any(THINGS), x, 26 + i * 5, 10))}`);
   if (twist === 6) parts.push(html`<path d="M45 120C20 100 80 84 40 70S62 48 ${lx} ${ly + 8}" fill="none" stroke="${line}" stroke-width="3" stroke-dasharray="1 5" stroke-linecap="round"/>`);
   if (twist === 7) parts.push(html`<ellipse cx="${hx}" cy="${hy + 24}" rx="26" ry="7" fill="#0006"/>`, put(hero, hx, hy + 34, size * 0.6, 180, 0.35));
 

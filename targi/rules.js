@@ -127,6 +127,7 @@ function takeGoods(state, id, index) {
   state.pick += any;
   state.news = { id, goods: index };
 }
+
 function gain(state, id, good, count) {
   state.box[id][good] += count + (has(state.rows[id], 'more', (p) => p.good === good) ? 1 : 0);
 }
@@ -182,6 +183,12 @@ function useMiddle(state, id, cell, random) {
 
 const isBusy = (state) => state.offer !== null || state.pick > 0;
 
+function goodsNeeded(get, state, id) {
+  if (get === 'g') return 3;
+  if (has(state.rows[id], 'trade')) return 1;
+  return 2;
+}
+
 function actTurn(state, id, action, random) {
   const box = state.box[id];
   if (state.pick) {
@@ -207,7 +214,7 @@ function actTurn(state, id, action, random) {
   if (state.trading) {
     if (action.t === 'swap') {
       const { give, get } = action;
-      const needs = get === 'g' ? 3 : has(state.rows[id], 'trade') ? 1 : 2;
+      const needs = goodsNeeded(get, state, id);
       if (!EQUAL.includes(give) || ![...EQUAL, 'g'].includes(get) || give === get) return 'Pick what you give and what you get.';
       if (box[give] < needs) return `You need ${needs} of them.`;
       box[give] -= needs;
@@ -332,12 +339,18 @@ export function score(rows, box) {
   return { ...parts, total: parts.tokens + parts.cards + parts.powers + parts.rows };
 }
 
+function winnerOf(diff, a, b) {
+  if (diff > 0) return a;
+  if (diff < 0) return b;
+  return null;
+}
+
 function finish(state) {
   state.phase = 'over';
   const [a, b] = state.players;
   const scores = Object.fromEntries(state.players.map((id) => [id, score(state.rows[id], state.box[id])]));
   const diff = scores[a].total - scores[b].total || state.box[a].g - state.box[b].g || goodsOf(state.box[a]) - goodsOf(state.box[b]);
-  state.result = { scores, winner: diff > 0 ? a : diff < 0 ? b : null };
+  state.result = { scores, winner: winnerOf(diff, a, b) };
 }
 
 export function act(state, player, action, random = Math.random) {

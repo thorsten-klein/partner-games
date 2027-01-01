@@ -20,6 +20,7 @@ export const roomFromUrl = () => {
 export const pause = (tries) => Math.min(2000 * 1.5 ** tries, 30000);
 
 let library = null;
+
 function loadLibrary() {
   library ??= new Promise((done, fail) => {
     const script = document.createElement('script');

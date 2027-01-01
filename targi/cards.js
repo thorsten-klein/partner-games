@@ -8,9 +8,15 @@ export const SYMBOLS = {
 };
 
 const take = (good) => ({ kind: 'take', good, name: GOODS[good][0], text: `Take 1 ${GOODS[good][0].toLowerCase()}.` });
+
+function robberText(gold, points, goods) {
+  if (gold) return `The robber wants ${gold} gold or ${points} points.`;
+  return `The robber wants ${goods} goods or ${points} ${points === 1 ? 'point' : 'points'}.`;
+}
+
 const raid = (goods, points, gold = 0) => ({
   kind: 'raid', name: 'Raid', goods, points, gold,
-  text: gold ? `The robber wants ${gold} gold or ${points} points.` : `The robber wants ${goods} goods or ${points} ${points === 1 ? 'point' : 'points'}.`,
+  text: robberText(gold, points, goods),
 });
 
 // Clockwise. Index 0 is number 1, right of the top left corner.

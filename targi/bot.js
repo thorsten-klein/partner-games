@@ -7,6 +7,20 @@ const GOODS = ['d', 's', 'p'];
 // The points I have now, with a little for goods and gold.
 const points = (rows, box) => score(rows, box).total + box.g * 0.7 + Math.min(10, goodsOf(box)) * 0.28;
 
+function rowPlan(row, same, fresh, kinds) {
+  if (!row.length) return 0.4;
+  if (same) return 0.5 * row.length;
+  if (fresh) return 0.3 * row.length;
+  if (kinds.size === 1 || kinds.size === row.length) return -0.5 * row.length;
+  return 0;
+}
+
+function earlyBonus(power, count) {
+  if (power && ['less', 'more', 'trade', 'noble', 'safe'].includes(power.id)) return Math.max(0, 1.6 - count * 0.18);
+  if (power) return 0.6;
+  return 0;
+}
+
 // The best row for a card, and what it is worth.
 function bestLay(view, me, card, noble = false) {
   const [rows, box] = [view.rows[me], view.box[me]];
@@ -23,17 +37,25 @@ function bestLay(view, me, card, noble = false) {
     const same = kinds.size === 1 && kinds.has(symbol);
     const fresh = !kinds.has(symbol) && kinds.size === row.length;
     // Rows of one kind give 4 points, rows of four kinds give 2.
-    const plan = !row.length ? 0.4 : same ? 0.5 * row.length : fresh ? 0.3 * row.length : kinds.size === 1 || kinds.size === row.length ? -0.5 * row.length : 0;
+    const plan = rowPlan(row, same, fresh, kinds);
     const gain = points(rows.map((r, k) => (k === i ? [...r, card] : r)), after) - points(rows, box);
-    const early = power && ['less', 'more', 'trade', 'noble', 'safe'].includes(power.id) ? Math.max(0, 1.6 - count * 0.18) : power ? 0.6 : 0;
+    const early = earlyBonus(power, count);
     const value = gain + plan + early + 1.2; // a card also brings the end closer
     if (!best || value > best.value) best = { row: i, value };
   });
   return best;
 }
 
+function goodValue(g, view, me) {
+  if (g === 'v') return 1;
+  if (g === 'g') return 1.6;
+  if (g === 'any') return 0.95;
+  if (view.box[me][g] < 2) return 1;
+  return 0.7;
+}
+
 const goodsValue = (view, me, index) => Object.entries(GOODS_CARDS[index]).reduce((n, [g, k]) => n
-  + k * (g === 'v' ? 1 : g === 'g' ? 1.6 : g === 'any' ? 0.95 : view.box[me][g] < 2 ? 1 : 0.7), 0);
+  + k * goodValue(g, view, me), 0);
 
 function cellValue(view, me, cell) {
   const c = view.middle[cell];
@@ -42,14 +64,28 @@ function cellValue(view, me, cell) {
   if (c.kind === 'goods') return goodsValue(view, me, c.card);
   return bestLay(view, me, c.card)?.value ?? (view.hand === null ? 0.8 : 0.1);
 }
+
+function smithValue(box) {
+  if (box.g >= 2) return 1.7;
+  if (box.g) return 0.5;
+  if (GOODS.some((g) => box[g] >= 4)) return 1.6;
+  return 0.3;
+}
+
 function borderValue(view, me, i) {
   const { kind, good } = BORDER[i];
   const box = view.box[me];
   if (kind === 'take') return box[good] < 2 ? 1 : 0.7;
   if (kind === 'noble') return view.hand === null ? 0 : bestLay(view, me, view.hand, true)?.value ?? 0.3;
-  if (kind === 'smith') return box.g >= 2 ? 1.7 : box.g ? 0.5 : GOODS.some((g) => box[g] >= 4) ? 1.6 : 0.3;
+  if (kind === 'smith') return smithValue(box);
   if (kind === 'trader') return GOODS.some((g) => box[g] >= 3) ? 1 : 0.4;
   return { caravan: 1.5, tribe: 1.3, mirage: 0.4 }[kind] ?? 0;
+}
+
+function goodCost(g, box) {
+  if (g === 'g') return 0.7;
+  if (goodsOf(box) > 7) return 0.2;
+  return 0.45;
 }
 
 export function think(view, me, { random }) {
@@ -127,7 +163,7 @@ export function think(view, me, { random }) {
     }
     if (kind === 'tribe') return { action: { t: 'use', border } };
     if (kind === 'smith') {
-      const value = ([g, n, v]) => v - n * (g === 'g' ? 0.7 : goodsOf(box) > 7 ? 0.2 : 0.45);
+      const value = ([g, n, v]) => v - n * goodCost(g, box);
       const deal = smithDeals(box).sort((a, b) => value(b) - value(a))[0];
       return { action: deal && value(deal) > 0 ? { t: 'use', border, deal } : { t: 'use', border, skip: true } };
     }

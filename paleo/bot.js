@@ -6,6 +6,12 @@ import { blocked, helpersOf, nightCost, people, strength } from './rules.js';
 const SKILL = 'You need more skills.';
 const TOOL_ORDER = ['raft', 'hatchet', 'bow', 'axe', 'spear', 'lamp', 'torch', 'needle', 'charm'];
 
+function moodValue(o, view) {
+  if (o.turn === 'angry' && view.mood === 'friendly') return -6;
+  if (o.turn === 'friendly' && view.mood === 'angry') return 7;
+  return 0;
+}
+
 function worth(view, o) {
   const g = { ...o.gain };
   const night = nightCost(view);
@@ -15,7 +21,7 @@ function worth(view, o) {
   const spent = o.cost ?? {};
   // Things of the packs: take them as long as there are few.
   const special = ['grain', 'trap', 'glass', 'egg'].reduce((n, s) => n + (g[s] ?? 0) * ((view.camp[s] ?? 0) < 4 ? 3 : 0.4) - (spent[s] ?? 0) * 1.5, 0);
-  const mood = o.turn === 'angry' && view.mood === 'friendly' ? -6 : o.turn === 'friendly' && view.mood === 'angry' ? 7 : 0;
+  const mood = moodValue(o, view);
   return special + mood + (g.hit ?? 0) * (view.quests?.beast ? 20 : 0) + (g.saved ?? 0) * (view.quests?.rescue ? 15 : 0) + (g.guard ?? 0) * (view.guards < 3 ? 1.5 : 0.5) + (o.join ? 2 : 0) + (g.paint ?? 0) * 40 + (g.food ?? 0) * (hungry ? 2.6 : 0.5) + (g.wood ?? 0) * wood + (g.stone ?? 0) * (view.camp.stone < 2 + Math.max(1, night.stone) ? 1.6 : 0.7)
     + (g.fur ?? 0) * (view.camp.fur < night.fur * 2 ? 1.8 : 0.5) + (g.person ?? 0) * (hungry ? 0.5 : 3) + (g.idea ?? 0) * 1.5 + (g.dream ?? 0) * 3
     + (g.heal ?? 0) * 0.3 + (g.craft ?? 0) * (view.camp.wood + view.camp.stone > 1 ? 2 : 0) - (o.discard ?? 0) * 0.8

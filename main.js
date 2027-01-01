@@ -90,16 +90,29 @@ function withYou(players, me) {
   return players.map((p) => (p.id === me ? { ...p, name: tr(`${p.name} (You)`), plain: p.name } : p));
 }
 
+function doneStyle(done, who) {
+  if (done === true) return `${who}::before{display:block}`;
+  if (done === false) return `${who}{opacity:.5;filter:grayscale(1)}`;
+  return '';
+}
+
+function presenceNote(p) {
+  if (p.gone) return ' (free place)';
+  if (p.online) return '';
+  return ' (offline)';
+}
+
 function showCrew(players, tag = () => '', decided = () => null) {
   keepNames(players);
   decidedStyle.textContent = players.map((p) => [`[data-who="${CSS.escape(p.id)}"]`, decided(p.id)])
-    .map(([who, done]) => (done === true ? `${who}::before{display:block}` : done === false ? `${who}{opacity:.5;filter:grayscale(1)}` : '')).join('');
+    .map(([who, done]) => doneStyle(done, who)).join('');
   $('crew').replaceChildren(...players.map((p) => who(p.id, el('span', { className: p.online ? 'chip' : 'chip away' },
     badge(players, p),
-    el('span', { textContent: `${p.plain ?? p.name}${p.gone ? ' (free place)' : p.online ? '' : ' (offline)'}` }),
+    el('span', { textContent: `${p.plain ?? p.name}${presenceNote(p)}` }),
     ...(p.plain ? [el('b', { className: 'you', textContent: '(You)' })] : []),
     ...(tag(p.id) ? [el('small', { textContent: tag(p.id) })] : [])))));
 }
+
 function who(id, node) {
   node.dataset.who = id;
   return node;
@@ -148,6 +161,14 @@ function ruleField({ name, label, hint, choices, preset, many }, players, value,
   return field;
 }
 
+function rulesNote(fixed) {
+  if (app.setRule) {
+    if (fixed) return 'Grey rules can only change before a new game.';
+    return 'You can change these rules now.';
+  }
+  return 'Only the host can change these rules.';
+}
+
 // The rules of the running game. Only the host changes them, and only those with `live`.
 function gameRules() {
   if (!latest || !table) return [];
@@ -165,7 +186,7 @@ function gameRules() {
   };
   const fixed = module.options.some((o) => !o.live);
   return [el('h3', { textContent: 'This game' }),
-    el('p', { className: 'hint', textContent: app.setRule ? (fixed ? 'Grey rules can only change before a new game.' : 'You can change these rules now.') : 'Only the host can change these rules.' }),
+    el('p', { className: 'hint', textContent: rulesNote(fixed) }),
     ...module.options.map(field), el('h3', { textContent: 'Extra help' }), ...switches(module).map(field), el('h3', { textContent: 'This device' })];
 }
 
@@ -222,11 +243,13 @@ async function showSettings() {
 }
 
 const inFull = () => document.fullscreenElement ?? document.webkitFullscreenElement;
+
 function toggleFull() {
   const page = document.documentElement;
   if (inFull()) (document.exitFullscreen ?? document.webkitExitFullscreen).call(document);
   else (page.requestFullscreen ?? page.webkitRequestFullscreen).call(page);
 }
+
 function drawFull() {
   $('fullscreen').innerHTML = iconSvg(inFull() ? 'small' : 'full');
 }
@@ -245,6 +268,7 @@ $('settings').addEventListener('click', showSettings);
 $('fullscreen').addEventListener('click', toggleFull);
 document.addEventListener('fullscreenchange', drawFull);
 document.addEventListener('webkitfullscreenchange', drawFull);
+
 function listOfGames() {
   const search = searchField();
   return el('div', {}, search, shelf(el('ul', { className: 'covers' }), GAMES, (info, ...content) => el('li', {}, ...content), playersText, search));
@@ -382,6 +406,13 @@ function closeView() {
 }
 
 // ---- Host: owns the game and talks to all guests ----
+
+function stateNote(p) {
+  if (p.gone) return 'Left, free place';
+  if (p.bot) return 'Computer';
+  if (p.online) return '';
+  return 'Reconnecting…';
+}
 
 function runHost() {
   const saved = readSession(HOST_SESSION);
@@ -653,7 +684,7 @@ function runHost() {
       list.replaceChildren(...players.map((p) => {
         const item = el('li', { className: p.online ? '' : 'away' }, badge(players, p),
           el('span', { textContent: `${p.name}${p.id === HOST ? ' (You)' : ''}` }),
-          el('small', { textContent: p.gone ? 'Left, free place' : p.bot ? 'Computer' : p.online ? '' : 'Reconnecting…' }));
+          el('small', { textContent: stateNote(p) }));
         if (p.id !== HOST && !p.gone) {
           const remove = el('button', { type: 'button', className: 'icon-button', innerHTML: iconSvg('close') });
           remove.setAttribute('aria-label', tr(`Remove ${p.name}`));
@@ -997,6 +1028,12 @@ function runHost() {
 
 // ---- Guest: shows what the host sends ----
 
+function waitingText(msg) {
+  if (msg.next) return `Next game: ${msg.next}`;
+  if (msg.stage === 'menu') return 'The host is choosing a game.';
+  return 'Waiting for more players.';
+}
+
 // `offer` is the host's code. `room` is set instead when the link is a PeerJS room.
 function runGuest(offer, room = null) {
   const makeId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (n) => n.toString(36)).join('');
@@ -1049,8 +1086,7 @@ function runGuest(offer, room = null) {
         $('after').replaceChildren(el('p', { textContent: 'The host starts the next game.' }));
       }
       if (msg.t === 'wait') {
-        const text = msg.next ? `Next game: ${msg.next}` : msg.stage === 'menu'
-          ? 'The host is choosing a game.' : 'Waiting for more players.';
+        const text = waitingText(msg);
         status('You are in!', text);
         showCrew(withYou(msg.players, id));
       }

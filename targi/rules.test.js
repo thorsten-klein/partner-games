@@ -96,6 +96,21 @@ test('placing three figures each leads to the actions', () => {
   assert.deepEqual([state.phase, state.markers.ana], ['act', [7, 8]]);
 });
 
+function raidPayment(view, id, box, random, goods) {
+  if (!view.owed[id].begun && box.v >= 3 && random() < 0.4) return 'v';
+  if (BORDER[view.robber].gold) {
+    if (box.g) return 'g';
+    return 'v';
+  }
+  return goods[0];
+}
+
+function cellValue(cell, rows, box) {
+  if (cell.kind === 'goods') return 2;
+  if (rules.canPay(rules.price(cell.card, rows, box), box)) return 5;
+  return 1;
+}
+
 test('people can play it', (t) => {
   const games = [];
   for (let game = 0; game < 60; game++) {
@@ -106,7 +121,7 @@ test('people can play it', (t) => {
       const rows = view.rows[id];
       const row = rows.findIndex((r) => r.length < 4);
       const goods = ['d', 's', 'p'].sort((a, b) => box[b] - box[a]);
-      if (view.phase === 'raid') return view.owed[id] ? { t: 'pay', with: !view.owed[id].begun && box.v >= 3 && random() < 0.4 ? 'v' : BORDER[view.robber].gold ? (box.g ? 'g' : 'v') : goods[0] } : null;
+      if (view.phase === 'raid') return view.owed[id] ? { t: 'pay', with: raidPayment(view, id, box, random, goods) } : null;
       if (view.players[view.turn] !== id) return null;
       if (view.phase === 'place') {
         const free = BORDER.map((_, i) => i).filter((i) => !rules.canPlace(view, id, i));
@@ -114,7 +129,7 @@ test('people can play it', (t) => {
         const worth = (i) => rules.crossings([...view.figures[id], i]).reduce((n, c) => {
           const cell = view.middle[c];
           if (!cell) return n;
-          return n + (cell.kind === 'goods' ? 2 : rules.canPay(rules.price(cell.card, rows, box), box) ? 5 : 1);
+          return n + cellValue(cell, rows, box);
         }, 0) + (BORDER[i].kind === 'noble' && view.hand !== null ? 3 : 0) + random();
         return { t: 'place', border: free.map((i) => [worth(i), i]).sort((a, b) => b[0] - a[0])[0][1] };
       }

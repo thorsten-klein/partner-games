@@ -199,6 +199,18 @@ function prepare(view, me, own, random) {
   return null;
 }
 
+function wireCost(more, wires) {
+  if (more.gear || more.ray) return 0.12;
+  if (wires.length === 2) return 0.25;
+  return 0;
+}
+
+function missCost(view, danger, lifeCost) {
+  if (view.stable) return 0;
+  if (danger) return 4;
+  return lifeCost;
+}
+
 // All things I can say about the closed wires, with their chances.
 function guesses(view, me, odds, values) {
   const ideas = [];
@@ -211,8 +223,8 @@ function guesses(view, me, odds, values) {
     const hit = (w) => list.reduce((sum, v) => sum + at(w, v), 0);
     const p = Math.min(1, 1 - wires.reduce((all, w) => all * (1 - Math.min(1, hit(w))), 1));
     const red = view.stable ? 0 : wires.reduce((all, w) => all * (at(w, 'red') + (MISSIONS[view.mission - 1].rule === 'deadly' ? at(w, view.cards[0]) : 0)), 1);
-    const cost = (more.gear || more.ray ? 0.12 : wires.length === 2 ? 0.25 : 0) * (p > 0.999 ? 0.3 : 1);
-    const miss = view.stable ? 0 : danger ? 4 : lifeCost;
+    const cost = wireCost(more, wires) * (p > 0.999 ? 0.3 : 1);
+    const miss = missCost(view, danger, lifeCost);
     ideas.push({ value, wires: wires.map((w) => w.id), p, red, good: p - (1 - p) * miss - red * 3 - cost, to: stand.owner, ...more });
   };
   for (const stand of view.stands.filter((s) => s.owner !== me)) {
@@ -270,6 +282,14 @@ function gearNow(view, me, own, best) {
   }
   if (open.has(9) && !view.stable && (best.red > 0.02 || best.p < 0.5)) return use(9, {}, 'This is risky, so I use the stabilizer.');
   return null;
+}
+
+function cutWords(gear, ray, percent, best, value, wires, other) {
+  if (gear || ray) return ['With this tool the chance is {0} %.', percent];
+  if (best.p > 1 - EPS) return ['This wire must be {0}. Nothing else is possible.', value];
+  if (wires.length === 2) return ['I use my double detector for {0}. The chance is about {1} %.', value, percent];
+  if (other && percent === 50) return ['I had to decide between two wires, and had a 50:50 chance.'];
+  return ['I look for {0}. The chance is {1} %.', value, percent];
 }
 
 export function think(view, me, { memory, random, now }) {
@@ -357,10 +377,6 @@ export function think(view, me, { memory, random, now }) {
   const { value, wires, gear, ray, value2 } = best;
   return {
     action: { t: 'cut', value, wires, ...(gear && { gear }), ...(ray && { ray, value2 }) },
-    say: gear || ray ? ['With this tool the chance is {0} %.', percent]
-      : best.p > 1 - EPS ? ['This wire must be {0}. Nothing else is possible.', value]
-        : wires.length === 2 ? ['I use my double detector for {0}. The chance is about {1} %.', value, percent]
-          : other && percent === 50 ? ['I had to decide between two wires, and had a 50:50 chance.']
-            : ['I look for {0}. The chance is {1} %.', value, percent],
+    say: cutWords(gear, ray, percent, best, value, wires, other),
   };
 }

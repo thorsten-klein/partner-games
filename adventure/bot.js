@@ -16,6 +16,14 @@ function copyOf(x) {
 }
 const combos = (list, n) => (n === 0 ? [[]] : list.flatMap((x, i) => combos(list.slice(i + 1), n - 1).map((rest) => [x, ...rest])));
 
+function partDone(side, at) {
+  if (side === 'A') {
+    if (at.stones < THORNS.length) return at.path.length / THORNS[at.stones];
+    return 0;
+  }
+  return (at.left.length + at.right.length) / 8;
+}
+
 // How far a land is on the way to its next stone, from 0 to 1.
 function progress(view, land) {
   const at = view.lands[land];
@@ -27,7 +35,7 @@ function progress(view, land) {
     const all = [2, 3, 4].map((v) => ([0, 3, 7][at.level[v]] + at.parts[v].length) / 12);
     return Math.max(...all) + all.reduce((a, b) => a + b, 0) * 0.25;
   }
-  if (land === 'forest') return side === 'A' ? (at.stones < THORNS.length ? at.path.length / THORNS[at.stones] : 0) : (at.left.length + at.right.length) / 8;
+  if (land === 'forest') return partDone(side, at);
   return side === 'A' ? at.row.length / 6 : LINES.reduce((n, [line]) => n + (line.filter((c) => at.cells[c]).length / line.length) ** 2, 0) / 5;
 }
 const guards = (view, land) => {
@@ -41,6 +49,13 @@ const guards = (view, land) => {
 
 // What counts how much. Found by letting many games play.
 export const WEIGHTS = { stone: 105, task: 64, cave: 20, curve: 1.5, damage: 130, edge: 70, empty: 5, threat: 7, guarded: 3, low: 22, middle: 20, high: 18, hit: 1.1, free: 7, rolled: 9, lost: 3.2, counter: 2.2, few: 12 };
+
+function edgeBonus(left, w) {
+  if (left === 1) return w.edge;
+  if (left === 2) return w.edge / 3;
+  return 0;
+}
+
 export function rate(view, w = WEIGHTS) {
   if (view.phase === 'over') return view.won ? 10000 : -10000;
   let value = view.stones.length * w.stone;
@@ -49,7 +64,7 @@ export function rate(view, w = WEIGHTS) {
     const limit = TRACK - view.lost[land];
     const left = limit - view.damage[land];
     const near = view.damage[land] / limit;
-    value -= w.damage * near ** 2 + (left === 1 ? w.edge : left === 2 ? w.edge / 3 : 0);
+    value -= w.damage * near ** 2 + edgeBonus(left, w);
     // An empty land gets hurt by each attack.
     const foes = view.foes.filter((f) => FOES[f.kind][1] === land || f.kind === 'phantom').length;
     if (!guards(view, land)) value -= (w.empty + w.threat * foes) * (1 + near * 2);
@@ -146,6 +161,7 @@ const best = (view, me, moves, random) => moves.map((action) => ({ action, value
 // It stops after `ms`, so a slow phone does not freeze.
 export const LOOK = { moves: 6, times: 8, ms: 150 };
 const CARDS = Object.keys(FOES).slice(0, 12);
+
 function playOn(view, me, action, random) {
   const copy = copyOf(view);
   // The next card is a secret, so any enemy can come.
@@ -159,6 +175,7 @@ function playOn(view, me, action, random) {
   if (copy.phase === 'enemy' && copy.turn === turn) act(copy, me, { t: 'enemy' }, random);
   return rate(copy);
 }
+
 function lookAhead(view, me, moves, random) {
   const top = moves.map((action) => ({ action, value: tryOut(view, me, action) + random() * 0.01 }))
     .filter((m) => m.value > -Infinity).sort((a, b) => b.value - a.value).slice(0, LOOK.moves);

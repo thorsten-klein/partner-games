@@ -79,6 +79,12 @@ test('missions have the right wires', () => {
   assert.equal(state.stands.length, 4);
 });
 
+function seenSize(w) {
+  if (w.cut) return w.size;
+  if (typeof w.info === 'number') return w.info;
+  return null;
+}
+
 // Thinks like a careful player: wires are sorted, so neighbors limit each other.
 function think(view, id) {
   const mine = view.stands.filter((s) => s.owner === id);
@@ -107,7 +113,7 @@ function think(view, id) {
     : total(value) - (view.cut[value] ?? 0) - open.filter((w) => w.value === value).length);
   let best = null;
   for (const stand of view.stands.filter((s) => s.owner !== id)) {
-    const known = stand.wires.map((w) => (w.cut ? w.size : typeof w.info === 'number' ? w.info : null));
+    const known = stand.wires.map((w) => seenSize(w));
     stand.wires.forEach((wire, i) => {
       if (wire.cut) return;
       const low = known.slice(0, i).findLast((s) => s !== null) ?? 0;

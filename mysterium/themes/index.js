@@ -21,6 +21,11 @@ const drawn = {
   cardEye: (kind, i) => seeDrawing([CARDS[kind][i][0].replaceAll(':', '')]),
 };
 
+function faceOf(own, kind, theme, i) {
+  if (own(kind)) return html`<span class="my-face photo ${FOLDERS[kind] === 'object' ? 'upright' : ''}">${theme.picture(FOLDERS[kind], i)}${own(kind)[i].name}</span>`;
+  return drawn.face(kind, i);
+}
+
 function painted(theme) {
   const own = (kind) => theme.cards[FOLDERS[kind]];
   const { vision } = theme.cards;
@@ -31,7 +36,7 @@ function painted(theme) {
     picture: vision ? (n) => theme.picture('vision', n) : drawn.picture,
     eye: vision ? (n) => seeCard(vision[n]) : drawn.eye,
     name: (kind, i) => own(kind)?.[i].name ?? drawn.name(kind, i),
-    face: (kind, i) => (own(kind) ? html`<span class="my-face photo ${FOLDERS[kind] === 'object' ? 'upright' : ''}">${theme.picture(FOLDERS[kind], i)}${own(kind)[i].name}</span>` : drawn.face(kind, i)),
+    face: (kind, i) => faceOf(own, kind, theme, i),
     cardEye: (kind, i) => (own(kind) ? seeCard(own(kind)[i]) : drawn.cardEye(kind, i)),
   };
 }
@@ -45,4 +50,11 @@ export const choices = [...Object.entries(THEMES).filter(([, { label }]) => labe
 // Older saved games have no theme.
 // Own pictures are only in older saved games, and only as visions. Persons, places and items are painted ones.
 const own = { ...THEMES.manor, picture: ownPicture, eye: drawn.eye };
-export const lookOf = ({ own: isOwn, theme }) => (theme === 'own' ? own : isOwn ? { ...drawn, picture: ownPicture } : THEMES[theme] ?? drawn);
+
+function lookFor(theme, isOwn) {
+  if (theme === 'own') return own;
+  if (isOwn) return { ...drawn, picture: ownPicture };
+  return THEMES[theme] ?? drawn;
+}
+
+export const lookOf = ({ own: isOwn, theme }) => lookFor(theme, isOwn);

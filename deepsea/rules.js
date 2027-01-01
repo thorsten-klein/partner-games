@@ -49,9 +49,17 @@ function drawTasks(plan, seats, random) {
     }
   }
 }
+
+function cardsNeeded(kind, arg, what) {
+  if (kind === 'exact' || kind === 'least') return arg[what] ?? 0;
+  if (kind === 'win' && arg.includes(what)) return 4;
+  return 0;
+}
+
 // Two tasks that can never both be done, no matter who takes them.
 // There are only four submarines and four cards of each number, and one can hold them only once.
-const needs = ({ kind, arg }, what) => (kind === 'exact' || kind === 'least' ? arg[what] ?? 0 : kind === 'win' && arg.includes(what) ? 4 : 0);
+const needs = ({ kind, arg }, what) => cardsNeeded(kind, arg, what);
+
 function clash(a, b) {
   return ['rocket', 9].some((what) => needs(a, what) && needs(b, what) && needs(a, what) + needs(b, what) > 4 && [a, b].some((t) => t.kind === 'exact'));
 }
@@ -69,12 +77,30 @@ function deal(players, random) {
   players.forEach((id) => sortHand(hands[id]));
   return { hands, columns };
 }
+
+function isTooHard(kind, has, arg) {
+  if (kind === 'onlysub') return has(arg, 4) || has(1, 2, 3);
+  if (kind === 'exact' && arg.rocket) {
+    if (arg.rocket === 2) return has(2, 3, 4);
+    return has(1, 2, 3, 4);
+  }
+  return false;
+}
+
 // Some submarine tasks are impossible if one hand has too many of them.
 function badDeal({ hands, columns }, tasks) {
   const all = [...Object.values(hands), ...(columns ? [columns.flatMap((c) => [c.up, c.down])] : [])];
   const has = (...list) => all.some((hand) => list.every((n) => hand.includes(`rocket-${n}`)));
-  return tasks.some(({ kind, arg }) => (kind === 'onlysub' ? has(arg, 4) || has(1, 2, 3)
-    : kind === 'exact' && arg.rocket ? (arg.rocket === 2 ? has(2, 3, 4) : has(1, 2, 3, 4)) : false));
+  return tasks.some(({ kind, arg }) => isTooHard(kind, has, arg));
+}
+
+function sonarFor(plan, dice) {
+  if (plan.sonar === 'terrain') {
+    if (dice < 4) return 'normal';
+    if (dice < 7) return 'currents';
+    return 'rapture';
+  }
+  return plan.sonar ?? 'normal';
 }
 
 export function newGame({ players, mission = 1, timed = false, random = Math.random }) {
@@ -86,7 +112,7 @@ export function newGame({ players, mission = 1, timed = false, random = Math.ran
   const { hands, columns } = cards;
   const captain = players.find((id) => hands[id].includes(CAPTAIN_CARD));
   const dice = 1 + Math.floor(random() * 9);
-  const sonar = plan.sonar === 'terrain' ? (dice < 4 ? 'normal' : dice < 7 ? 'currents' : 'rapture') : plan.sonar ?? 'normal';
+  const sonar = sonarFor(plan, dice);
   const state = {
     mission, timed, seats, hands, columns, captain,
     tasks: tasks.map(({ id, kind, arg }) => ({ id, kind, arg, owner: null, state: 'open', guess: null })),
@@ -129,6 +155,7 @@ function end(state, reason) { Object.assign(state, { phase: 'over', won: reason 
 
 // The next one who takes a task.
 const takes = (state, seat) => (state.takers.length ? state.takers.includes(seat) : !(planOf(state).rest && seat === state.captain));
+
 function nextTaker(state) {
   do { state.turn = after(state, state.turn); } while (!takes(state, state.turn));
 }
@@ -143,6 +170,7 @@ export function canPass(state) {
   for (let id = after(state, state.turn); id !== state.first; id = after(state, id)) if (takes(state, id) && open.some((t) => canTake(state, id, t))) later += 1;
   return open.length <= later;
 }
+
 function startPlay(state, now) {
   const guess = state.tasks.find((t) => t.kind === 'guess' && t.guess === null);
   if (guess) { Object.assign(state, { phase: 'guess', turn: guess.owner }); return; }

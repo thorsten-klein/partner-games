@@ -97,12 +97,27 @@ const REASONS = {
 
 const text = (value) => (value === 'yellow' ? 'yellow' : value);
 
-const token = (info) => (info === 'yellow' ? 'Y' : info === 'even' ? '2·4' : info === 'odd' ? '1·3' : String(info).replace('x', '×').replace('!', '≠'));
+function tokenText(info) {
+  if (info === 'yellow') return 'Y';
+  if (info === 'even') return '2·4';
+  if (info === 'odd') return '1·3';
+  return String(info).replace('x', '×').replace('!', '≠');
+}
+
+const token = (info) => tokenText(info);
 const spoken = (info) => ({ yellow: 'yellow', even: 'even', odd: 'odd' })[info] ?? token(info);
 
 export const notes = (game) => (game.phase === 'over' ? null : 'text');
 export const story = (game) => game.news && { ...game.news, left: game.lives };
 export const tell = (entry, players, me) => newsLine(entry, players, me);
+
+function guessNoteText(n) {
+  return `The hidden card was ${n.guess}. That costs a life.`;
+}
+
+function guessNote(n) {
+  return html` ${guessNoteText(n)}`;
+}
 
 function newsLine(n, players, me) {
   if (!n) return html``;
@@ -128,7 +143,181 @@ function newsLine(n, players, me) {
     weak: () => `${by} was the weak link and could not cut. That costs two lives.`,
   }[n.type]();
   const bad = ['miss', 'red', 'said', 'accuse', 'weak'].includes(n.type) || (n.type === 'trip' && n.real) || n.guess;
-  return html`<p class="news center ${bad ? 'bad' : 'good'}">${line}${n.guess && html` ${`The hidden card was ${n.guess}. That costs a life.`}`}</p>`;
+  return html`<p class="news center ${bad ? 'bad' : 'good'}">${line}${n.guess && guessNote(n)}</p>`;
+}
+
+function kindOfWire(known) {
+  if (known === undefined) return 'closed';
+  if (known === 'yellow' || known === 'red') return known;
+  return 'blue';
+}
+
+function shownValue(known, w) {
+  if (known === undefined) return '';
+  if (known === 'yellow') return w.size ?? 'Y';
+  if (known === 'red') return w.size ?? 'R';
+  return known;
+}
+
+function wireLabel(w, isMine) {
+  if (w.cut) return `cut ${text(w.value)}`;
+  if (isMine && w.value) return `your ${text(w.value)}`;
+  if (w.info) return `known ${spoken(w.info)}`;
+  return 'closed wire';
+}
+
+function tapeNote(g) {
+  return html`<i>+${g.tape}</i>`;
+}
+
+function gearHtml(g, local, gearArt) {
+  if (g.hidden) return html`<span class="gear hidden-gear" aria-label="Hidden equipment">?</span>`;
+  return html`<button class="gear ${g.open && !g.used ? 'open' : ''} ${g.used ? 'used' : ''} ${local.read === g.id ? 'picked' : ''}" data-set="${json({ read: g.id })}">
+      <img class="gear-thumb" src="${raw(gearArt(g.id))}" alt="" draggable="false"><b>${g.id === 13 ? 'Y' : g.id}${g.tape && tapeNote(g)}</b>${TOOLS[g.id][0]}</button>`;
+}
+
+function gearHint(reading, game) {
+  if (reading.used) return 'This is used up.';
+  if (reading.id === 6 && game.lives >= game.maxLives) return 'You have all lives.';
+  if (reading.open) {
+    if (OWN_TURN.includes(reading.id)) return 'Use it on your own turn.';
+    return 'You can use it at any time.';
+  }
+  if (reading.id === 13) return 'Ready after two yellow wires.';
+  if (reading.tape) return `Ready after two wires of ${reading.id} and two of ${reading.tape}.`;
+  return `Ready after two wires of ${reading.id}.`;
+}
+
+function tokenPanel({ next, me, name, rule, sheet, game, number, after, all12 }) {
+  if (next !== me) return html`<p class="center">${name(next)} picks a token.</p>`;
+  if (rule === 'tokens') return sheet('Take one token. Everybody sees if you have this value.', html`<div class="row center">${game.offer.map((n) => number(n, { t: 'token', value: n }))}</div>`);
+  return sheet(`Which value do you ask ${name(after)} for?`, html`<div class="row center">${[...all12, 'yellow'].map((n) => number(n, { t: 'token', value: n }))}</div>`);
+}
+
+function cutStep(value, chosen) {
+  if (value === undefined) return 0;
+  if (chosen.length) return 2;
+  return 1;
+}
+
+function cutHint(value, many, chosen) {
+  if (value === undefined) return 'Your turn. Tap one of your wires.';
+  if (many) return 'Too many wires. Tap one again to clear it.';
+  if (chosen.length === 2) return 'Double detector: one of the two must fit.';
+  return `Where is another ${text(value)}? Tap a wire.`;
+}
+
+function cutPanel(reds, rule, value, chosen, many, alone, ready) {
+  if (reds && rule !== 'three') return html`<p>Only red wires are left.</p><div class="cta"><button class="primary" data-send="${json({ t: 'reds' })}">Show them</button></div>`;
+  return html`${steps(['Your wire', 'The same wire of a friend', 'Cut'], cutStep(value, chosen))}<p>${cutHint(value, many, chosen)}</p>
+        <div class="cta">
+          ${alone && !chosen.length && html`<button class="primary" data-send="${json({ t: 'solo', value })}">Cut all ${text(value)} alone</button>`}
+          ${ready && html`<button class="primary" ${many ? 'disabled' : ''} data-send="${json({ t: 'cut', value, wires: chosen })}">Cut ${text(value)}</button>`}
+        </div>`;
+}
+
+function seatKey(game, id) {
+  return `p${game.players.indexOf(id)}`;
+}
+
+function deckText(game) {
+  return `${game.deck} tokens are left.`;
+}
+
+function boxesText(game) {
+  return `${game.boxes} pieces are left.`;
+}
+
+function noneText(stand) {
+  return `Has no ${stand.none.map((v) => (v === 'yellow' ? 'Y' : v)).join(', ')}`;
+}
+
+function wireNote(w) {
+  return html`data-note="w${w.id}"`;
+}
+
+function infoTag(w) {
+  return html`<b class="info ${w.info === 'yellow' ? 'y' : ''}">${token(w.info)}</b>`;
+}
+
+function markTag(mark) {
+  return html`<b class="between">${mark.same ? '=' : '≠'}</b>`;
+}
+
+function answerTag(answer) {
+  return html`<b class="answer-tag ${answer ? 'yes' : ''}">${answer ? 'Yes' : 'No'}</b>`;
+}
+
+function noneTag(stand) {
+  return html`<small class="none">${noneText(stand)}</small>`;
+}
+
+function gearKey(reading) {
+  return `g${reading.id}`;
+}
+
+function missionCard(i, card, n) {
+  return html`${i > 0 && '›'}${card(n, i ? 'later' : '')}`;
+}
+
+function leftArrow() {
+  return html`<b class="arrow">→</b>`;
+}
+
+function rightArrow() {
+  return html`<b class="arrow">←</b>`;
+}
+
+function boxesNote(game) {
+  return html`<small>${boxesText(game)}</small>`;
+}
+
+function deckNote(game) {
+  return html`<small>${deckText(game)}</small>`;
+}
+
+function weakText(name, game) {
+  return `The weak link was ${name(game.shown.weak)}.`;
+}
+
+function valueButton(n, value) {
+  return html`<button class="number ${n === value ? 'chosen' : ''}" data-set="${json({ value: n })}">${n === 'yellow' ? 'Y' : n}</button>`;
+}
+
+function playerButton(id, name) {
+  return html`<button data-set="${json({ who: id })}">${name(id)}</button>`;
+}
+
+function seatButton(who_, id, game, name) {
+  return html`<button class="${who_.includes(id) ? 'chosen' : ''}" data-set="${json({ [seatKey(game, id)]: 1 })}">${name(id)}</button>`;
+}
+
+function cutAllText(game) {
+  return `Cut all four ${game.cards[0]}`;
+}
+
+function lostReason(game) {
+  return html`<p class="center">${REASONS[game.reason]}</p>`;
+}
+
+function leftText(game) {
+  return `With ${game.cards[0]}`;
+}
+
+function rightText(game) {
+  return `With ${game.cards.at(-1)}`;
+}
+
+function picksText(name, game) {
+  return `${name(game.active)} picks who must cut.`;
+}
+
+function sizeNote(count) {
+  return ` (${count} of them)`;
+}
+
+function cutDot(i, cut, n) {
+  return html`<i class="${i < (cut[n] ?? 0) ? 'on' : ''}"></i>`;
 }
 
 function render({ me, players, game }, local) {
@@ -202,27 +391,27 @@ function render({ me, players, game }, local) {
   const wire = (w, stand) => {
     const isMine = stand.owner === me;
     const known = w.value ?? w.known;
-    const kind = w.kind ?? (known === undefined ? 'closed' : known === 'yellow' || known === 'red' ? known : 'blue');
+    const kind = w.kind ?? kindOfWire(known);
     const classes = ['wire', kind];
     if (w.cut) classes.push('cut');
     if (w.x) classes.push('unsorted');
     if (w.known !== undefined) classes.push('peek');
-    const shown = known === undefined ? '' : known === 'yellow' ? w.size ?? 'Y' : known === 'red' ? w.size ?? 'R' : known; // like 4.1 or 7.5
+    const shown = shownValue(known, w); // like 4.1 or 7.5
     const tap = tapOn(w, stand);
     if (isMine && !w.cut && (w.value === value || w.value === value2) && w.value !== undefined && mode !== 'three') classes.push('picked');
     if (chosen.includes(w.id) || local.give === w.id || local.show === w.id || (tool === 5 && local.stand === stands.indexOf(stand) && !w.cut && !w.x && !isMine)) classes.push('picked');
     if (game.news?.wires?.includes(w.id)) classes.push('fresh');
-    const label = w.cut ? `cut ${text(w.value)}` : isMine && w.value ? `your ${text(w.value)}` : w.info ? `known ${spoken(w.info)}` : 'closed wire';
+    const label = wireLabel(w, isMine);
     const at = stand.wires.indexOf(w);
     const mark = stand.labels.find((l) => l.ids.includes(w.id) && l.ids.includes(stand.wires[at + 1]?.id));
-    return html`<button class="${classes.join(' ')}" ${!w.cut && !isMine && html`data-note="w${w.id}"`} ${tap ?? 'disabled'} aria-label="${label}"><span>${shown}</span>${
-      w.info && !w.cut && html`<b class="info ${w.info === 'yellow' ? 'y' : ''}">${token(w.info)}</b>`}${mark && html`<b class="between">${mark.same ? '=' : '≠'}</b>`}</button>`;
+    return html`<button class="${classes.join(' ')}" ${!w.cut && !isMine && wireNote(w)} ${tap ?? 'disabled'} aria-label="${label}"><span>${shown}</span>${
+      w.info && !w.cut && infoTag(w)}${mark && markTag(mark)}</button>`;
   };
 
   const standOf = (stand) => {
     const answer = game.news?.type === 'radar' ? game.news.answers[stands.indexOf(stand)] : undefined;
-    return html`<div class="stand">${stand.wires.map((w) => wire(w, stand))}${(answer === true || answer === false) && html`<b class="answer-tag ${answer ? 'yes' : ''}">${answer ? 'Yes' : 'No'}</b>`}
-      ${stand.none.length > 0 && html`<small class="none">${`Has no ${stand.none.map((v) => (v === 'yellow' ? 'Y' : v)).join(', ')}`}</small>`}</div>`;
+    return html`<div class="stand">${stand.wires.map((w) => wire(w, stand))}${(answer === true || answer === false) && answerTag(answer)}
+      ${stand.none.length > 0 && noneTag(stand)}</div>`;
   };
   const seat = (id) => html`<div class="seat ${turn === id && phase === 'play' ? 'turn' : ''}">
     <header>${id === me ? 'Your wires' : who(players, id)}${id === game.captain && ['rookie', 'careless', 'liar', 'flip', 'prank'].includes(rule) && html`<small class="job">Captain</small>`}
@@ -234,27 +423,23 @@ function render({ me, players, game }, local) {
   // Equipment on the table.
   const gearArt = (id) => `./bombbusters/art/gear-${String(id).padStart(2, '0')}.webp`;
   const usableNow = (g) => g.open && !g.used && playing && phase === 'play' && mayUseGear(game, me, g.id) && (!OWN_TURN.includes(g.id) || mine) && !(g.id === 6 && game.lives >= game.maxLives);
-  const gearRow = game.gear.length > 0 && html`<div class="gear-row" aria-label="Equipment">${game.gear.map((g) => (g.hidden
-    ? html`<span class="gear hidden-gear" aria-label="Hidden equipment">?</span>`
-    : html`<button class="gear ${g.open && !g.used ? 'open' : ''} ${g.used ? 'used' : ''} ${local.read === g.id ? 'picked' : ''}" data-set="${json({ read: g.id })}">
-      <img class="gear-thumb" src="${raw(gearArt(g.id))}" alt="" draggable="false"><b>${g.id === 13 ? 'Y' : g.id}${g.tape && html`<i>+${g.tape}</i>`}</b>${TOOLS[g.id][0]}</button>`))}</div>`;
+  const gearRow = game.gear.length > 0 && html`<div class="gear-row" aria-label="Equipment">${game.gear.map((g) => gearHtml(g, local, gearArt))}</div>`;
   const reading = game.gear.find((g) => g.id && g.id === local.read && !g.hidden);
   const direct = [6, 9, 13];
   const readBox = reading && mode === null && html`<div class="sheet center"><img class="gear-big" src="${raw(gearArt(reading.id))}" alt="" draggable="false"><p><b>${TOOLS[reading.id][0]}</b></p><p>${TOOLS[reading.id][1]}</p>
-    <p class="hint">${reading.used ? 'This is used up.' : reading.id === 6 && game.lives >= game.maxLives ? 'You have all lives.' : reading.open ? (OWN_TURN.includes(reading.id) ? 'Use it on your own turn.' : 'You can use it at any time.')
-      : reading.id === 13 ? 'Ready after two yellow wires.' : reading.tape ? `Ready after two wires of ${reading.id} and two of ${reading.tape}.` : `Ready after two wires of ${reading.id}.`}</p>
-    <div class="cta">${usableNow(reading) && (direct.includes(reading.id) ? button({ t: 'gear', id: reading.id }, 'Use it') : html`<button class="primary" data-put="${start(`g${reading.id}`)}">Use it</button>`)}
+    <p class="hint">${gearHint(reading, game)}</p>
+    <div class="cta">${usableNow(reading) && (direct.includes(reading.id) ? button({ t: 'gear', id: reading.id }, 'Use it') : html`<button class="primary" data-put="${start(gearKey(reading))}">Use it</button>`)}
       <button class="quiet" data-set="${json({ read: reading.id })}">Close</button></div></div>`;
 
   // The cards of the mission.
   const card = (n, extra = '') => html`<b class="number-card ${extra}">${n}</b>`;
   const strip = () => {
-    if (rule === 'order' && game.cards.length) return html`<div class="row center">${game.cards.map((n, i) => html`${i > 0 && '›'}${card(n, i ? 'later' : '')}`)}</div>`;
-    if (rule === 'arrow' && game.cards.length) return html`<div class="row center">${game.arrow === 'left' && html`<b class="arrow">→</b>`}${game.cards.map((n) => card(n))}${game.arrow === 'right' && html`<b class="arrow">←</b>`}</div>`;
+    if (rule === 'order' && game.cards.length) return html`<div class="row center">${game.cards.map((n, i) => missionCard(i, card, n))}</div>`;
+    if (rule === 'arrow' && game.cards.length) return html`<div class="row center">${game.arrow === 'left' && leftArrow()}${game.cards.map((n) => card(n))}${game.arrow === 'right' && rightArrow()}</div>`;
     if (rule === 'deadly') return html`<div class="row center">${card(game.cards[0], 'danger')}</div>`;
-    if (['boxes', 'four', 'noble', 'bat', 'cards'].includes(rule) && game.cards.length) return html`<div class="row center">${game.cards.map((n) => card(n))}${rule === 'four' && !game.done && html`<small>${`${game.boxes} pieces are left.`}</small>`}${rule === 'noble' && !game.done && html`<small>${`${game.deck} tokens are left.`}</small>`}</div>`;
+    if (['boxes', 'four', 'noble', 'bat', 'cards'].includes(rule) && game.cards.length) return html`<div class="row center">${game.cards.map((n) => card(n))}${rule === 'four' && !game.done && boxesNote(game)}${rule === 'noble' && !game.done && deckNote(game)}</div>`;
     if (['prank', 'joker'].includes(rule)) return html`<p class="news center">${LIMIT_TEXT[game.limits[0]] ?? 'No limit any more.'}</p>`;
-    if (rule === 'secret' && game.shown) return html`<p class="news center">${`The weak link was ${name(game.shown.weak)}.`}</p>`;
+    if (rule === 'secret' && game.shown) return html`<p class="news center">${weakText(name, game)}</p>`;
     if (rule === 'secret' && playing) return html`<p class="news center">${game.weak === me ? 'You are the weak link. Follow your limit and tell nobody.' : 'Somebody else is the weak link.'}</p>`;
     if (rule === 'guess' && playing && phase !== 'over') return html`<p class="hint center">Your number cards: ${game.held[me].map((n) => card(n))}</p>`;
     return html``;
@@ -276,13 +461,13 @@ function render({ me, players, game }, local) {
       const same = usable(game, me).filter((w) => w.value === value).length;
       const total = value === 'yellow' ? game.markers.yellow.count : 4;
       return sheet(value === undefined ? 'Which value does your turned wire have?' : 'Tap a wire with the same value.',
-        html`<div class="row center">${[...all12, 'yellow'].map((n) => html`<button class="number ${n === value ? 'chosen' : ''}" data-set="${json({ value: n })}">${n === 'yellow' ? 'Y' : n}</button>`)}</div>
+        html`<div class="row center">${[...all12, 'yellow'].map((n) => valueButton(n, value))}</div>
           <div class="cta">${value !== undefined && same + 1 === total - (cut[value] ?? 0) && button({ t: 'solo', value, flip: true }, 'Cut alone')}${cancel}</div>`);
     }
     if (mode === 'accuse') {
       return sheet(local.who ? 'Which limit?' : 'Who is the weak link?', html`<div class="cta">${local.who
         ? FIRST_LIMITS.map((c) => button({ t: 'accuse', who: local.who, card: c }, LIMIT_TEXT[c], ''))
-        : others.map((id) => html`<button data-set="${json({ who: id })}">${name(id)}</button>`)}${cancel}</div>`);
+        : others.map((id) => playerButton(id, name))}${cancel}</div>`);
     }
     const [title, effect] = TOOLS[tool];
     let body = '';
@@ -291,7 +476,7 @@ function render({ me, players, game }, local) {
     if (tool === 7) {
       const used = game.players.filter((id) => !game.detector.includes(id));
       const who_ = used.filter((id) => local[`p${game.players.indexOf(id)}`]);
-      body = html`${used.map((id) => html`<button class="${who_.includes(id) ? 'chosen' : ''}" data-set="${json({ [`p${game.players.indexOf(id)}`]: 1 })}">${name(id)}</button>`)}${who_.length > 0 && who_.length < 3 && button({ t: 'gear', id: 7, who: who_ }, 'Use it')}`;
+      body = html`${used.map((id) => seatButton(who_, id, game, name))}${who_.length > 0 && who_.length < 3 && button({ t: 'gear', id: 7, who: who_ }, 'Use it')}`;
     }
     if (tool === 8) body = all12.map((n) => number(n, { t: 'gear', id: 8, value: n }));
     if (tool === 11) body = people(others.filter(alive), (to) => ({ t: 'gear', id: 11, to }));
@@ -304,7 +489,7 @@ function render({ me, players, game }, local) {
   const extras = () => {
     const list = [];
     if (mine && rule === 'three' && !game.done) list.push(html`<button data-put="${start('three')}\">Cut the red wires</button>`);
-    if (mine && ['four', 'noble'].includes(rule) && !game.done) list.push(html`<button data-put="${start('four')}\">${`Cut all four ${game.cards[0]}`}</button>`);
+    if (mine && ['four', 'noble'].includes(rule) && !game.done) list.push(html`<button data-put="${start('four')}\">${cutAllText(game)}</button>`);
     if (mine && rule === 'trip') list.push(html`<button data-put="${start('trip')}\">Point at a yellow wire</button>`);
     if (mine && rule === 'flip' && me === game.captain && own.some((w) => w.flip)) list.push(html`<button data-put="${start('flip')}\">Cut the turned wire</button>`);
     if (mine && rule === 'secret' && !game.done && !game.changed) list.push(html`<button data-put="${start('accuse')}\">Name the weak link</button>`);
@@ -316,14 +501,14 @@ function render({ me, players, game }, local) {
 
   let action = '';
   if (phase === 'over') {
-    action = html`<p class="result center ${game.won ? 'good' : 'bad'}">${game.won ? 'The bomb is safe. Well done!' : 'Boom! The bomb went off.'}</p>${!game.won && html`<p class="center">${REASONS[game.reason]}</p>`}`;
+    action = html`<p class="result center ${game.won ? 'good' : 'bad'}">${game.won ? 'The bomb is safe. Well done!' : 'Boom! The bomb went off.'}</p>${!game.won && lostReason(game)}`;
   } else if (!playing) action = html`<p class="center">You are watching.</p>`;
   else if (phase === 'limits') {
     const next = game.players.find((id) => !game.limit[id]);
     action = next === me ? sheet('Pick your limit for this mission.', html`<div class="cta">${game.limits.map((c) => button({ t: 'limit', card: c }, LIMIT_TEXT[c], ''))}</div>`)
       : html`<p class="center">${name(next)} picks a limit.</p>`;
   } else if (rule === 'arrow' && !game.arrow && ['info', 'play'].includes(phase) && (game.chooser ?? game.captain) === me && !toDo) {
-    action = sheet('On which end do you want to start?', html`<div class="cta">${button({ t: 'arrow', side: 'left' }, `With ${game.cards[0]}`)}${button({ t: 'arrow', side: 'right' }, `With ${game.cards.at(-1)}`)}</div>`);
+    action = sheet('On which end do you want to start?', html`<div class="cta">${button({ t: 'arrow', side: 'left' }, leftText(game))}${button({ t: 'arrow', side: 'right' }, rightText(game))}</div>`);
   } else if (phase === 'info') {
     if (!toDo) action = sheet('Waiting for the others to show a wire.');
     else if (rule === 'missing') {
@@ -336,9 +521,7 @@ function render({ me, players, game }, local) {
   } else if (phase === 'tokens') {
     const [next] = game.queue;
     const after = game.players[(game.players.indexOf(me) + 1) % game.players.length];
-    action = next !== me ? html`<p class="center">${name(next)} picks a token.</p>`
-      : rule === 'tokens' ? sheet('Take one token. Everybody sees if you have this value.', html`<div class="row center">${game.offer.map((n) => number(n, { t: 'token', value: n }))}</div>`)
-        : sheet(`Which value do you ask ${name(after)} for?`, html`<div class="row center">${[...all12, 'yellow'].map((n) => number(n, { t: 'token', value: n }))}</div>`);
+    action = tokenPanel({ next, me, name, rule, sheet, game, number, after, all12 });
   } else if (phase === 'swap') {
     action = game.swap.to === me ? sheet(`${name(game.swap.from)} swaps a wire with you. Tap the wire you give.`) : html`<p class="center">${name(game.swap.to)} picks a wire to swap.</p>`;
   } else if (waiting && game.guess.by === me) {
@@ -346,7 +529,7 @@ function render({ me, players, game }, local) {
   } else if (waiting) action = html`<p class="center">${name(game.guess.by)} hides a number card.</p>`;
   else if (rule === 'bat' && !turn) {
     const yes = [...new Set(stands.filter((s, i) => game.news?.answers?.[i]).map((s) => s.owner))];
-    action = game.active === me ? sheet(`Who must cut ${game.cards[0]}?`, people(yes, (id) => ({ t: 'cutter', who: id }))) : html`<p class="center">${`${name(game.active)} picks who must cut.`}</p>`;
+    action = game.active === me ? sheet(`Who must cut ${game.cards[0]}?`, people(yes, (id) => ({ t: 'cutter', who: id }))) : html`<p class="center">${picksText(name, game)}</p>`;
   } else if (rule === 'snip' && !turn) {
     action = game.last === me ? html`<p class="center">Now it is the turn of somebody else.</p>` : sheet('Who is next?', own.length > 0 && html`<div class="cta">${button({ t: 'snip' }, 'Me!')}</div>`);
   } else if (mode !== null) action = special();
@@ -354,18 +537,12 @@ function render({ me, players, game }, local) {
     const ready = value !== undefined && chosen.length > 0;
     const many = chosen.length > 2 || (chosen.length === 2 && !mayDetect(game, me));
     action = html`<div class="sheet center">
-      ${reds && rule !== 'three' ? html`<p>Only red wires are left.</p><div class="cta"><button class="primary" data-send="${json({ t: 'reds' })}">Show them</button></div>`
-    : html`${steps(['Your wire', 'The same wire of a friend', 'Cut'], value === undefined ? 0 : chosen.length ? 2 : 1)}<p>${value === undefined ? 'Your turn. Tap one of your wires.' : many ? 'Too many wires. Tap one again to clear it.'
-      : chosen.length === 2 ? 'Double detector: one of the two must fit.' : `Where is another ${text(value)}? Tap a wire.`}</p>
-        <div class="cta">
-          ${alone && !chosen.length && html`<button class="primary" data-send="${json({ t: 'solo', value })}">Cut all ${text(value)} alone</button>`}
-          ${ready && html`<button class="primary" ${many ? 'disabled' : ''} data-send="${json({ t: 'cut', value, wires: chosen })}">Cut ${text(value)}</button>`}
-        </div>`}</div>`;
+      ${cutPanel(reds, rule, value, chosen, many, alone, ready)}</div>`;
   } else action = html`<p class="center">${name(turn)} is thinking. Do not say what you have.</p>`;
 
   const marker = (kind) => {
     const { sizes, count } = game.markers[kind];
-    return sizes.length > 0 && html`<span class="stat marker ${kind}">${kind === 'red' ? 'Red' : 'Yellow'} <b>${sizes.join(', ')}</b>${sizes.length > count ? ` (${count} of them)` : ''}</span>`;
+    return sizes.length > 0 && html`<span class="stat marker ${kind}">${kind === 'red' ? 'Red' : 'Yellow'} <b>${sizes.join(', ')}</b>${sizes.length > count ? sizeNote(count) : ''}</span>`;
   };
   const note = rule === 'order' ? NOTES.order[plan.need] : NOTES[rule] ?? TOKEN_NOTES[plan.token];
   return html`<div class="felt">
@@ -374,7 +551,7 @@ function render({ me, players, game }, local) {
     ${note && html`<p class="hint center">${note}</p>`}
     ${phase !== 'over' && strip()}
     <div class="tally" aria-label="Cut wires">${Array.from({ length: game.blue }, (_, i) => i + 1).map((n) => html`
-      <span class="${cut[n] === 4 ? 'all' : ''}" aria-label="${n}: ${cut[n] ?? 0} of 4 cut"><b>${n}</b><span class="wires">${Array.from({ length: 4 }, (_, i) => html`<i class="${i < (cut[n] ?? 0) ? 'on' : ''}"></i>`)}</span></span>`)}</div>
+      <span class="${cut[n] === 4 ? 'all' : ''}" aria-label="${n}: ${cut[n] ?? 0} of 4 cut"><b>${n}</b><span class="wires">${Array.from({ length: 4 }, (_, i) => cutDot(i, cut, n))}</span></span>`)}</div>
     ${phase === 'info' && html`<p class="hint center">Each number has 4 wires. Blue ones are cut.</p>`}
     ${gearRow}
     ${newsLine(game.news, players, me)}

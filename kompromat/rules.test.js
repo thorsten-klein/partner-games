@@ -80,6 +80,11 @@ test('over 21 you must stop', () => {
   assert.match(rules.act(state, id, { t: 'go', mission: 1 }), /already/);
 });
 
+function simpleMove(now, id, view) {
+  if (now < (id === 'ana' ? 15 : 16) - Math.max(0, view.fame[id] - 3) && view.decks[id]) return { t: 'draw' };
+  return { t: 'stop' };
+}
+
 test('people can play it', (t) => {
   let fame = 0;
   let sum = 0;
@@ -94,7 +99,7 @@ test('people can play it', (t) => {
       if (view.turn.id !== id) return null;
       if (view.turn.mission === null) return { t: 'go', mission: view.tries[id].map((c, m) => [c.length ? 99 : (MISSIONS[view.row[m].trap]?.marks ?? 0) * view.fame[id] + random(), m]).sort((a, b) => a[0] - b[0])[0][1] };
       const now = rules.total(view.tries[id][view.turn.mission]);
-      return now < (id === 'ana' ? 15 : 16) - Math.max(0, view.fame[id] - 3) && view.decks[id] ? { t: 'draw' } : { t: 'stop' };
+      return simpleMove(now, id, view);
     };
     const end = playOut({ rules, state: rules.newGame({ players: ['ana', 'ben'], random }), ids: ['ana', 'ben'], random, think, isOver: (s) => s.phase === 'over' });
     wins[end.winner ?? 'none'] += 1;

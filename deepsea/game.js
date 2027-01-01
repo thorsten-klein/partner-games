@@ -49,7 +49,14 @@ export const SIGNS = { pink: ':dsshell:', blue: ':dsfish:', green: ':dskelp:', y
 const suitName = (suit) => (suit === 'rocket' ? 'submarine' : suit);
 const label = (card) => `${suitName(suitOf(card))} ${rankOf(card)}`;
 const face = (card, extra = '') => html`<span class="card ${suitOf(card)} ${extra}" role="img" aria-label="${label(card)}">${rankOf(card)}<small>${SIGNS[suitOf(card)]}</small></span>`;
-const sign = (what) => (/^\d$/.test(what) ? html`<span class="card small any">${what}</span>` : String(what).includes('-') ? face(what, 'small') : html`<span class="ds-suit">${SIGNS[what]}</span>`);
+
+function signHtml(what) {
+  if (/^\d$/.test(what)) return html`<span class="card small any">${what}</span>`;
+  if (String(what).includes('-')) return face(what, 'small');
+  return html`<span class="ds-suit">${SIGNS[what]}</span>`;
+}
+
+const sign = (what) => signHtml(what);
 
 const TRICKS = {
   below7: 'Win a trick with only cards below 7.', above5: 'Win a trick with only cards above 5.', even: 'Win a trick with only even numbers.', odd: 'Win a trick with only odd numbers.',
@@ -58,21 +65,54 @@ const TRICKS = {
 const PLACES = { '1,': 'Win the first trick.', '2,': 'Win the first 2 tricks.', '3,': 'Win the first 3 tricks.', ',1': 'Win the last trick.', '1,1': 'Win the first and the last trick.' };
 const CAPTAIN = { more: 'Win more tricks than the captain.', fewer: 'Win fewer tricks than the captain.', same: 'Win as many tricks as the captain.' };
 
+function withText(arg) {
+  if (arg.length < 2) return `Win a trick with a ${arg[0]}.`;
+  if (arg[0] === arg[1]) return 'Win a 6 with another 6.';
+  return `Beat a card ${arg[1]} with a card ${arg[0]}.`;
+}
+
+function sumText(arg, seats) {
+  if (arg === 'high') return `Win a trick with a sum above ${limitOf(arg, seats)}.`;
+  if (arg === 'low') return `Win a trick with a sum below ${limitOf(arg, seats)}.`;
+  return TRICKS[arg];
+}
+
+function placeText(arg) {
+  if (arg.only) {
+    if (arg.first) return 'Win only the first trick.';
+    return 'Win only the last trick.';
+  }
+  return PLACES[`${arg.first ?? ''},${arg.last ?? ''}`];
+}
+
+function tricksText(arg) {
+  if (arg === 0) return 'Win no trick.';
+  if (arg === 1) return 'Win exactly 1 trick.';
+  return `Win exactly ${arg} tricks.`;
+}
+
+function guessText(guess, arg) {
+  if (guess === '?') return 'Win a secret number of tricks.';
+  if (guess === 1) return 'Win exactly 1 trick.';
+  if (typeof guess === 'number') return `Win exactly ${guess} tricks.`;
+  if (arg === 'open') return 'Say how many tricks you will win.';
+  return 'Say in secret how many tricks you will win.';
+}
+
 function taskText({ kind, arg, guess }, seats) {
   switch (kind) {
     case 'win': return arg.length > 1 || typeof arg[0] === 'number' ? 'Win all these cards.' : 'Win this card.';
     case 'none': return 'Win none of these cards.';
     case 'lead': return 'Never lead a trick with these colors.';
-    case 'with': return arg.length < 2 ? `Win a trick with a ${arg[0]}.` : arg[0] === arg[1] ? 'Win a 6 with another 6.' : `Beat a card ${arg[1]} with a card ${arg[0]}.`;
+    case 'with': return withText(arg);
     case 'bysub': return 'Win this card with a submarine.';
     case 'final': return 'Win this card in the last trick.';
     case 'captain': return CAPTAIN[arg];
-    case 'trick': return arg === 'high' ? `Win a trick with a sum above ${limitOf(arg, seats)}.` : arg === 'low' ? `Win a trick with a sum below ${limitOf(arg, seats)}.` : TRICKS[arg];
+    case 'trick': return sumText(arg, seats);
     case 'notfirst': return `Win none of the first ${arg} tricks.`;
-    case 'place': return arg.only ? (arg.first ? 'Win only the first trick.' : 'Win only the last trick.') : PLACES[`${arg.first ?? ''},${arg.last ?? ''}`];
-    case 'tricks': return arg === 0 ? 'Win no trick.' : arg === 1 ? 'Win exactly 1 trick.' : `Win exactly ${arg} tricks.`;
-    case 'guess': return guess === '?' ? 'Win a secret number of tricks.' : guess === 1 ? 'Win exactly 1 trick.' : typeof guess === 'number' ? `Win exactly ${guess} tricks.`
-      : arg === 'open' ? 'Say how many tricks you will win.' : 'Say in secret how many tricks you will win.';
+    case 'place': return placeText(arg);
+    case 'tricks': return tricksText(arg);
+    case 'guess': return guessText(guess, arg);
     case 'row': return `Win ${arg} tricks in a row.`;
     case 'onlyrow': return `Win exactly ${arg} tricks, all in a row.`;
     case 'norow': return 'Never win two tricks in a row.';
@@ -86,11 +126,16 @@ function taskText({ kind, arg, guess }, seats) {
     default: return arg[0] === 'yellow' ? 'Win more yellow than blue cards.' : 'Win more pink than green cards.';
   }
 }
+
+function countText(n) {
+  return `${n}×`;
+}
+
 function taskCards({ kind, arg }) {
   if (['win', 'none', 'lead'].includes(kind)) return arg.map(sign);
   if (['bysub', 'final'].includes(kind)) return [sign(arg)];
   if (kind === 'onlysub') return [sign(`rocket-${arg}`)];
-  if (['exact', 'least'].includes(kind)) return Object.entries(arg).map(([what, n]) => html`<span class="ds-count"><b>${`${n}×`}</b>${sign(what)}</span>`);
+  if (['exact', 'least'].includes(kind)) return Object.entries(arg).map(([what, n]) => html`<span class="ds-count"><b>${countText(n)}</b>${sign(what)}</span>`);
   return [];
 }
 // Submarines have no number, so these tricks have none.
@@ -112,7 +157,14 @@ const GIVE = {
 const SONAR = {
   currents: 'Currents: you show a card, but nobody knows if it is your highest, lowest or only one.', none: 'The sonar is broken.',
 };
-const sonarText = (game) => (game.sonar !== 'rapture' ? SONAR[game.sonar] : game.spare === 1 ? 'Deep water: 1 sonar is left for all.' : `Deep water: ${game.spare} sonars are left for all.`);
+
+function deepText(game) {
+  if (game.sonar !== 'rapture') return SONAR[game.sonar];
+  if (game.spare === 1) return 'Deep water: 1 sonar is left for all.';
+  return `Deep water: ${game.spare} sonars are left for all.`;
+}
+
+const sonarText = (game) => deepText(game);
 const specials = (game, plan) => [
   GIVE[plan.give], RULES[plan.rule], plan.hard && 'The captain gets the hardest task.', plan.rest && 'The captain gets no task.',
   plan.quiet && !game.log.length && 'No sonar before the first trick.', plan.limit && 'Be quick! The clock starts with the first trick.',
@@ -124,6 +176,123 @@ const REASONS = {
   ones: 'Mission failed. One player has two 1s more than another.', open: 'Mission failed. A trick started with pink or a submarine.',
   leader: 'Mission failed. The winner of the first trick did not stay in front.', yellow: 'Mission failed. Yellow 5 was not the very last card.', time: 'Mission failed. The time is up.',
 };
+
+function taskClass(sure, t) {
+  if (sure) return 'done';
+  if (t.state === 'failed') return 'failed';
+  return '';
+}
+
+function giveTitle(plan, game) {
+  if (plan.give !== 'two') return 'Who gets all tasks?';
+  if (game.takers.length) return 'Who is the second one?';
+  return 'Which two players get the tasks?';
+}
+
+function passText(passing, game) {
+  if (passing) {
+    if (game.help === 'left') return 'Tap a card for the player to your left.';
+    return 'Tap a card for the player to your right.';
+  }
+  return 'Waiting for the other cards.';
+}
+
+function cardCount(id, cards, under) {
+  if (id === ROBOT) return `${cards} open, ${under} hidden`;
+  if (cards === 1) return '1 card';
+  return `${cards} cards`;
+}
+
+function robotCard(up, hidden, robotPlay) {
+  if (up) return html`<button class="card small ${suitOf(up)} ${hidden ? 'stacked' : ''} ${robotPlay.length && !robotPlay.includes(up) ? 'dull' : ''}" aria-label="${label(up)}"
+            data-send="${json({ t: 'play', card: up })}" ${robotPlay.includes(up) ? '' : 'disabled'}>${rankOf(up)}<small>${SIGNS[suitOf(up)]}</small></button>`;
+  return hidden && html`<span class="card small back"></span>`;
+}
+
+function takeText(myTurn, forRobot, at, turn) {
+  if (myTurn) {
+    if (forRobot) return 'Take a task for the robot.';
+    return 'Take a task.';
+  }
+  return `${at} takes a task${turn === ROBOT ? ' for the robot' : ''}.`;
+}
+
+function playText(forRobot, myTurn, trick, at, turn) {
+  if (forRobot) return 'Play a card for the robot.';
+  if (myTurn) {
+    if (trick.length) return 'Your turn.';
+    return 'You lead this trick.';
+  }
+  return `${at} plays${turn === ROBOT ? ' for the robot' : ''}.`;
+}
+
+function trickText(trick, lastTrick, name) {
+  if (trick.length) return html`<b class="follow ${suitOf(trick[0].card)}">${SIGNS[suitOf(trick[0].card)]}</b> ${suitOf(trick[0].card) === 'rocket' ? 'Play a submarine if you have one.' : 'Play this color if you have it. Submarines win.'}`;
+  if (lastTrick) return `${name(lastTrick.winner)} won this trick`;
+  return 'First trick';
+}
+
+function playedClass(trick, p, lastTrick) {
+  if (trick.length) return '';
+  if (p.seat === lastTrick.winner) return 'won';
+  return 'old';
+}
+
+function isPlayable(passing, card, radioing, game, canPlay) {
+  if (passing) return suitOf(card) !== 'rocket';
+  if (radioing) return radioKind(game.hand, card);
+  return canPlay.includes(card);
+}
+
+function actionName(passing, radioing) {
+  if (passing) return 'pass';
+  if (radioing) return 'radio';
+  return 'play';
+}
+
+function answerHint(game, id) {
+  return html` <small>(${game.answers[id] ? 'Yes' : 'No'})</small>`;
+}
+
+function noSubNote() {
+  return html` <small>No submarines.</small>`;
+}
+
+function levelName(level) {
+  return `Level ${level}`;
+}
+
+function sureTick() {
+  return html`<b class="tick" role="img" aria-label="Done">:tick:</b>`;
+}
+
+function decidesText(name, game) {
+  return `${name(game.captain)} decides now.`;
+}
+
+function personButton(id, me, name, game) {
+  return html`<button class="choose-button" data-send="${json({ t: 'choose', seat: id })}">${id === me ? 'Me' : name(id)}${id in game.answers && answerHint(game, id)}</button>`;
+}
+
+function guessButton(n) {
+  return html`<button class="number answer-button" data-send="${json({ t: 'guess', n })}">${n}</button>`;
+}
+
+function startsText(name, game) {
+  return `${name(game.captain)} starts the mission.`;
+}
+
+function winsNote(wins, id) {
+  return html`<b>${wins(id)}</b> · `;
+}
+
+function robotText(name, game) {
+  return `The robot is the third player, as you are only two. ${name(game.captain)} plays for it.`;
+}
+
+function trickWinner(name, lastTrick) {
+  return `${name(lastTrick.winner)} won this trick`;
+}
 
 function render({ me, players, game }, local) {
   const { phase, turn, trick, lastTrick, seats } = game;
@@ -146,8 +315,8 @@ function render({ me, players, game }, local) {
 
   const task = (t, i) => {
     const level = levelOf(t, seats.length);
-    const inner = html`<span class="ds-text">${taskText(t, seats.length)}${noSub(t) && html` <small>No submarines.</small>`}</span><span class="ds-cards">${taskCards(t)}</span>
-      <i class="ds-level" role="img" aria-label="${`Level ${level}`}">${raw('<b></b>'.repeat(level))}</i>`;
+    const inner = html`<span class="ds-text">${taskText(t, seats.length)}${noSub(t) && noSubNote()}</span><span class="ds-cards">${taskCards(t)}</span>
+      <i class="ds-level" role="img" aria-label="${levelName(level)}">${raw('<b></b>'.repeat(level))}</i>`;
     const mine = t.owner === me || (t.owner === ROBOT && captain);
     if (!t.owner && phase === 'tasks' && inGame && (free || myTurn)) {
       const can = canTake(game, free ? me : turn, t);
@@ -155,7 +324,7 @@ function render({ me, players, game }, local) {
     }
     if (free && mine) return html`<button class="task ds-task quiet-task" data-send="${json({ t: 'back', i })}" aria-label="Give this task back">${inner}</button>`;
     const sure = t.state === 'done';
-    return html`<span class="task ds-task ${sure ? 'done' : t.state === 'failed' ? 'failed' : ''}">${inner}${sure && html`<b class="tick" role="img" aria-label="Done">:tick:</b>`}</span>`;
+    return html`<span class="task ds-task ${taskClass(sure, t)}">${inner}${sure && sureTick()}</span>`;
   };
   const tasks = game.tasks.map(task);
   const open = tasks.filter((_, i) => !game.tasks[i].owner);
@@ -166,17 +335,17 @@ function render({ me, players, game }, local) {
         return html`<div class="sheet center"><p><b>${plan.give === 'two' ? 'Do you want to take tasks?' : 'Do you want to take all tasks?'}</b></p><p class="hint">Say nothing else about your cards.</p>
           <div class="cta">${button({ t: 'answer', say: true }, 'Yes', 'answer-button')}${button({ t: 'answer', say: false }, 'No', 'answer-button')}</div></div>`;
       }
-      if (!captain || waiting.length) return html`<p class="center">${waiting.length ? 'Waiting for the answers.' : `${name(game.captain)} decides now.`}</p>`;
-      return html`<div class="sheet center"><p><b>${plan.give !== 'two' ? 'Who gets all tasks?' : game.takers.length ? 'Who is the second one?' : 'Which two players get the tasks?'}</b></p>
-        <div class="cta">${seats.filter((id) => !game.takers.includes(id)).map((id) => html`<button class="choose-button" data-send="${json({ t: 'choose', seat: id })}">${id === me ? 'Me' : name(id)}${id in game.answers && html` <small>(${game.answers[id] ? 'Yes' : 'No'})</small>`}</button>`)}</div></div>`;
+      if (!captain || waiting.length) return html`<p class="center">${waiting.length ? 'Waiting for the answers.' : decidesText(name, game)}</p>`;
+      return html`<div class="sheet center"><p><b>${giveTitle(plan, game)}</b></p>
+        <div class="cta">${seats.filter((id) => !game.takers.includes(id)).map((id) => personButton(id, me, name, game))}</div></div>`;
     }
     if (phase === 'guess' && myTurn) {
       return html`<div class="sheet center"><p><b>${forRobot ? 'How many tricks will the robot win?' : 'How many tricks will you win?'}</b></p>
-        <div class="cta">${Array.from({ length: Math.min(9, game.tricks + 1) }, (_, n) => html`<button class="number answer-button" data-send="${json({ t: 'guess', n })}">${n}</button>`)}</div></div>`;
+        <div class="cta">${Array.from({ length: Math.min(9, game.tricks + 1) }, (_, n) => guessButton(n))}</div></div>`;
     }
-    if (free && !open.length) return captain ? html`<div class="cta">${button({ t: 'start' }, 'Start the mission', 'primary')}</div>` : html`<p class="center">${`${name(game.captain)} starts the mission.`}</p>`;
+    if (free && !open.length) return captain ? html`<div class="cta">${button({ t: 'start' }, 'Start the mission', 'primary')}</div>` : html`<p class="center">${startsText(name, game)}</p>`;
     if (phase === 'tasks' && myTurn && canPass(game)) return html`<div class="cta">${button({ t: 'skip' }, 'Take no task', 'quiet')}</div>`;
-    if (phase === 'pass') return html`<p class="news center">${passing ? (game.help === 'left' ? 'Tap a card for the player to your left.' : 'Tap a card for the player to your right.') : 'Waiting for the other cards.'}</p>`;
+    if (phase === 'pass') return html`<p class="news center">${passText(passing, game)}</p>`;
     if (canHelp(game) && captain && local.help) {
       return html`<div class="sheet center"><p><b>Everybody passes one card. In which direction?</b></p><div class="cta">${button({ t: 'help', to: 'left' }, 'To the left')}
         ${button({ t: 'help', to: 'right' }, 'To the right')}<button class="quiet" data-set="${json({ help: true })}">Cancel</button></div></div>`;
@@ -191,13 +360,10 @@ function render({ me, players, game }, local) {
     const under = id === ROBOT ? game.robot.filter((c) => c.hidden).length : 0;
     const cards = id === ROBOT ? robotCards.length : game.counts[id];
     return html`<div data-note="s${id}" class="seat crew-seat ${turn === id && !over && !free ? 'turn' : ''}">
-      <header>${who(players, id)}${phase === 'ask' && id in game.answers && html`<small class="job">${game.answers[id] ? 'Yes' : 'No'}</small>`}<small>${html`${game.log.length > 0 && html`<b>${wins(id)}</b> · `}${id === ROBOT ? `${cards} open, ${under} hidden` : cards === 1 ? '1 card' : `${cards} cards`}`}</small></header>
+      <header>${who(players, id)}${phase === 'ask' && id in game.answers && html`<small class="job">${game.answers[id] ? 'Yes' : 'No'}</small>`}<small>${html`${game.log.length > 0 && winsNote(wins, id)}${cardCount(id, cards, under)}`}</small></header>
       <div class="row">${own(id)}${sonar(id)}</div>
-      ${id === ROBOT && html`<div class="row robot">${game.robot.map(({ up, hidden }) => (up
-    ? html`<button class="card small ${suitOf(up)} ${hidden ? 'stacked' : ''} ${robotPlay.length && !robotPlay.includes(up) ? 'dull' : ''}" aria-label="${label(up)}"
-            data-send="${json({ t: 'play', card: up })}" ${robotPlay.includes(up) ? '' : 'disabled'}>${rankOf(up)}<small>${SIGNS[suitOf(up)]}</small></button>`
-    : hidden && html`<span class="card small back"></span>`))}</div>`}
-      ${id === ROBOT && !game.log.length && html`<p class="hint third">${captain ? 'The robot is the third player, as you are only two. You play for it.' : `The robot is the third player, as you are only two. ${name(game.captain)} plays for it.`}</p>`}
+      ${id === ROBOT && html`<div class="row robot">${game.robot.map(({ up, hidden }) => robotCard(up, hidden, robotPlay))}</div>`}
+      ${id === ROBOT && !game.log.length && html`<p class="hint third">${captain ? 'The robot is the third player, as you are only two. You play for it.' : robotText(name, game)}</p>`}
     </div>`;
   };
 
@@ -206,10 +372,10 @@ function render({ me, players, game }, local) {
   let text = '';
   if (passing) text = 'Pick a card.';
   else if (free) text = open.length ? 'Take a task.' : '';
-  else if (phase === 'tasks') text = myTurn ? (forRobot ? 'Take a task for the robot.' : 'Take a task.') : `${at} takes a task${turn === ROBOT ? ' for the robot' : ''}.`;
+  else if (phase === 'tasks') text = takeText(myTurn, forRobot, at, turn);
   else if (phase === 'guess') text = myTurn ? '' : `${at} picks a number.`;
   else if (radioing) text = 'Tap the card you want to show.';
-  else if (phase === 'play') text = forRobot ? 'Play a card for the robot.' : myTurn ? (trick.length ? 'Your turn.' : 'You lead this trick.') : `${at} plays${turn === ROBOT ? ' for the robot' : ''}.`;
+  else if (phase === 'play') text = playText(forRobot, myTurn, trick, at, turn);
 
   return html`<div class="crew sea"><div class="felt">
     <div class="stats">${stat('Mission', game.mission)}${stat('Tricks left', game.tricks)}${countdown(game.left)}${!over && steps(['Take tasks', 'Win the right tricks'], ['play', 'pass'].includes(phase) ? 1 : 0)}</div>
@@ -219,17 +385,17 @@ function render({ me, players, game }, local) {
     ${!over && before()}
     <div class="crew-seats">${seats.filter((id) => id !== me).map(seat)}</div>
     ${['play', 'pass', 'over'].includes(phase) && html`<div class="trick">
-      <p class="hint">${trick.length ? html`<b class="follow ${suitOf(trick[0].card)}">${SIGNS[suitOf(trick[0].card)]}</b> ${suitOf(trick[0].card) === 'rocket' ? 'Play a submarine if you have one.' : 'Play this color if you have it. Submarines win.'}` : lastTrick ? `${name(lastTrick.winner)} won this trick` : 'First trick'}</p>
-      <div class="row center">${shown.map((p) => html`<span class="played ${trick.length ? '' : p.seat === lastTrick.winner ? 'won' : 'old'}">${face(p.card)}<small>${name(p.seat)}</small></span>`)}
+      <p class="hint">${trickText(trick, lastTrick, name)}</p>
+      <div class="row center">${shown.map((p) => html`<span class="played ${playedClass(trick, p, lastTrick)}">${face(p.card)}<small>${name(p.seat)}</small></span>`)}
         ${trick.length > 0 && lastTrick && html`<button class="mini" data-set='{"before":true}' aria-pressed="${Boolean(local.before)}">Last trick</button>`}</div>
-      ${trick.length > 0 && lastTrick && local.before && html`<div class="row center last-trick">${lastTrick.cards.map((p) => face(p.card, 'small'))}<small>${`${name(lastTrick.winner)} won this trick`}</small></div>`}
+      ${trick.length > 0 && lastTrick && local.before && html`<div class="row center last-trick">${lastTrick.cards.map((p) => face(p.card, 'small'))}<small>${trickWinner(name, lastTrick)}</small></div>`}
     </div>`}
     ${inGame && html`<div class="seat mine own ${turn === me && !over && !free ? 'turn' : ''}">
       <header><b>${'Your cards'}</b><small class="count">${game.hand.length === 1 ? '(1 card)' : `(${game.hand.length} cards)`}</small>${game.log.length > 0 && html`<small class="job">${wins(me)}</small>`}${!over && text && html`<small class="to-do ${myTurn ? 'now' : ''}">${text}</small>`}</header>
       <div class="row">${own(me)}${sonar(me)}</div>
       <div class="hand" style="--n:${game.hand.length}">${game.hand.map((card) => {
-    const ok = passing ? suitOf(card) !== 'rocket' : radioing ? radioKind(game.hand, card) : canPlay.includes(card);
-    const action = { t: passing ? 'pass' : radioing ? 'radio' : 'play', card };
+    const ok = isPlayable(passing, card, radioing, game, canPlay);
+    const action = { t: actionName(passing, radioing), card };
     return html`<button class="card ${suitOf(card)} ${ok || (!radioing && !passing && !canPlay.length) ? '' : 'dull'}" aria-label="${label(card)}"
           data-send="${json(action)}" ${ok ? '' : 'disabled'}>${rankOf(card)}<small>${SIGNS[suitOf(card)]}</small></button>`;
   })}</div>

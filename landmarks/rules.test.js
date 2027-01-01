@@ -12,6 +12,7 @@ function gameWith(type, extra = {}) {
   game.map = type ? { '1,0': type } : {};
   return Object.assign(game, extra);
 }
+
 function explore(game, key = '1,0', word = 'Video') {
   assert.equal(act(game, 'g', { t: 'clue', word }), null);
   assert.equal(act(game, 'p', { t: 'mark', key }), null);
@@ -114,6 +115,11 @@ test('word lists have no repeats', () => {
   for (const list of Object.values(WORDS)) assert.equal(new Set(list).size, list.length);
 });
 
+function isGoodGuess(view, k, mode) {
+  if (view.found.treasure >= 2) return view.map[k] === 'exit';
+  return view.map[k] === (view.tiles <= 3 && view.found.water < MODES[mode].water ? 'water' : 'treasure');
+}
+
 test('people can play it: the group finds the right space four of five times', (t) => {
   for (const mode of ['standard', 'hard']) {
     let wins = 0;
@@ -127,8 +133,7 @@ test('people can play it: the group finds the right space four of five times', (
           // The guide wants treasure, water when it gets low, then the exit.
           const open = CELLS.filter((k) => isOpenCell(view.words, k));
           const goals = CELLS.filter((k) => !view.words[k] && (
-            view.found.treasure >= 2 ? view.map[k] === 'exit'
-              : view.map[k] === (view.tiles <= 3 && view.found.water < MODES[mode].water ? 'water' : 'treasure')));
+            isGoodGuess(view, k, mode)));
           const steps = (a, b) => {
             const [[q, r], [s, u]] = [a, b].map((k) => k.split(',').map(Number));
             return Math.max(Math.abs(q - s), Math.abs(r - u), Math.abs(q + r - s - u));

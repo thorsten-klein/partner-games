@@ -6,6 +6,12 @@ import { SUITS, bestHand, compareHands } from './rules.js';
 const TRIES = 100;
 const same = (a, b) => a.suit === b.suit && a.rank === b.rank;
 
+function shareOfWin(result) {
+  if (result > 0) return 1;
+  if (result === 0) return 0.5;
+  return 0;
+}
+
 // Share of other hands that are weaker than mine, from 0 to 1.
 export function strength(own, table, random) {
   const known = [...own, ...table];
@@ -16,9 +22,20 @@ export function strength(own, table, random) {
     const cards = shuffle(rest, random);
     const river = [...table, ...cards.slice(2, 7 - table.length)];
     const result = compareHands(bestHand([...own, ...river]), bestHand([...cards.slice(0, 2), ...river]));
-    wins += result > 0 ? 1 : result === 0 ? 0.5 : 0;
+    wins += shareOfWin(result);
   }
   return wins / TRIES;
+}
+
+function chipWords(owner, chip, best) {
+  if (owner(chip)) return ['I take chip {0}, although it was taken. I am quite sure about it.', chip];
+  if (chip === best) return null;
+  return ['Chip {0} would fit me better, but it is gone. So I take {1}.', best, chip];
+}
+
+function readyWords(view, percent, mine) {
+  if (view.round === (view.challenge === 'short' ? 2 : 3)) return ['I beat about {0} of all hands, so chip {1} is right for me.', percent, mine];
+  return null;
 }
 
 export function think(view, me, { memory, random }) {
@@ -43,14 +60,13 @@ export function think(view, me, { memory, random }) {
     if (owner(chip)) memory.swaps += 1;
     return {
       action: { t: 'take', chip },
-      say: owner(chip) ? ['I take chip {0}, although it was taken. I am quite sure about it.', chip]
-        : chip === best ? null : ['Chip {0} would fit me better, but it is gone. So I take {1}.', best, chip],
+      say: chipWords(owner, chip, best),
     };
   }
   // A better chip became free.
   if (free.length && Math.abs(near([...free]) - want) + 0.6 < Math.abs(mine - want)) return { action: { t: 'take', chip: near([...free]) } };
   if (view.players.every((id) => view.chips[id]) && !view.ready.includes(me)) {
-    return { action: { t: 'ready' }, say: view.round === (view.challenge === 'short' ? 2 : 3) ? ['I beat about {0} of all hands, so chip {1} is right for me.', percent, mine] : null };
+    return { action: { t: 'ready' }, say: readyWords(view, percent, mine) };
   }
   return null;
 }

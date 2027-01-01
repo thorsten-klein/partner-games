@@ -47,10 +47,25 @@ const suitOf = (card) => card.slice(0, card.indexOf('-'));
 const rankOf = (card) => Number(card.slice(card.indexOf('-') + 1));
 // Submarines do not count as numbers.
 const numberOf = (card) => (card.startsWith('rocket') ? 0 : rankOf(card));
-export const isIn = (card, what) => (typeof what === 'number' ? numberOf(card) === what : what.includes('-') ? card === what : suitOf(card) === what);
+
+function fitsCard(what, card) {
+  if (typeof what === 'number') return numberOf(card) === what;
+  if (what.includes('-')) return card === what;
+  return suitOf(card) === what;
+}
+
+export const isIn = (card, what) => fitsCard(what, card);
 const isAny = (card, list) => list.some((what) => isIn(card, what));
 const counts = (cards, what) => { const w = /^\d$/.test(what) ? Number(what) : what; return cards.reduce((n, c) => n + isIn(c, w), 0); };
-const sizeOf = (what) => (typeof what === 'number' ? 4 : what.includes('-') ? 1 : what === 'rocket' ? 4 : 9);
+
+function cardsLike(what) {
+  if (typeof what === 'number') return 4;
+  if (what.includes('-')) return 1;
+  if (what === 'rocket') return 4;
+  return 9;
+}
+
+const sizeOf = (what) => cardsLike(what);
 const ALL = { pink: 9, blue: 9, green: 9, yellow: 9, rocket: 4 };
 const allOf = (what) => ALL[what] ?? 4;
 
@@ -69,9 +84,15 @@ export function isTrick(sort, cards, seats) {
   }[sort]();
 }
 
+function stateOf(failed, done) {
+  if (failed) return 'failed';
+  if (done) return 'done';
+  return 'open';
+}
+
 // Gives 'done' or 'failed' when nothing can change it any more, else 'open'.
 export function statusOf({ kind, arg, owner, guess }, { log, tricks, seats, captain }) {
-  const yes = (done, failed) => (failed ? 'failed' : done ? 'done' : 'open');
+  const yes = (done, failed) => stateOf(failed, done);
   const over = tricks === 0;
   const mine = log.filter((t) => t.winner === owner);
   const won = mine.length;

@@ -27,6 +27,7 @@ export function rate(table, w = WEIGHTS) {
 
 // The ladder must be on the table before all is closed.
 const missing = (view) => ({ escape: ['ladder'], lovers: ['ladder', 'lover'] }[view.mode] ?? []).filter((kind) => !view.table.some((c) => c.kind === kind));
+
 function valueOf(view, table, card) {
   const open = exitsOf(table).length;
   const need = missing(view).filter((kind) => kind !== card.kind).length;
@@ -39,6 +40,14 @@ function valueOf(view, table, card) {
   const extra = { backpack: -6, dynamite: -5, tool: 8, map: open > 5 ? -4 : 8, bottle: 0, ladder: -60, lover: -25 }[card.kind] ?? 0;
   // Dead ends are good to keep for the moment when they close two things.
   return value + extra - (card.exits.length === 1 ? 0 : 1);
+}
+
+function tunnelWords(view, best, before, random) {
+  if (view.quiet) return null;
+  if (best.open === 0) return ['That was the last exit!'];
+  if (best.open < before) return ['I close a tunnel. {0} exits are open.', best.open];
+  if (random() < 0.2) return ['None of my cards closes a tunnel. Can you help?'];
+  return null;
 }
 
 export function think(view, me, { random = Math.random } = {}) {
@@ -77,8 +86,7 @@ export function think(view, me, { random = Math.random } = {}) {
     }
   }
   const before = exitsOf(view.table).length;
-  const say = view.quiet ? null : best.open === 0 ? ['That was the last exit!'] : best.open < before ? ['I close a tunnel. {0} exits are open.', best.open]
-    : random() < 0.2 ? ['None of my cards closes a tunnel. Can you help?'] : null;
+  const say = tunnelWords(view, best, before, random);
   return { action: { t: 'place', card: best.card.id, ...best.place, ...(best.side ? { side: best.side } : {}) }, say };
 }
 export { cellsOf } from './rules.js';

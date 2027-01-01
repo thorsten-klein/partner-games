@@ -128,12 +128,18 @@ function finish(state, winner, reason) {
   Object.assign(state, { phase: 'over', winner, reason, turn: null });
 }
 
+function leaderOf(diff, a, b) {
+  if (diff > 0) return a;
+  if (diff < 0) return b;
+  return null;
+}
+
 function afterReveal(state, random) {
   if (state.reveal.mission + 1 < state.row.length) return startReveal(state, state.reveal.mission + 1);
   if (state.round < state.rounds && state.missions.length >= 4) return newRound(state, random);
   const [a, b] = state.players;
   const diff = points(state.won[a], state.fame[a]) - points(state.won[b], state.fame[b]) || state.fame[a] - state.fame[b];
-  finish(state, diff > 0 ? a : diff < 0 ? b : null, 'points');
+  finish(state, leaderOf(diff, a, b), 'points');
 }
 
 const ITEMS = {

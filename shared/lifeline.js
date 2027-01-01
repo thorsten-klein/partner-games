@@ -5,6 +5,7 @@ import { pause } from './room.js';
 
 const QUICK = LISTEN_LATE ? 4000 : 2000; // ms for the first tries, Firefox needs about 3000
 const SPARES = 2; // the second one helps if someone refreshes twice
+const lanPause = (i) => (i < 4 ? 100 : 2000); // ms between two tries without a room code
 
 export class Lifeline {
   onmessage = () => {};
@@ -57,7 +58,7 @@ export class Lifeline {
         if (this.#peer || this.#ended) peer.close();
         else this.attach(peer);
       } catch {
-        await new Promise((done) => setTimeout(done, this.#dial ? pause(i) : i < 4 ? 100 : 2000));
+        await new Promise((done) => setTimeout(done, this.#dial ? pause(i) : lanPause(i)));
       }
       i++;
     }
