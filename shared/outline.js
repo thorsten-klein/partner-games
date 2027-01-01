@@ -14,7 +14,7 @@ export function linesOf(path) {
   let [x, y, line] = [0, 0, null];
   let last = null; // control point before
   for (const [, command, numbers] of path.matchAll(/([a-zA-Z])([^a-zA-Z]*)/g)) {
-    const n = (numbers.match(/-?(\d+\.\d+|\.\d+|\d+)/g) ?? []).map(Number);
+    const n = (numbers.match(/-?\d+(?:\.\d+)?|-?\.\d+/g) ?? []).map(Number);
     const big = command === command.toUpperCase();
     const kind = command.toUpperCase();
     const size = { M: 2, L: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, T: 2, A: 7, Z: 0 }[kind];
@@ -43,7 +43,7 @@ const known = new Map();
 export function outline(name) {
   if (known.has(name)) return known.get(name);
   const lines = shapesOf(name).flatMap((word) => {
-    if (word[0] === '&') {
+    if (word.startsWith('&')) {
       const [other, place] = word.slice(1).split('@');
       if (!place) return outline(other);
       const [px, py, scale = 1, turn = 0] = place.split(',').map(Number);

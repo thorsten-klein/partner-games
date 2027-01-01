@@ -1,8 +1,14 @@
 import { html, json, mountScreen, nameOf, raw, stat, steps, who } from '../shared/screen.js';
-import { MISSIONS, TOO_FAMOUS, act, isBust, newGame, other, points, total, viewFor } from './rules.js';
+import { MISSIONS, TOO_FAMOUS, isBust, newGame, other, points, total } from './rules.js';
 
-export { act, viewFor };
-export const options = [{ name: 'rounds', live: (game, value) => { if (value < game.round) return false; game.rounds = Number(value); }, label: 'Rounds', choices: [[6, '6 rounds'], [4, '4 rounds, short'], [3, '3 rounds, very short']] }];
+export { act, viewFor } from './rules.js';
+// The rounds can change while the game runs.
+function changeRounds(game, value) {
+  if (value < game.round) return false;
+  game.rounds = Number(value);
+  return true;
+}
+export const options = [{ name: 'rounds', live: changeRounds, label: 'Rounds', choices: [[6, '6 rounds'], [4, '4 rounds, short'], [3, '3 rounds, very short']] }];
 export const create = ({ options: { rounds }, players }) => newGame({ players, rounds: Number(rounds ?? 6) });
 export const isOver = (game) => game.phase === 'over';
 export const plays = (game, id) => game.players.includes(id);
@@ -54,7 +60,6 @@ function render({ me, players, game }, local) {
     const mission = MISSIONS[card];
     const [up, down] = [game.tries[rival][m], game.tries[self][m]];
     const now = reveal?.mission === m;
-    const shown = reveal && m <= reveal.mission;
     const go = picks && !down.length ? { t: 'go', mission: m } : tap && up.length ? { t: 'item', card: local.item, mission: m } : null;
     const sum = (cards) => (cards.length && !cards.includes(null) ? html`<b class="${isBust(cards) ? 'bad' : ''}">${total(cards)}</b>` : html`<b>&nbsp;</b>`);
     return html`<div class="kp-column ${now ? 'now' : ''} ${turn?.mission === m ? 'busy' : ''}">

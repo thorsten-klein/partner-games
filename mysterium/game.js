@@ -1,9 +1,10 @@
 import { html, json, mountScreen, nameOf, stat, steps, who } from '../shared/screen.js';
 import { choices, lookOf } from './themes/index.js';
 import { details } from '../shared/viewer.js';
-import { HOURS, KINDS, LEVELS, act, newGame, viewFor } from './rules.js';
+import { el, modal } from '../shared/ui.js';
+import { HOURS, KINDS, LEVELS, newGame, wrongOf } from './rules.js';
 
-export { act, viewFor };
+export { act, viewFor } from './rules.js';
 export const pack = 'mysterium'; // own pictures, only for older saved games
 export const options = [
   { name: 'ghost', label: 'Who is the ghost?', choices: 'players' },
@@ -39,7 +40,7 @@ export const rules = `
     <li>Each seer looks for an own case: first the person, then the place, then the item. A single seer has two cases.</li>
     <li>Each hour the ghost sends every seer one or more pictures. A color, a shape or a feeling can be the hint.</li>
     <li>Seers may talk about everything. Then each one picks a card.</li>
-    <li>Right? Then look for the next part. Wrong? You keep the pictures and get more in the next hour.</li>
+    <li>Right? Then look for the next part. Wrong? The card is crossed out. You keep the pictures and get more in the next hour.</li>
   </ol>
   <p>You have ${HOURS} hours to solve all cases. Then comes the last vision: the ghost picks the real case and sends three pictures to all. More than half of the seers must vote for it.</p>
   <p>The ghost can change the whole hand three times. Pictures and cards are our own. The painted ones are made with AI.</p>`;
@@ -47,7 +48,7 @@ export const rules = `
 function render({ me, players, game }, local) {
   const { phase, cases } = game;
   const { picture, face } = lookOf(game);
-  const visions = (list) => html`<div class="visions">${list.map((n) => html`<span class="vision" data-note="v${n}">${picture(n)}</span>`)}</div>`;
+  const visions = (list, i = '') => html`<div class="visions" data-case="${i}">${list.map((n) => html`<span class="vision" data-note="v${n}">${picture(n)}</span>`)}</div>`;
   const ghost = me === game.ghost;
   const title = (c, i) => html`${who(players, c.by)}${cases.filter((x) => x.by === c.by).length > 1 ? html`<span class="case">${` case ${i + 1}`}</span>` : ''}`;
   const story = (c) => html`<div class="row story">${KINDS.map((kind, k) => html`<div class="part ${k === c.step && phase !== 'over' ? 'now' : ''}"><small>${kind}</small>${(c.answer[k] !== undefined && (ghost || phase === 'over' || k < c.step)
@@ -79,6 +80,13 @@ function render({ me, players, game }, local) {
     const morning = phase === 'morning';
     const own = cases.map((c, i) => ({ c, i })).filter(({ c }) => ghost || c.by === me);
     const rest = ghost ? [] : cases.map((c, i) => ({ c, i })).filter(({ c }) => c.by !== me);
+    // One card that the seer can pick. The ghost sees which one is right.
+    const choice = (c, i, n, pick, open) => {
+      const wrong = wrongOf(c).includes(n);
+      const classes = [pick === n && 'chosen', wrong && 'crossed', ghost && c.answer[c.step] === n && 'answer-card'].filter(Boolean);
+      return html`<button data-note="c${c.step}-${n}" class="${classes.join(' ')}" ${open && !wrong ? '' : 'disabled'}
+        data-set="${json({ [`g${i}`]: n })}">${face(c.step, n)}</button>`;
+    };
     const row = ({ c, i }) => {
       const done = c.step > 2;
       const mine = c.by === me && !morning && !done;
@@ -87,13 +95,14 @@ function render({ me, players, game }, local) {
       return html`<section class="seat ${mine && c.given && c.guess === null ? 'turn' : ''}"><header>${title(c, i)}
           <small class="${morning && !done ? (game.right.includes(i) ? 'good' : 'bad') : ''}">${state}</small></header>
         ${(ghost || c.step > 0) && story(c)}
-        ${c.visions.length > 0 && visions(c.visions)}
-        ${!done && (!ghost || c.guess !== null) && (mine || c.guess !== null) && html`<div class="my-row" data-case="${i}">${game.rows[c.step].map((n) => html`<button data-note="c${c.step}-${n}" class="${pick === n ? 'chosen' : ''}" ${mine && c.given ? '' : 'disabled'}
-          data-send="${json({ t: 'guess', case: i, card: n })}">${face(c.step, n)}</button>`)}</div>${mine && c.given && game.theme && game.theme !== 'drawn' && html`<div class="row center">${details(`.my-row[data-case="${i}"]`)}</div>`}`}
+        ${c.visions.length > 0 && visions(c.visions, i)}
+        ${mine && c.visions.length > 0 && html`<div class="row center">${details(`.visions[data-case="${i}"]`)}</div>`}
+        ${!done && (mine || ghost || c.guess !== null) && html`<div class="my-row ${ghost ? 'for-ghost' : ''}" data-case="${i}">${game.rows[c.step].map((n) => choice(c, i, n, pick, mine && c.given))}</div>${mine && html`<div class="row center">${game.theme && game.theme !== 'drawn' && details(`.my-row[data-case="${i}"]`)}
+          ${c.given && html`<button class="primary" ${pick === null || pick === c.guess ? 'disabled' : ''} data-send="${json({ t: 'guess', case: i, card: pick })}">Take this card</button>`}</div>`}`}
         ${ghost && !morning && !done && !c.given && html`<div class="cta"><button class="primary" ${cards.length ? '' : 'disabled'} data-put='{"cards":[]}'
           data-send="${json({ t: 'give', case: i, cards })}">${cards.length ? `Send ${cards.length} to ${nameOf(players, c.by)}` : 'Tap pictures below'}</button></div>`}</section>`;
     };
-    const table = own.map(row);
+    const table = html`${ghost && !morning && html`<p class="hint">You see all cards that the seers can pick. The green one is right.</p>`}${own.map(row)}`;
     body = html`${morning && html`<div class="sheet center"><p class="result">${game.right.length ? `${game.right.length} right!` : 'Nobody was right.'}</p>
         <div class="cta"><button class="primary" data-send='{"t":"next"}'>${game.hour === HOURS ? 'Go on' : 'Next hour'}</button></div></div>`}
       ${ghost && !morning ? html`<div class="split"><div class="side-bar">${table}</div>${hand('Your pictures. Tap one or more.')}</div>`
@@ -103,4 +112,45 @@ function render({ me, players, game }, local) {
     ${!['over', 'final', 'vote'].includes(phase) && steps(['The ghost sends pictures', 'Guess', 'Result'], phase === 'morning' ? 2 : cases.some((c) => c.step < 3 && !c.given) ? 0 : 1)}</div>${body}</div>`;
 }
 
-export const mount = (root, { send }) => mountScreen(root, { send, render, keyOf: (g) => `${g.hour}${g.phase}` });
+// What a window says to a seer about the own card: the person, the place or the item.
+const FOUND = ['You found the person.', 'You found the place.', 'You found the item.'];
+const MISSED = ['This is not the person.', 'This is not the place.', 'This is not the item.'];
+
+// The result of the night for this player. The ghost sees all cases.
+function resultOf({ me, players, game }) {
+  const { face } = lookOf(game);
+  const ghost = me === game.ghost;
+  const list = game.cases.map((c, i) => ({ c, right: game.right.includes(i) })).filter(({ c }) => c.step < 3 && (ghost || c.by === me));
+  const body = el('div', { className: 'night-cards' });
+  body.innerHTML = html`${list.map(({ c, right }) => {
+    const mine = right ? FOUND[c.step] : MISSED[c.step];
+    return html`<section><div class="my-row"><span class="${right ? 'answer-card' : 'crossed'}">${face(c.step, c.guess)}</span></div>
+      <p class="result ${right ? 'good' : 'bad'}">${right ? 'Right!' : 'Wrong'}</p><p>${ghost ? nameOf(players, c.by) : mine}</p></section>`;
+  })}`.text;
+  return { body, size: list.length };
+}
+
+export function mount(root, { send }) {
+  const screen = mountScreen(root, { send, render, keyOf: (g) => `${g.hour}${g.phase}` });
+  let shown = 0; // the hour of the last result window
+  const close = () => document.querySelector('dialog.night-result')?.close();
+  async function showResult(view) {
+    shown = view.game.hour;
+    const { body, size } = resultOf(view);
+    if (!size) return;
+    const label = view.game.hour === HOURS ? 'Go on' : 'Next hour';
+    if (await modal({ title: 'Result', body, actions: [{ label, value: true, primary: true }], className: 'night-result' })) send({ t: 'next' });
+  }
+  return {
+    ...screen,
+    update(view) {
+      screen.update(view);
+      if (view.game.phase !== 'morning') close(); // somebody else went on
+      else if (shown !== view.game.hour) void showResult(view);
+    },
+    unmount() {
+      close();
+      screen.unmount();
+    },
+  };
+}

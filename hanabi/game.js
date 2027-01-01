@@ -1,7 +1,7 @@
 import { html, icons, json, mountScreen, nameOf, stat, who } from '../shared/screen.js';
-import { COLORS, COPIES, MAX_CLUES, act, newGame, score, touches, viewFor } from './rules.js';
+import { COLORS, COPIES, MAX_CLUES, newGame, score, touches } from './rules.js';
 
-export { act, viewFor };
+export { act, viewFor } from './rules.js';
 export const options = [
   { name: 'fuses', label: 'Fuses (mistakes)', choices: [[3, '3'], [5, '5, relaxed'], [1, '1, hard']] },
   { name: 'rainbow', label: 'Rainbow cards', choices: [[0, 'None'], [1, 'With rainbow, harder']] },
@@ -58,7 +58,7 @@ function ratings(points) {
 }
 
 function newsLine(n, players, me) {
-  if (!n) return '';
+  if (!n) return html``;
   const by = n.by === me ? 'You' : nameOf(players, n.by);
   if (n.type === 'clue') {
     const what = n.kind === 'color' ? `${n.value} ${SIGNS[n.value]}` : `number ${n.value}`;

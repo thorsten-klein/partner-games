@@ -9,12 +9,12 @@ const MAX_ADDRESSES = 6;
 // ---- Codes: only the parts of the SDP that change ----
 
 const toBase64 = (hex) =>
-  btoa(String.fromCharCode(...hex.split(':').map((h) => parseInt(h, 16))))
-    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  btoa(String.fromCodePoint(...hex.split(':').map((h) => Number.parseInt(h, 16))))
+    .replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
 
 const toHex = (b64) =>
-  [...atob(b64.replace(/-/g, '+').replace(/_/g, '/'))]
-    .map((c) => c.charCodeAt(0).toString(16).padStart(2, '0').toUpperCase()).join(':');
+  [...atob(b64.replaceAll('-', '+').replaceAll('_', '/'))]
+    .map((c) => c.codePointAt(0).toString(16).padStart(2, '0').toUpperCase()).join(':');
 
 function packAddress(ip, port) {
   const uuid = ip.replace(/\.local$/, '').replaceAll('-', '');
@@ -23,15 +23,15 @@ function packAddress(ip, port) {
 }
 
 function unpackAddress(text) {
-  const [, port, ip] = text.match(/^(\d{1,5})-([0-9a-fA-F:.]+|m[0-9a-f]{32})$/) ?? [];
+  const [, port, ip] = /^(\d{1,5})-([0-9a-fA-F:.]+|m[0-9a-f]{32})$/.exec(text) ?? [];
   if (!port) throw new Error('Bad address in code');
-  if (ip[0] !== 'm') return { ip, port };
+  if (!ip.startsWith('m')) return { ip, port };
   const uuid = ip.slice(1).replace(/(.{8})(.{4})(.{4})(.{4})(.{12})/, '$1-$2-$3-$4-$5');
   return { ip: `${uuid}.local`, port };
 }
 
 export function packSdp(sdp) {
-  const get = (re) => sdp.match(re)[1];
+  const get = (re) => re.exec(sdp)[1];
   const addresses = [...sdp.matchAll(/^a=candidate:\S+ 1 udp \d+ (\S+) (\d+) typ host/gim)]
     .filter(([, ip]) => !/^fe80:/i.test(ip))
     .sort((a, b) => a[1].includes(':') - b[1].includes(':')) // IPv4 first
@@ -77,10 +77,10 @@ export function unpackSdp(code, type) {
 // The login (ICE name and password) is made from the certificate print.
 // So the code only needs the print and the packed addresses.
 
-const toUrl64 = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-const fromUrl64 = (text) => [...atob(text.replace(/-/g, '+').replace(/_/g, '/'))].map((c) => c.charCodeAt(0));
+const toUrl64 = (bytes) => btoa(String.fromCodePoint(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+const fromUrl64 = (text) => [...atob(text.replaceAll('-', '+').replaceAll('_', '/'))].map((c) => c.codePointAt(0));
 const loginOf = (print) => {
-  const text = print.replace(/-/g, '+').replace(/_/g, '/');
+  const text = print.replaceAll('-', '+').replaceAll('_', '/');
   return [text.slice(0, 8), text.slice(8, 40)];
 };
 const setLogin = (sdp, [ufrag, pwd]) => sdp
@@ -97,11 +97,11 @@ export function shortCode(sdp) {
   let count = 0;
   for (const text of list ? list.split(',') : []) {
     const [port, ip] = [Number(text.slice(0, text.indexOf('-'))), text.slice(text.indexOf('-') + 1)];
-    const name = ip[0] === 'm';
+    const name = ip.startsWith('m');
     if ((!name && !/^\d+\.\d+\.\d+\.\d+$/.test(ip)) || count === 4) continue;
     count += 1;
     bytes.push(name ? 1 : 0, port >> 8, port & 255,
-      ...(name ? ip.slice(1).match(/../g).map((h) => parseInt(h, 16)) : ip.split('.').map(Number)));
+      ...(name ? ip.slice(1).match(/../g).map((h) => Number.parseInt(h, 16)) : ip.split('.').map(Number)));
   }
   if (list && !count) return long; // only IPv6
   return print + toUrl64(bytes);
@@ -128,7 +128,7 @@ const ID = 4; // a reply starts with this much of the offer
 export const splitReply = (reply) => [reply.slice(0, ID), reply.slice(ID)];
 
 async function setShortLogin(pc, { type, sdp }) {
-  const print = toBase64(sdp.match(/^a=fingerprint:sha-256 (\S+)/im)[1]);
+  const print = toBase64(/^a=fingerprint:sha-256 (\S+)/im.exec(sdp)[1]);
   try {
     await pc.setLocalDescription({ type, sdp: setLogin(sdp, loginOf(print)) });
   } catch {
@@ -153,14 +153,18 @@ function gathered(pc, ms = 2000) {
 export function mailbox(peer) {
   const waiting = [];
   let listener = null;
+  const deliver = (data) => {
+    if (listener) listener(data);
+    else if (waiting.length < 20) waiting.push(data);
+  };
   Object.defineProperty(peer, 'onmessage', {
     get: () => listener,
     set(next) {
       listener = next;
-      while (listener && waiting.length) listener(waiting.shift());
+      waiting.splice(0).forEach(deliver);
     },
   });
-  return (data) => { if (listener) listener(data); else if (waiting.length < 20) waiting.push(data); };
+  return deliver;
 }
 
 // Both sides make the same channel before they connect. If only one side made it,
@@ -292,7 +296,7 @@ export async function ownPrint() {
   pc.createDataChannel('x');
   const { sdp } = await pc.createOffer();
   pc.close();
-  return toBase64(sdp.match(/^a=fingerprint:sha-256 (\S+)/im)[1]);
+  return toBase64(/^a=fingerprint:sha-256 (\S+)/im.exec(sdp)[1]);
 }
 
 const randomText = (length) =>

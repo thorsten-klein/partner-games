@@ -8,7 +8,7 @@ const start = (n = 3, extra = 2) => rules.newGame({ ghost: 'ana', players: PEOPL
 const night = (state, right = () => true) => {
   state.cases.forEach((c, i) => c.step < 3 && assert.equal(rules.act(state, 'ana', { t: 'give', case: i, cards: [state.hand[0]] }), null));
   state.cases.forEach((c, i) => c.step < 3 && assert.equal(rules.act(state, c.by, {
-    t: 'guess', case: i, card: right(i) ? c.answer[c.step] : state.rows[c.step].find((x) => x !== c.answer[c.step]),
+    t: 'guess', case: i, card: right(i) ? c.answer[c.step] : state.rows[c.step].find((x) => x !== c.answer[c.step] && !c.wrong.includes(x)) ?? c.answer[c.step],
   }), null));
 };
 
@@ -69,7 +69,7 @@ test('people can play it', (t) => {
           // More pictures make it easier to find the card.
           const c = view.cases[mine];
           const sure = 0.4 + c.visions.length * 0.12;
-          const row = view.rows[c.step];
+          const row = view.rows[c.step].filter((n) => !c.wrong.includes(n));
           return { t: 'guess', case: mine, card: random() < sure ? truth.cases[mine].answer[c.step] : row[Math.floor(random() * row.length)] };
         }
         if (view.phase === 'final') return id === view.ghost ? { t: 'final', case: 0, cards: view.hand.slice(0, 3) } : null;
@@ -81,4 +81,19 @@ test('people can play it', (t) => {
     }
     report(t, `${n} players, ${extra} more cards: ${wins} of 40 won`);
   }
+});
+
+test('a wrong card is kept until the part is found, and cannot be picked again', () => {
+  const s = start(2); // one seer with two cases
+  const wrong = s.cases.map((c) => s.rows[0].find((n) => n !== c.answer[0]));
+  night(s, () => false);
+  rules.act(s, 'ben', { t: 'next' });
+  assert.deepEqual(rules.viewFor(s, 'ana').cases.map((c) => c.wrong), wrong.map((n) => [n]));
+  rules.act(s, 'ana', { t: 'give', case: 0, cards: [s.hand[0]] }, seeded(1));
+  assert.equal(rules.act(s, 'ben', { t: 'guess', case: 0, card: wrong[0] }), 'This card was wrong.');
+  rules.act(s, 'ben', { t: 'guess', case: 0, card: s.cases[0].answer[0] });
+  rules.act(s, 'ana', { t: 'give', case: 1, cards: [s.hand[0]] }, seeded(1));
+  rules.act(s, 'ben', { t: 'guess', case: 1, card: s.cases[1].answer[0] });
+  rules.act(s, 'ben', { t: 'next' });
+  assert.deepEqual(s.cases.map((c) => c.wrong), [[], []]);
 });

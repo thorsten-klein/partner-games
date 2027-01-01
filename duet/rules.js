@@ -8,14 +8,14 @@ export const AGENTS = 15;
 export const TURNS = 9;
 
 export function newGame({ players, words, turns = TURNS, random = Math.random }) {
-  const pairs = shuffle(PAIRS.flatMap(([pair, n]) => Array(n).fill(pair)), random);
+  const pairs = shuffle(PAIRS.flatMap(([pair, n]) => new Array(n).fill(pair)), random);
   return {
     sides: Object.fromEntries(players.map((id, i) => [id, i % 2])),
     words: shuffle(words, random).slice(0, 25),
     keys: [0, 1].map((side) => pairs.map((pair) => pair[side])),
-    found: Array(25).fill(false),
+    found: new Array(25).fill(false),
     // Wrong guesses, per side that gave the clue.
-    missed: [Array(25).fill(false), Array(25).fill(false)],
+    missed: [new Array(25).fill(false), new Array(25).fill(false)],
     turns,
     maxTurns: turns,
     giver: 0, // side that gives the clue

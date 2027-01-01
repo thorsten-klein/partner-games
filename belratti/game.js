@@ -1,12 +1,18 @@
 import { dots, html, json, mountScreen, nameOf, raw, stat, steps, who } from '../shared/screen.js';
 import { PAINTINGS, painting } from './paintings.js';
-import { ASK, JOKERS, act, newGame, removePlayer, viewFor } from './rules.js';
+import { ASK, JOKERS, newGame } from './rules.js';
 
-export { act, removePlayer, viewFor };
+export { act, removePlayer, viewFor } from './rules.js';
+// The limit can change while the game runs.
+function changeLimit(game, value) {
+  if (game.master || value <= game.belratti) return false;
+  game.limit = Number(value);
+  return true;
+}
 export const options = [
   { name: 'mode', label: 'Game', choices: [['normal', 'Normal'], ['master', 'Masterpieces, 5 rounds, hard']] },
   { name: 'fakes', label: 'Fakes each round', choices: [[4, '4'], [3, '3, easier'], [5, '5, harder']] },
-  { name: 'limit', live: (game, value) => { if (game.master || value <= game.belratti) return false; game.limit = Number(value); }, label: 'The game ends after', choices: [[6, '6 fakes in the museum'], [4, '4 fakes, short'], [8, '8 fakes, easier']] }];
+  { name: 'limit', live: changeLimit, label: 'The game ends after', choices: [[6, '6 fakes in the museum'], [4, '4 fakes, short'], [8, '8 fakes, easier']] }];
 export const create = ({ options: { limit, mode, fakes }, players }) => newGame({ players, pictures: PAINTINGS, master: mode === 'master', fakes: Number(fakes ?? 4), limit: Number(limit ?? 6) });
 export const isOver = (game) => game.phase === 'over';
 export const plays = (game, id) => game.players.includes(id);

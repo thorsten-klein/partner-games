@@ -35,7 +35,7 @@ test('no English text is there twice with different words', () => {
   }
 });
 test('gaps may change places', () => {
-  assert.equal(eachText('<p class="x">Hi \u00010\u0001 and \u00011\u0001!</p>', (key) => (key === 'Hi {0} and {1}!' ? '{1} und {0}' : undefined)), '<p class="x">\u00011\u0001 und \u00010\u0001</p>');
+  assert.equal(eachText('<p class="x">Hi \uE0000\uE000 and \uE0001\uE000!</p>', (key) => (key === 'Hi {0} and {1}!' ? '{1} und {0}' : undefined)), '<p class="x">\uE0001\uE000 und \uE0000\uE000</p>');
   assert.deepEqual(translateParts(['<b title="', '">', '</b>']), ['<b title="', 0, '">', 1, '</b>']);
 });
 test('choices like "3, short" have a German text', () => {

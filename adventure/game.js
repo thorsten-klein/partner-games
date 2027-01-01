@@ -1,9 +1,9 @@
 import { html, json, mountScreen, nameOf, raw, stat, steps, who } from '../shared/screen.js';
 import { tip } from '../shared/tips.js';
 import { playerColor } from '../shared/ui.js';
-import { ARCH, CHAINS, FOES, GOALS, HEROES, LANDS, LINES, SPECIALS, THORNS, TRACK, act, fullLines, gateOf, newGame, removePlayer, sizeOf, viewFor, whyNot } from './rules.js';
+import { ARCH, CHAINS, FOES, GOALS, HEROES, LANDS, LINES, SPECIALS, THORNS, TRACK, fullLines, gateOf, newGame, removePlayer, sizeOf, whyNot } from './rules.js';
 
-export { act, viewFor };
+export { act, viewFor } from './rules.js';
 const side = (name, label, a, b) => ({ name, label, choices: [['A', a], ['B', b]] });
 export const options = [
   { name: 'goal', finished: (game) => [game.goal], label: 'Adventure', choices: GOALS.map(([n, name]) => [n, `${name}: ${n} stones`]) },

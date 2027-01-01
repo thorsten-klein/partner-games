@@ -1,5 +1,5 @@
 // Bandido: a computer player tries all places for all cards and rates the table after it.
-import { canPlace, cellsOf, exitsOf, joined, key, mapOf, mostAway, placesFor, SUPER } from './rules.js';
+import { canPlace, exitsOf, joined, key, mapOf, mostAway, placesFor, SUPER } from './rules.js';
 
 const SIDES = [[-1, 0], [0, -1], [1, 0], [0, 1]];
 
@@ -81,4 +81,4 @@ export function think(view, me, { random = Math.random } = {}) {
     : random() < 0.2 ? ['None of my cards closes a tunnel. Can you help?'] : null;
   return { action: { t: 'place', card: best.card.id, ...best.place, ...(best.side ? { side: best.side } : {}) }, say };
 }
-export { cellsOf };
+export { cellsOf } from './rules.js';

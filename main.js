@@ -51,6 +51,10 @@ function ownName() {
   return name;
 }
 
+function remembered(id) {
+  try { return JSON.parse(localStorage.getItem(`options-${id}`)) ?? {}; } catch { return {}; }
+}
+
 function readSession(key) {
   try {
     const session = JSON.parse(localStorage.getItem(key));
@@ -76,6 +80,8 @@ function show(screen, { info = null, back = true } = {}) {
   if (changed) scrollTo(0, 0);
 }
 
+const decidedStyle = el('style');
+document.head.append(decidedStyle);
 // `decided` is true or false when all choose at the same time, else null.
 // Who is done gets a tick, who still thinks turns grey. Also inside the game.
 // The own name gets "(You)" behind it, on this device only.
@@ -86,7 +92,7 @@ function withYou(players, me) {
 
 function showCrew(players, tag = () => '', decided = () => null) {
   keepNames(players);
-  $('decided').textContent = players.map((p) => [`[data-who="${CSS.escape(p.id)}"]`, decided(p.id)])
+  decidedStyle.textContent = players.map((p) => [`[data-who="${CSS.escape(p.id)}"]`, decided(p.id)])
     .map(([who, done]) => (done === true ? `${who}::before{display:block}` : done === false ? `${who}{opacity:.5;filter:grayscale(1)}` : '')).join('');
   $('crew').replaceChildren(...players.map((p) => who(p.id, el('span', { className: p.online ? 'chip' : 'chip away' },
     badge(players, p),
@@ -457,9 +463,9 @@ function runHost() {
   const loadBot = (id) => import(`./${id}/bot.js`);
 
   function addBot() {
-    const used = players.map((p) => p.name);
+    const used = new Set(players.map((p) => p.name));
     let name = randomName();
-    while (used.includes(name)) name = randomName();
+    while (used.has(name)) name = randomName();
     const player = { id: `bot-${newId()}`, name, bot: true, online: true };
     const free = stage === 'game' && botCode && players.find((p) => p.gone);
     if (free) takeOver(free, player);
@@ -482,7 +488,7 @@ function runHost() {
         extras: { ...extraData(module, game, options, id), undo: isOn(options, 'undo') && canUndo(id) },
       });
       for (const [id, line] of lines) line.send(viewOf(id));
-      showView(viewOf(HOST), (action) => handle(HOST, action));
+      void showView(viewOf(HOST), (action) => handle(HOST, action));
       drawAfter();
       sendMessages();
       bots.wake();
@@ -545,7 +551,7 @@ function runHost() {
     line.onstate = (state) => { player.online = state; publish(); };
     line.onmessage = (msg) => {
       if (msg.t === 'hello') { player.name = cleanName(msg.name); publish(); }
-      else if (msg.t === 'leave') removePlayer(id);
+      else if (msg.t === 'leave') void removePlayer(id);
       else if (msg.t === 'chat') onChat(id, msg.text);
       else if (msg.t === 'picture') lines.get(id)?.send({ t: 'picture', n: msg.n, url: pictureData(msg.n) });
       else handle(id, msg);
@@ -579,7 +585,7 @@ function runHost() {
       body: 'They can come back if they scan your code again.',
       actions: [{ label: 'Keep', value: false }, { label: 'Remove', value: true, danger: true }],
     });
-    if (yes) removePlayer(player.id);
+    if (yes) void removePlayer(player.id);
   }
 
   // Another player gets the place, with all cards and points.
@@ -666,7 +672,7 @@ function runHost() {
     const box = el('div', {}, list, botButton(), el('h3', { textContent: 'Add a player' }), panel.root);
     const closed = modal({ title: 'Players', body: box, actions: [] });
     drawPlayers();
-    panel.open();
+    void panel.open();
     await closed;
     if (stage !== 'lobby') panel.close();
   }
@@ -685,7 +691,7 @@ function runHost() {
     stage = 'lobby';
     $('lobby-pairing').append(panel.root);
     publish();
-    panel.open();
+    void panel.open();
   }
 
   function drawMenu() {
@@ -729,14 +735,14 @@ function runHost() {
       publish();
     } catch (error) {
       if (await getNewFiles(error, id)) return;
-      modal({ title: 'The game did not load', body: 'Check your internet connection and try again.' });
+      void modal({ title: 'The game did not load', body: 'Check your internet connection and try again.' });
     }
   }
 
   // Several values of one rule become a list like "a,b".
   const readOptions = () => {
     const data = new FormData($('setup-form'));
-    return Object.fromEntries([...new Set(data.keys())].map((name) => [name, data.getAll(name).join(',')]));
+    return Object.fromEntries([...new Set(data.keys())].map((name) => [name, data.getAll(name).map(String).join(',')]));
   };
 
   function drawSetup() {
@@ -751,12 +757,8 @@ function runHost() {
     const fits = players.length >= info.min && players.length <= info.max;
     $('start').disabled = !fits;
     $('start').textContent = tr(fits ? 'Start game' : `Needs ${playersText(info)}`);
-    drawPack();
+    void drawPack();
     show('setup', { info });
-  }
-
-  function remembered(id) {
-    try { return JSON.parse(localStorage.getItem(`options-${id}`)) ?? {}; } catch { return {}; }
   }
 
   // Own pictures stay on this device. Returns false if there are not enough.
@@ -771,8 +773,8 @@ function runHost() {
     input.onchange = async () => {
       toast('Loading pictures…');
       const n = await savePack(module.pack, input.files);
-      if (n < LEAST) modal({ title: 'Not enough pictures', body: `Choose at least ${LEAST} pictures at once. These were ${n}.` });
-      drawPack();
+      if (n < LEAST) void modal({ title: 'Not enough pictures', body: `Choose at least ${LEAST} pictures at once. These were ${n}.` });
+      void drawPack();
     };
     input.click();
   }
@@ -830,7 +832,7 @@ function runHost() {
       if (!games.length) list.replaceChildren(el('li', { className: 'none', textContent: 'No games yet. Each game you play shows up here.' }));
     };
     draw();
-    modal({ title: 'Game history', body: list, actions: [] });
+    void modal({ title: 'Game history', body: list, actions: [] });
   }
 
   const wrongFile = (text) => modal({ title: 'Import did not work', body: text });
@@ -844,9 +846,9 @@ function runHost() {
       const id = newId();
       keepGame({ ...entry, id, result: resultText(entry.game, entry.over) });
       if (entry.over) { toast('Added to the history'); return showHistory(); }
-      openSaved({ ...entry, id });
+      void openSaved({ ...entry, id });
     } catch (error) {
-      wrongFile(/^This|^The players/.test(error.message) ? error.message : 'This file is broken.');
+      void wrongFile(/^This|^The players/.test(error.message) ? error.message : 'This file is broken.');
     }
   }
 
@@ -900,7 +902,7 @@ function runHost() {
       panel.close();
       publish();
     } catch {
-      wrongFile('This game does not fit the current version of the page.');
+      void wrongFile('This game does not fit the current version of the page.');
     }
   }
 
@@ -923,7 +925,7 @@ function runHost() {
       if (players.length < info.min || players.length > info.max) {
         return modal({ title: 'Wrong number of players', body: `${info.name} needs ${playersText(info)}.` });
       }
-      startGame(module.nextOptions?.(game, options, players) ?? options);
+      void startGame(module.nextOptions?.(game, options, players) ?? options);
     });
     const other = el('button', { type: 'button', textContent: 'Other game', onclick: openMenu });
     $('after').replaceChildren(other, again);
@@ -964,7 +966,7 @@ function runHost() {
   $('setup-form').addEventListener('change', drawPack);
   $('setup-form').addEventListener('submit', (e) => {
     e.preventDefault();
-    if (!$('start').disabled) startGame(readOptions());
+    if (!$('start').disabled) void startGame(readOptions());
   });
 
   // After a refresh: call all players and go on where we were.
@@ -972,7 +974,7 @@ function runHost() {
     for (const p of players.filter((p) => p.id !== HOST && !p.gone && !p.bot)) {
       const line = new Lifeline({ tickets: saved?.tickets?.[p.id] ?? [] });
       connect(p.id, line);
-      line.call();
+      void line.call();
     }
     try {
       if (saved?.stage === 'game' && saved.game) {
@@ -990,7 +992,7 @@ function runHost() {
     }
     openLobby();
   }
-  restore();
+  void restore();
 }
 
 // ---- Guest: shows what the host sends ----
@@ -1086,7 +1088,7 @@ function runGuest(offer, room = null) {
   // After a refresh: go back in without a new scan.
   const saved = readSession(GUEST_SESSION);
   if (saved?.offer === offer && (room ? saved.room === room : saved.tickets?.length)) {
-    start(saved.tickets).call();
+    void start(saved.tickets).call();
     status('Reconnecting…', 'If it takes long, scan the host’s code again.');
     return;
   }
@@ -1096,7 +1098,7 @@ function runGuest(offer, room = null) {
     e.preventDefault();
     localStorage.setItem('name', $('guest-name').value.trim());
     if (room) {
-      start([]).call();
+      void start([]).call();
       status('Connecting…', 'If it takes long, check your internet connection.');
       return;
     }
@@ -1105,7 +1107,7 @@ function runGuest(offer, room = null) {
     const panel = guestPanel({ offer, onPeer: (peer) => start([]).attach(peer) });
     $('join-pairing').append(panel.root);
     $('join-pairing').hidden = false;
-    panel.open();
+    void panel.open();
   });
   show('join', { back: false });
 }

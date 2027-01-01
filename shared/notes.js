@@ -107,7 +107,7 @@ export function createNotes({ button, table }) {
     table.classList.replace('noting', 'peek');
     const node = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-note], #board .cell');
     table.classList.replace('peek', 'noting');
-    if (node && table.contains(node)) edit(keyOf(node));
+    if (node && table.contains(node)) void edit(keyOf(node));
   }, true);
 
   return {

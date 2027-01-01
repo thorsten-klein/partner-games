@@ -3,7 +3,7 @@ import { IDEAS_DE } from './ideas-de.js';
 import { IDEAS } from './ideas-list.js';
 import { WORDS } from './words.js';
 
-const plain = (word) => String(word).toLocaleLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
+const plain = (word) => String(word).toLocaleLowerCase().replaceAll('ä', 'ae').replaceAll('ö', 'oe').replaceAll('ü', 'ue').replaceAll('ß', 'ss')
   .normalize('NFD').replace(/[^a-z0-9]/g, '');
 
 // German names in the list are written without umlauts. People should see the right ones.

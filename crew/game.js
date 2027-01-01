@@ -1,7 +1,7 @@
 import { html, json, mountScreen, nameOf, stat, steps, who } from '../shared/screen.js';
-import { MISSIONS, ROBOT, act, actorOf, canGet, canGive, canHelp, newGame, playable, radioKind, rankOf, silentOnes, suitOf, viewFor } from './rules.js';
+import { MISSIONS, ROBOT, actorOf, canGet, canGive, canHelp, newGame, playable, radioKind, rankOf, silentOnes, suitOf } from './rules.js';
 
-export { act, viewFor };
+export { act, viewFor } from './rules.js';
 const RULES = {
   one: 'A 1 must win a trick.',
   ones: 'Two 1s must win one trick each.',
@@ -163,7 +163,7 @@ function render({ me, players, game }, local) {
       return html`<div class="sheet center"><p><b>Everybody passes one card. In which direction?</b></p><div class="cta">${button({ t: 'help', to: 'left' }, 'To the left')}
         ${button({ t: 'help', to: 'right' }, 'To the right')}<button class="quiet" data-set="${json({ help: true })}">Cancel</button></div></div>`;
     }
-    return '';
+    return html``;
   };
 
   const allDone = (id) => game.tasks.every((t) => t.owner !== id || t.done);

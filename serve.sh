@@ -1,10 +1,9 @@
 #!/bin/bash
-# Simple HTTP server for Video Tagger
-# Run this script to serve the app
+# Serves the games on this computer.
 
 PORT=8018
 
-echo "Starting Video Tagger on http://localhost:$PORT"
+echo "Partner Games: http://localhost:$PORT"
 echo "Press Ctrl+C to stop"
 
 if command -v python3 &> /dev/null; then
@@ -12,6 +11,6 @@ if command -v python3 &> /dev/null; then
 elif command -v python &> /dev/null; then
     python -m SimpleHTTPServer $PORT
 else
-    echo "Error: Python not found. Please install Python to run the server."
+    echo "Error: Python not found. Please install Python to run the server." >&2
     exit 1
 fi

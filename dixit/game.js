@@ -1,9 +1,9 @@
 import { html, json, mountScreen, nameOf, plain, stat, steps, who } from '../shared/screen.js';
 import { choices, lookOf } from './themes/index.js';
 import { details } from '../shared/viewer.js';
-import { act, newGame, removePlayer, viewFor } from './rules.js';
+import { newGame } from './rules.js';
 
-export { act, removePlayer, viewFor };
+export { act, removePlayer, viewFor } from './rules.js';
 export const pack = 'dixit'; // the host can load own pictures
 export const options = [{ name: 'pictures', label: 'Pictures', choices },
   { name: 'goal', live: (game, value) => { game.goal = Number(value); }, label: 'Points to win', choices: [[30, '30'], [15, '15, short'], [45, '45, long']] }];

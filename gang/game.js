@@ -1,9 +1,15 @@
 import { html, icons, json, mountScreen, nameOf, steps, who } from '../shared/screen.js';
-import { act, newGame, viewFor } from './rules.js';
+import { newGame } from './rules.js';
 
-export { act, viewFor };
+export { act, viewFor } from './rules.js';
+// The limit can change while the game runs.
+function changeAlarms(game, value) {
+  if (value <= game.alarms) return false;
+  game.maxAlarms = Number(value);
+  return true;
+}
 export const options = [
-  { name: 'alarms', live: (game, value) => { if (value <= game.alarms) return false; game.maxAlarms = Number(value); }, label: 'Alarms until you lose', choices: [[3, '3'], [5, '5, relaxed'], [2, '2, hard']] },
+  { name: 'alarms', live: changeAlarms, label: 'Alarms until you lose', choices: [[3, '3'], [5, '5, relaxed'], [2, '2, hard']] },
   { name: 'challenges', label: 'Challenges', choices: [[0, 'None'], [1, 'After each open vault']] }];
 export const create = ({ options: { alarms, challenges }, players }) => newGame({ players, challenges: Number(challenges ?? 0) === 1, maxAlarms: Number(alarms ?? 3) });
 export const isOver = (game) => game.phase === 'over';

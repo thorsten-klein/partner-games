@@ -1,9 +1,9 @@
 import { countdown, withClock } from '../shared/clock.js';
 import { icons, html, json, mountScreen, nameOf, raw, stat, steps, who } from '../shared/screen.js';
 import { FIRST_LIMITS, MISSIONS, OWN_TURN } from './missions.js';
-import { act, canPoint, canSolo, mayDetect, mayUseGear, newGame, onlyReds, passCost, usable, viewFor, whyNot } from './rules.js';
+import { canPoint, canSolo, mayDetect, mayUseGear, newGame, onlyReds, passCost, usable, whyNot } from './rules.js';
 
-export { act, viewFor };
+export { act, viewFor } from './rules.js';
 export const options = [
   { name: 'mission', finished: (game) => [game.mission], label: 'Mission', choices: MISSIONS.map((_, i) => [i + 1, `${i + 1}`]) },
   { name: 'pace', label: 'Lives', choices: [['relaxed', 'Relaxed'], ['normal', 'Normal']] },
@@ -105,7 +105,7 @@ export const story = (game) => game.news && { ...game.news, left: game.lives };
 export const tell = (entry, players, me) => newsLine(entry, players, me);
 
 function newsLine(n, players, me) {
-  if (!n) return '';
+  if (!n) return html``;
   const by = n.by === me ? 'You' : nameOf(players, n.by);
   const to = n.to === me ? 'you' : nameOf(players, n.to);
   const line = {
@@ -172,29 +172,29 @@ function render({ me, players, game }, local) {
   // What does a tap on this wire do?
   const tapOn = (w, stand) => {
     const isMine = stand.owner === me;
-    if (w.cut || !playing || phase === 'over') return '';
+    if (w.cut || !playing || phase === 'over') return null;
     const set = (more) => html`data-set="${json(more)}"`;
     const go = (action) => html`data-send="${json(action)}"`;
     if (phase === 'info') {
-      if (!isMine || !toDo || rule === 'missing' || w.kind === 'red' || w.info || w.x || (w.kind !== 'blue' && !liar)) return '';
+      if (!isMine || !toDo || rule === 'missing' || w.kind === 'red' || w.info || w.x || (w.kind !== 'blue' && !liar)) return null;
       return liar ? set({ show: w.id }) : go({ t: 'info', wire: w.id });
     }
-    if (phase === 'swap') return isMine && game.swap.to === me && !w.x && go({ t: 'swap', wire: w.id });
-    if (phase !== 'play') return '';
+    if (phase === 'swap') return isMine && game.swap.to === me && !w.x ? go({ t: 'swap', wire: w.id }) : null;
+    if (phase !== 'play') return null;
     if (mode === 'three' || mode === 'four') return set({ [`w${w.id}`]: 1 });
-    if (tool === 4) return isMine && w.kind === 'blue' && !w.info && !w.x && go({ t: 'gear', id: 4, wire: w.id });
-    if (tool === 1 || tool === 12) return isMine && canLabel(w, stand) && set({ [`w${w.id}`]: 1 });
-    if (tool === 2) return isMine && !w.x && set({ give: w.id });
-    if (!mine) return '';
-    if (mode === 'trip') return !isMine && go({ t: 'trip', wire: w.id });
-    if (mode === 'flip') return !isMine && value !== undefined && go({ t: 'cut', value, wires: [w.id], flip: true });
-    if (tool !== null && ![3, 5, 10].includes(tool)) return '';
+    if (tool === 4) return isMine && w.kind === 'blue' && !w.info && !w.x ? go({ t: 'gear', id: 4, wire: w.id }) : null;
+    if (tool === 1 || tool === 12) return isMine && canLabel(w, stand) ? set({ [`w${w.id}`]: 1 }) : null;
+    if (tool === 2) return isMine && !w.x ? set({ give: w.id }) : null;
+    if (!mine) return null;
+    if (mode === 'trip') return isMine ? null : go({ t: 'trip', wire: w.id });
+    if (mode === 'flip') return !isMine && value !== undefined ? go({ t: 'cut', value, wires: [w.id], flip: true }) : null;
+    if (tool !== null && ![3, 5, 10].includes(tool)) return null;
     if (isMine) {
-      if (!usable(game, me).some((x) => x.id === w.id) || whyNot(game, me, w.value)) return '';
+      if (!usable(game, me).some((x) => x.id === w.id) || whyNot(game, me, w.value)) return null;
       if (tool === 10 && value !== undefined && w.value !== value) return set({ value2: w.value });
       return set({ value: w.value });
     }
-    if (!canPoint(game, me, stand, w)) return '';
+    if (!canPoint(game, me, stand, w)) return null;
     if (tool === 5) return set({ stand: stands.indexOf(stand), whole: w.id });
     return set(point(w, stand));
   };
@@ -215,7 +215,7 @@ function render({ me, players, game }, local) {
     const label = w.cut ? `cut ${text(w.value)}` : isMine && w.value ? `your ${text(w.value)}` : w.info ? `known ${spoken(w.info)}` : 'closed wire';
     const at = stand.wires.indexOf(w);
     const mark = stand.labels.find((l) => l.ids.includes(w.id) && l.ids.includes(stand.wires[at + 1]?.id));
-    return html`<button class="${classes.join(' ')}" ${!w.cut && !isMine && html`data-note="w${w.id}"`} ${tap || 'disabled'} aria-label="${label}"><span>${shown}</span>${
+    return html`<button class="${classes.join(' ')}" ${!w.cut && !isMine && html`data-note="w${w.id}"`} ${tap ?? 'disabled'} aria-label="${label}"><span>${shown}</span>${
       w.info && !w.cut && html`<b class="info ${w.info === 'yellow' ? 'y' : ''}">${token(w.info)}</b>`}${mark && html`<b class="between">${mark.same ? '=' : '≠'}</b>`}</button>`;
   };
 
@@ -257,7 +257,7 @@ function render({ me, players, game }, local) {
     if (rule === 'secret' && game.shown) return html`<p class="news center">${`The weak link was ${name(game.shown.weak)}.`}</p>`;
     if (rule === 'secret' && playing) return html`<p class="news center">${game.weak === me ? 'You are the weak link. Follow your limit and tell nobody.' : 'Somebody else is the weak link.'}</p>`;
     if (rule === 'guess' && playing && phase !== 'over') return html`<p class="hint center">Your number cards: ${game.held[me].map((n) => card(n))}</p>`;
-    return '';
+    return html``;
   };
 
   const people = (list, action, extra = 'primary') => html`<div class="cta">${list.map((id) => button(action(id), id === me ? 'Me' : name(id), extra))}</div>`;
@@ -327,8 +327,8 @@ function render({ me, players, game }, local) {
   } else if (phase === 'info') {
     if (!toDo) action = sheet('Waiting for the others to show a wire.');
     else if (rule === 'missing') {
-      const none = stands.filter((s) => s.owner === me).flatMap((s) => s.none);
-      action = sheet('Show a value that you do not have.', html`<div class="row center">${[...all12, 'yellow'].filter((n) => !none.includes(n) && !own.some((w) => w.value === n)).map((n) => number(n, { t: 'none', value: n }))}</div>`);
+      const none = new Set(stands.filter((s) => s.owner === me).flatMap((s) => s.none));
+      action = sheet('Show a value that you do not have.', html`<div class="row center">${[...all12, 'yellow'].filter((n) => !none.has(n) && !own.some((w) => w.value === n)).map((n) => number(n, { t: 'none', value: n }))}</div>`);
     } else if (liar) {
       action = sheet(local.show ? 'Say a wrong number for this wire.' : 'You lie in this mission. Tap one of your wires.', local.show && html`<div class="row center">${
         all12.filter((n) => own.find((w) => w.id === local.show)?.value !== n).map((n) => number(n, { t: 'info', wire: local.show, value: n }))}</div>`);

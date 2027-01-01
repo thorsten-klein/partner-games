@@ -24,7 +24,7 @@ function qrView(label, copied) {
   root.onclick = () => {
     const big = el('button', { type: 'button', className: 'qr-big', onclick: () => copyText(text, copied) }, qrSvg(text, label));
     big.setAttribute('aria-label', tr('Copy'));
-    modal({ title: label, body: big, actions: [], className: 'qr-modal' });
+    void modal({ title: label, body: big, actions: [], className: 'qr-modal' });
   };
   return {
     root,
@@ -35,7 +35,7 @@ function qrView(label, copied) {
 }
 
 // The guest's link carries the host's code after "#j=".
-export const offerFromUrl = () => location.hash.match(/^#j=(.+)$/)?.[1] ?? null;
+export const offerFromUrl = () => /^#j=(.+)$/.exec(location.hash)?.[1] ?? null;
 
 // `room` is the code of a room that was open before a refresh.
 export function hostPanel({ onPeer, room = null }) {
@@ -95,7 +95,7 @@ export function hostPanel({ onPeer, room = null }) {
     localStorage.setItem('join-way', way);
     // Players who came through the room need it to come back.
     if (way === 'scan' && !roomUsed) { openedRoom?.close(); openedRoom = null; room = null; }
-    showWay();
+    void showWay();
   });
 
   async function showWay() {
@@ -106,7 +106,7 @@ export function hostPanel({ onPeer, room = null }) {
   }
 
   const say = (text) => { status.textContent = tr(text); };
-  const fail = (title, body) => { say(''); modal({ title, body }); };
+  const fail = (title, body) => { say(''); void modal({ title, body }); };
 
   function showCode() {
     if (!current) return;
@@ -135,7 +135,7 @@ export function hostPanel({ onPeer, room = null }) {
     pending.delete(offer.id);
     used.add(offer.id);
     say('Connecting…');
-    if (offer === current) newCode();
+    if (offer === current) void newCode();
     try {
       onPeer(await offer.accept(answer));
       say('Connected. The next player can scan the new code.');
@@ -157,14 +157,14 @@ export function hostPanel({ onPeer, room = null }) {
     let open = true;
     let stop = null;
     const close = () => body.closest('dialog')?.close();
-    modal({ title: 'Scan QR code', body, actions: [], className: 'scan-modal' }).then(() => { open = false; stop?.(); });
+    void modal({ title: 'Scan QR code', body, actions: [], className: 'scan-modal' }).then(() => { open = false; stop?.(); });
     try {
       let seen = false;
       stop = await startScanner(video, (text) => {
         if (seen || !open) return;
         seen = true;
         close();
-        accept(text);
+        void accept(text);
       });
       if (!open) return stop();
       // With camera access the browser shares its real wifi address.
@@ -186,7 +186,7 @@ export function hostPanel({ onPeer, room = null }) {
         el('label', { className: 'field' }, 'Response code', reply)),
       actions: [{ label: 'Connect', value: true, primary: true }],
     });
-    if (ok && reply.value) accept(reply.value);
+    if (ok && reply.value) void accept(reply.value);
   }
 
   if (room) startRoom();
@@ -218,7 +218,7 @@ export function guestPanel({ offer, onPeer }) {
       // The browser may give up while it waits. Then make a new reply.
       qr.show((await createAnswer(offer, { onopen: onPeer, onfail: answer })).code);
     } catch {
-      modal({ title: 'This link does not work', body: 'Scan the host’s code again.' });
+      void modal({ title: 'This link does not work', body: 'Scan the host’s code again.' });
     }
   }
   return { root, open: answer };

@@ -344,7 +344,7 @@ export function act(state, player, action, random = Math.random) {
     if (Object.hasOwn(FACE, action.t)) error = FACE[action.t](state, player, action);
   } else if (action.t === 'bill') {
     const bill = state.bills[action.i];
-    if (!bill || bill.paid !== null) return 'This is done.';
+    if (bill?.paid !== null) return 'This is done.';
     if (action.pay) {
       if (!canPayBill(state, bill.module)) return 'The camp does not have enough.';
       for (const [s, n] of Object.entries(MODULES[bill.module].night.cost)) state.camp[s] -= n;

@@ -1,7 +1,7 @@
 import { html, json, mountScreen, nameOf, stat, who } from '../shared/screen.js';
-import { LEVELS, act, fits, newGame, progress, viewFor } from './rules.js';
+import { LEVELS, fits, newGame, progress } from './rules.js';
 
-export { act, viewFor };
+export { act, viewFor } from './rules.js';
 export const options = [{ name: 'tasks', finished: (game, rules) => [rules.tasks ?? 16], label: 'Level', choices: LEVELS }];
 export const create = ({ options: { tasks }, players }) => newGame({ players, tasks: Number(tasks ?? 16) });
 export const isOver = (game) => game.over;

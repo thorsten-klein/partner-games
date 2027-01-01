@@ -12,7 +12,7 @@ export const newRoomCode = () =>
 
 // The link of the room carries its code after "#r=".
 export const roomFromUrl = () => {
-  const code = location.hash.match(/^#r=(.+)$/)?.[1];
+  const code = /^#r=(.+)$/.exec(location.hash)?.[1];
   return CODE.test(code) ? code : null;
 };
 
@@ -89,7 +89,7 @@ export function openRoom(code, { onPeer, onstate }) {
     const again = () => {
       if (own !== server) return;
       retry(() => {
-        if (own.destroyed) start();
+        if (own.destroyed) void start();
         else if (own.disconnected) own.reconnect();
       });
     };
@@ -97,7 +97,7 @@ export function openRoom(code, { onPeer, onstate }) {
     own.on('close', again);
     own.on('error', () => { if (own.destroyed || own.disconnected) again(); });
   }
-  start();
+  void start();
 
   const close = () => { ended = true; clearTimeout(timer); server?.destroy(); };
   addEventListener('pagehide', close);

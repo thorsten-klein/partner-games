@@ -1,7 +1,7 @@
 import { html, json, mountScreen, nameOf, stat, who } from '../shared/screen.js';
-import { PILES, act, cardsLeft, fits, jumps, need, newGame, viewFor } from './rules.js';
+import { PILES, cardsLeft, fits, jumps, need, newGame } from './rules.js';
 
-export { act, viewFor };
+export { act, viewFor } from './rules.js';
 export const options = [{ name: 'least', live: (game, value) => { game.least = Number(value); }, label: 'Cards per turn', choices: [[2, 'At least 2'], [3, 'At least 3, hard']] }];
 export const create = ({ options: { least }, players }) => newGame({ players, least: Number(least ?? 2) });
 export const isOver = (game) => game.over;

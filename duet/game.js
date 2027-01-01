@@ -2,9 +2,9 @@ import { dots, html, json, mountScreen, nameOf, plain, stat, steps, who } from '
 import { WORDS, WORD_LISTS, homeLanguage } from '../shared/words.js';
 import { HOST } from '../shared/agree.js';
 import { initial, playerColor } from '../shared/ui.js';
-import { AGENTS, act, canGuess, guessers, missing, newGame, sideOf, removePlayer, viewFor } from './rules.js';
+import { AGENTS, canGuess, guessers, missing, newGame, sideOf } from './rules.js';
 
-export { act, removePlayer, viewFor };
+export { act, removePlayer, viewFor } from './rules.js';
 export const options = [
   { name: 'lang', label: 'Words', choices: WORD_LISTS, preset: homeLanguage },
   { name: 'turns', label: 'Turns', choices: [[9, '9'], [11, '11, relaxed'], [7, '7, hard']] },

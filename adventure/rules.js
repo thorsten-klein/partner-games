@@ -51,10 +51,10 @@ const turnOf = (state) => state.order[state.turn];
 const limitOf = (state, land) => TRACK - state.lost[land];
 
 const freshLand = {
-  desert: (side) => (side === 'A' ? { one: [], two: [], eaten: [] } : { cells: Array(9).fill(null), done: [] }),
+  desert: (side) => (side === 'A' ? { one: [], two: [], eaten: [] } : { cells: new Array(9).fill(null), done: [] }),
   fortress: (side) => (side === 'A' ? { parts: { 2: [], 3: [], 4: [] }, open: [] } : { parts: { 2: [], 3: [], 4: [] }, level: { 2: 0, 3: 0, 4: 0 } }),
   forest: (side) => (side === 'A' ? { path: [], stones: 0 } : { left: [], right: [] }),
-  cave: (side) => (side === 'A' ? { row: [] } : { cells: Array(7).fill(null) }),
+  cave: (side) => (side === 'A' ? { row: [] } : { cells: new Array(7).fill(null) }),
 };
 
 export function newGame({ players, goal = 5, heroes = 'first', sides = {}, specials = [], random = Math.random }) {
@@ -326,7 +326,12 @@ function askHeal(state, n) { if (LANDS.some((land) => state.damage[land])) state
 function taken(state, land) {
   const at = state.lands[land];
   const side = state.sides[land];
-  const drop = (list) => { const die = list.length && cheapest(state, list); if (!die) return []; list.splice(list.indexOf(die), 1); return [die]; };
+  const drop = (list) => {
+    const die = list.length && cheapest(state, list);
+    if (!die) return [];
+    list.splice(list.indexOf(die), 1);
+    return [die];
+  };
   if (land === 'desert' && side === 'A') return drop(at.one);
   if (land === 'fortress') return [2, 3, 4].flatMap((v) => drop(at.parts[v]));
   if (land === 'forest' && side === 'B') return [...drop(at.left), ...drop(at.right)];
@@ -546,7 +551,13 @@ function answer(state, a, random) {
   const ids = Array.isArray(a.dice) ? a.dice : [];
   const done = () => { state.ask.shift(); goOn(state, random); return null; };
   // New decisions of one answer come before the older ones.
-  const first = (work) => { const later = state.ask.splice(0); work(); if (state.phase !== 'over') state.ask.push(...later.slice(1)); goOn(state, random); return null; };
+  const first = (work) => {
+    const later = state.ask.splice(0);
+    work();
+    if (state.phase !== 'over') state.ask.push(...later.slice(1));
+    goOn(state, random);
+    return null;
+  };
   if (ask.t === 'cave') return first(() => { if (a.take) { if (state.sides.cave === 'A') claimRow(state); else claimLines(state); } });
   if (ask.t === 'pass') {
     if (!state.lands.desert[ask.from].some((d) => d.id === a.die)) return 'Pick one of these dice.';

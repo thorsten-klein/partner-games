@@ -1,9 +1,9 @@
 import { bigCount, flash, withClock } from '../shared/clock.js';
 import { html, icons, json, mountScreen, nameOf, stat, steps, who } from '../shared/screen.js';
 import { el, modal } from '../shared/ui.js';
-import { REWARDS, act, newGame, viewFor } from './rules.js';
+import { REWARDS, newGame } from './rules.js';
 
-export { act, viewFor };
+export { act, viewFor } from './rules.js';
 export const options = [
   { name: 'lives', label: 'Extra lives', choices: [[0, 'None'], [1, '1'], [3, '3']] },
   { name: 'blind', label: 'Cards on the pile', choices: [[0, 'Open'], [1, 'Face down, harder']] }];
@@ -28,7 +28,7 @@ export const rules = `
   <p><b>Face down:</b> nobody sees the played cards. At the end of the level they are turned over. Each card after a higher one costs a life.</p>`;
 
 function news({ news: n, players: ids, level }, players) {
-  if (!n) return '';
+  if (!n) return html``;
   const lost = n.cards?.map((c) => `${c.card} (${nameOf(players, c.player)})`).join(', ');
   return html`<div class="center">
     ${n.type === 'miss' && html`<p class="news bad">${nameOf(players, n.by)} played ${n.card}. Too early: ${lost}</p>`}
@@ -112,7 +112,7 @@ export function mount(root, { send }) {
     const body = el('div');
     body.innerHTML = history(view).map((part) => part.text).join('');
     for (const node of body.querySelectorAll('[data-who]')) delete node.dataset.who; // nobody is waiting here
-    modal({ title: 'Who played what?', body, actions: [] });
+    void modal({ title: 'Who played what?', body, actions: [] });
   };
   root.addEventListener('click', open);
   return {

@@ -1,8 +1,8 @@
 import { dots, html, json, mountScreen, nameOf, plain, stat, steps, who } from '../shared/screen.js';
 import { WORDS, WORD_LISTS, homeLanguage } from '../shared/words.js';
-import { act, edgesOf, newGame, pairsOf, removePlayer, viewFor } from './rules.js';
+import { edgesOf, newGame, pairsOf } from './rules.js';
 
-export { act, removePlayer, viewFor };
+export { act, removePlayer, viewFor } from './rules.js';
 export const options = [
   { name: 'size', label: 'Cards per clover', choices: [[4, '4'], [6, '6'], [8, '8, long']] },
   { name: 'extra', label: 'Extra cards (decoys)', choices: [[1, '1'], [0, 'None'], [2, '2'], [3, '3']] },

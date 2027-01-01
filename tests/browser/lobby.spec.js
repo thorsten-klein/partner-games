@@ -17,6 +17,7 @@ test('a refresh throws nobody out', async ({ table }) => {
     await everyoneBack(page, 3);
     await everyoneBack(host, 3);
   }
+  for (const page of [host, ...guests]) await expect(page.locator('#game')).toBeVisible();
 });
 
 test('a wrong clue opens a modal, dark mode works', async ({ table }) => {
@@ -70,6 +71,7 @@ test('export a game, import it and go on', async ({ table }) => {
   await host.waitForSelector('dialog:has-text("Who plays now?")');
   await host.click('dialog footer button.primary');
   await Promise.all([inGame(host), inGame(ben)]);
+  for (const page of [host, ben]) await expect(page.locator('#game')).toBeVisible();
 });
 
 test('two people scan the same code', async ({ table }) => {

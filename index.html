@@ -23,7 +23,6 @@
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyLook);
   </script>
   <script type="module" src="main.js"></script>
-  <style id="decided"></style>
 </head>
 <body>
   <header id="topbar">
@@ -58,7 +57,7 @@
       <button id="add-bot" class="add-bot" type="button">Add a computer player</button>
     </form>
     <div class="tools center"><button id="all-games" type="button">Show all games</button></div>
-    <p id="lobby-hint" role="status"></p>
+    <output id="lobby-hint"></output>
     <div class="cta"><button id="to-menu" form="lobby-form" class="primary">Choose a game</button></div>
   </main>
 
@@ -84,11 +83,11 @@
       <button class="primary wide">Join</button>
     </form>
     <section id="join-pairing" class="panel" hidden></section>
-    <p id="join-status" role="status" hidden></p>
+    <output id="join-status" hidden></output>
   </main>
 
   <main id="game" hidden>
-    <div id="extras" role="group" aria-label="Extra help" hidden></div>
+    <fieldset id="extras" aria-label="Extra help" hidden></fieldset>
     <div id="stage"><div id="table"></div></div>
     <div id="after" class="cta" hidden></div>
   </main>
@@ -96,15 +95,15 @@
   <button id="chat-bubble" type="button" aria-label="Open the chat" hidden></button>
   <!-- All round buttons of a game. They share one bar, so they never overlap. -->
   <div id="rail">
-    <div id="zoom" role="group" aria-label="Size">
+    <fieldset id="zoom" aria-label="Size">
       <button id="zoom-in" type="button" aria-label="Bigger"></button>
       <button id="zoom-out" type="button" aria-label="Smaller"></button>
       <button id="zoom-fit" type="button" aria-label="Fit to screen" hidden></button>
-    </div>
-    <div id="pics" role="group" aria-label="Size of the pictures" hidden>
+    </fieldset>
+    <fieldset id="pics" aria-label="Size of the pictures" hidden>
       <button id="pics-in" type="button" aria-label="Bigger pictures"></button>
       <button id="pics-out" type="button" aria-label="Smaller pictures"></button>
-    </div>
+    </fieldset>
     <span></span>
     <button id="notes" class="tool" type="button" aria-label="Private notes" aria-pressed="false" hidden></button>
     <button id="story" class="tool" type="button" aria-label="What happened so far" hidden></button>

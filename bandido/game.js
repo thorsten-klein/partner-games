@@ -1,9 +1,9 @@
 import { html, json, mountScreen, nameOf, raw, stat, who } from '../shared/screen.js';
 import { iconSvg } from '../shared/ui.js';
 import { withBoardZoom } from './zoom.js';
-import { SUPER, act, canPlace, cellsOf, exitsOf, joined, key, mapOf, mostAway, newGame, openExits, placesFor, removePlayer, viewFor } from './rules.js';
+import { SUPER, canPlace, cellsOf, exitsOf, joined, key, mapOf, mostAway, newGame, openExits, placesFor, removePlayer } from './rules.js';
 
-export { act, viewFor };
+export { act, viewFor } from './rules.js';
 export const options = [{ name: 'exits', finished: (game) => [game.exits], label: 'First card', choices: [[5, '5 exits'], [6, '6 exits, harder']] }];
 export const create = ({ options: { exits }, players }) => newGame({ players, exits: Number(exits ?? 5) });
 export const isOver = (game) => game.phase === 'over';

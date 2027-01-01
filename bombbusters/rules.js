@@ -31,7 +31,8 @@ export function newGame({ players, mission = 1, relaxed = false, random = Math.r
     const top = Math.min(plan.blue, 11);
     const sizes = shuffle(Array.from({ length: top }, (_, i) => i + 1), random).slice(0, shown).map((n) => n + extra);
     const inside = sizes.slice(0, count).map((size) => ({ kind, value: kind, size }));
-    markers[kind] = { sizes: sizes.sort((a, b) => a - b), count };
+    sizes.sort((a, b) => a - b);
+    markers[kind] = { sizes, count };
     if (rule === 'trip' && kind === 'yellow') {
       const people = players.length === 5 ? players.slice(1) : players;
       inside.forEach((wire, i) => give(stands.find((s) => s.owner === people[i]), wire));
@@ -49,7 +50,8 @@ export function newGame({ players, mission = 1, relaxed = false, random = Math.r
       give(stand, { ...wire, x: true });
     }
   }
-  for (const wire of rest) give(stands.reduce((a, b) => (b.wires.length < a.wires.length ? b : a)), wire);
+  const shortest = () => stands.reduce((a, b) => (b.wires.length < a.wires.length ? b : a), stands[0]);
+  for (const wire of rest) give(shortest(), wire);
   if (rule === 'last') for (const stand of stands) stand.wires.at(-1).x = true;
   if (rule === 'flip') {
     const stand = stands[0];
@@ -174,8 +176,8 @@ function putToken(state, player, value) {
   } else if (!has(state, player, value)) noneOf(state, player, value);
 }
 function noneOf(state, player, value) {
-  const stands = state.stands.filter((s) => s.owner === player);
-  if (!stands[0].none.includes(value)) stands[0].none.push(value);
+  const { none } = state.stands.find((s) => s.owner === player);
+  if (!none.includes(value)) none.push(value);
   for (const wire of uncut(wiresOf(state, player))) if (!wire.x) wire.not.push(value);
 }
 
@@ -452,7 +454,8 @@ function doCut(state, player, action, random) {
   if (flip && (targets.length > 1 || tools.length)) return 'No tools for this wire.';
   if ((targets.length > 1 || tools.length) && targets.some((w) => w.x)) return 'Tools do not work on this wire.';
   if (!targets.every((w) => canPoint(state, player, stand, w)) && gear !== 5) return 'You cannot point at this wire now.';
-  if (gear === 5 && !(targets = targets.filter((w) => canPoint(state, player, stand, w))).length) return 'You cannot point at this wire now.';
+  if (gear === 5) targets = targets.filter((w) => canPoint(state, player, stand, w));
+  if (gear === 5 && !targets.length) return 'You cannot point at this wire now.';
 
   // Now it counts.
   tools.forEach((g) => { g.used = true; });
@@ -498,7 +501,7 @@ function doCut(state, player, action, random) {
 const LATER = 'Use it on your own turn.';
 function useGear(state, player, action, random) {
   const box = state.gear.find((g) => g.id === action.id);
-  if (!box || !box.open || box.used) return 'This equipment is not ready.';
+  if (!box?.open || box.used) return 'This equipment is not ready.';
   if (!mayUseGear(state, player, box.id)) return 'You cannot use this equipment now.';
   if (OWN_TURN.includes(box.id) && state.turn !== player) return LATER;
   const own = (id) => state.stands.find((s) => s.owner === player && s.wires.some((w) => w.id === id && !w.cut && !w.x));
