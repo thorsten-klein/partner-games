@@ -851,7 +851,7 @@ dialog.viewer > footer { position: static; flex-wrap: nowrap; justify-content: s
   #rail { --size: 42px; left: max(.5rem, env(safe-area-inset-left)); right: max(.5rem, env(safe-area-inset-right)); bottom: max(.25rem, env(safe-area-inset-bottom)); align-items: center; }
   #rail #zoom { box-shadow: none; } #rail #pics { box-shadow: none; }
   body:has(#game:not([hidden])):has(.tool:not([hidden])) #footer { padding-right: 108px; }
-  body:has(#game:not([hidden])):has(#story:not([hidden])):has(#notes:not([hidden])) #footer { padding-right: 153px; }
+  body:has(#game:not([hidden])):has(#story:not([hidden])):has(:is(#notes, #look-up):not([hidden])) #footer { padding-right: 153px; }
   /* With buttons for the pictures, too, the players get their own line. */
   body:has(#game:not([hidden])):has(#pics:not([hidden])) #footer { padding: .3rem .8rem calc(50px + env(safe-area-inset-bottom)) !important; }
   body:has(#pics:not([hidden])) #rail { --size: min(40px, (100vw - 44px) / 8); }
