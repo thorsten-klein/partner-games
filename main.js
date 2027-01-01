@@ -14,7 +14,7 @@ import { createNotes } from './shared/notes.js';
 import { createViewer } from './shared/viewer.js';
 import { createTips } from './shared/tips.js';
 import { createStory, keepStory } from './shared/story.js';
-import { choice, badge, closeModals, el, iconSvg, modal, toast } from './shared/ui.js';
+import { badge, choice, closeModals, el, iconSvg, modal, toast, watchKeyboard } from './shared/ui.js';
 import { dropGame, keepGame, listGames, matchSeats, packGame, resultText, sendFile, swapIds, unpackGame } from './shared/saves.js';
 import { withArt } from './shared/art.js';
 import { LANGUAGES, keepNames, lang, setLang, tr, translatePage } from './shared/lang.js';
@@ -153,6 +153,7 @@ async function keepAwake() {
   } catch { /* not allowed, fine */ }
 }
 document.addEventListener('visibilitychange', keepAwake);
+watchKeyboard();
 document.addEventListener('click', keepAwake, { once: true });
 
 const FLAGS = {

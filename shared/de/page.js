@@ -238,7 +238,6 @@ Someone => Jemand
 Picture {0} => Bild {0}
 English => Englisch
 Deutsch => Deutsch
-Deutsch, 2500 words => Deutsch, 2500 Wörter
 You can join the next game. => Du kannst beim nächsten Spiel mitmachen.
 Not now. => Jetzt nicht.
 Unknown action. => Unbekannte Aktion.

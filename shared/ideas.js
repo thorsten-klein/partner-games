@@ -31,9 +31,25 @@ for (const idea of LIST) {
 
 const names = new Map(); // any spelling -> name in the list
 for (const { set } of LIST) for (const name of set) names.set(plain(name), name);
-// Our German list has the same order as the English one, only shorter by two.
+// The English words in German, in the same order. Only these two are missing.
 const english = WORDS.en.filter((w) => !['King', 'Nurse'].includes(w));
-WORDS.de.forEach((word, i) => names.set(plain(word), english[i].toLowerCase()));
+const IN_GERMAN = `
+Gitarre Sumpf Eingang Film Plastik Spiegel Sturm Brücke Kerze Pirat Motor Garten Schatten
+Krone Wüste Knopf Wal Uhr Brief Vulkan Kissen Hammer Zirkus Honig Rakete Maske Insel Nadel
+Donner Burg Arzt Feder Magnet Pfeffer Roboter Seide Tunnel Geige Fenster Anker Korb Kamera
+Diamant Elefant Wald Gespenst Krankenhaus Eisen Dschungel Küche Leiter Markt Nacht Ozean
+Klavier Königin Fluss Schule Turm Regenschirm Dorf Winter Yacht Zebra Apfel Ballon Kanone
+Drache Adler Fabrik Glas Hotel Eis Jacke Ritter Zitrone Museum Nest Orange Reisepass
+Steinbruch Regenbogen Salz Theater Uniform Vampir Rad Brot Kaktus Zahnarzt Ägypten Feuer
+Riese Hafen Tinte Jazz Känguru Bibliothek Mond Zeitung Oper Tasche Radio Spinne Lehrer
+Butter Schach Tanz Echo Bauernhof Gold Helm Insekt Richter Lampe Medizin Nudel Ofen Papier
+Seil Schnee Zug Urlaub Hochzeit Flughafen Batterie Kaffee Detektiv Erdbeben Festival
+Schwerkraft Horizont Erfindung Kuss Blitz Berg Olympia Gefängnis Rennen Satellit Tattoo
+Tiger Baum Zauberer Friseur Käse Trommel Mode Großmutter Jäger Lotterie Marmor Parade
+Puzzle Rezept Matrose Seife Statue Zucker Schwert Taxi Tempel Zelt Vertrag Wein Wolf Wecker
+Bäckerei Bart Höhle Kette Vorhang Traum Fossil Leder Leuchtturm Öl Parfüm Pyramide Sand
+Geheimnis Dampf Bühne Teleskop Thron Pokal Tresor Wolle`.trim().split(/\s+/);
+IN_GERMAN.forEach((word, i) => names.set(plain(word), english[i].toLowerCase()));
 WORDS.en.forEach((word) => names.set(plain(word), word.toLowerCase()));
 
 // Ideas that share many things, like "Ship" and "Water".
@@ -103,12 +119,12 @@ function compare(a, b) {
 // All words that a computer player may write as a clue.
 const lists = {};
 export function vocabulary(lang) {
-  lists[lang] ??= [...new Set([...LIST.map((idea) => idea[lang]), ...WORDS[lang]])].filter((w) => w && /^\p{L}+$/u.test(w));
+  lists[lang] ??= [...new Set([...LIST.map((idea) => idea[lang]), ...(lang === 'de' ? IN_GERMAN : WORDS[lang])])].filter((w) => w && /^\p{L}+$/u.test(w));
   return lists[lang];
 }
 
 // "de" or "en": the list that knows more of these words.
-const known = { en: new Set(vocabulary('en').map(plain)), de: new Set([...vocabulary('de'), ...WORDS.big].map(plain)) };
+const known = { en: new Set(vocabulary('en').map(plain)), de: new Set([...vocabulary('de'), ...WORDS.de].map(plain)) };
 export function languageOf(words) {
   const count = (lang) => words.filter((w) => known[lang].has(plain(w))).length;
   return count('de') > count('en') ? 'de' : 'en';

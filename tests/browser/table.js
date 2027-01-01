@@ -117,6 +117,11 @@ export const test = base.extend({
         await host.fill('#reply-code', code);
         await host.click('dialog footer button:text("Connect")');
         await isIn(guest);
+        // Both sides still swap the keys for coming back after a refresh. People are never that fast.
+        await host.waitForFunction(() => {
+          const saved = JSON.parse(sessionStorage.getItem('host-session') ?? localStorage.getItem('host-session'));
+          return Object.values(saved.tickets).every((list) => list.length > 0);
+        });
         return guest;
       },
       // Opens a game. `options` are the settings to pick, like { mission: 2 }.
