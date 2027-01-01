@@ -366,6 +366,45 @@ test('Hanabi: the cards never change their size by themselves', async ({ table }
   expect(await places()).toEqual(before);
 });
 
+test('windows with a text field move up when the keyboard of a phone opens', async ({ table }) => {
+  const host = await table.host('Thea');
+  await host.emulateMedia({ reducedMotion: 'reduce' });
+  await host.click('#add-bot');
+  await table.start(host, 'sokleever');
+  // A test has no real keyboard. So it only tells the page that the lower part is covered.
+  const keyboard = (high) => host.evaluate((cover) => {
+    Object.defineProperty(visualViewport, 'height', { configurable: true, get: () => innerHeight - cover });
+    visualViewport.dispatchEvent(new Event('resize'));
+  }, high);
+  const high = host.viewportSize().height;
+  const free = Math.round(high * 0.55);
+  const windows = {
+    clue: () => host.locator('.clue-list button').first().click(),
+    chat: () => host.click('#chat'),
+    settings: () => host.click('#settings'),
+  };
+  for (const [name, open] of Object.entries(windows)) {
+    await open();
+    const dialog = host.locator('dialog.modal');
+    const field = dialog.locator('input:not([type=radio], [type=checkbox], [type=range])').first();
+    await field.focus();
+    const before = await dialog.boundingBox();
+    await keyboard(high - free);
+    const box = await dialog.boundingBox();
+    expect(box.y, name).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height, name).toBeLessThanOrEqual(free);
+    // Nothing covers the field, also not the head or the foot of the window.
+    expect(await field.evaluate((node) => {
+      const { x, y, width, height } = node.getBoundingClientRect();
+      return [y + 2, y + height - 2].every((at) => document.elementFromPoint(x + width / 2, at) === node);
+    }), `${name}: the field is free`).toBe(true);
+    await keyboard(0);
+    expect(await dialog.boundingBox(), name).toEqual(before);
+    await host.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+  }
+});
+
 test('The Game: open cards, new settings in a running game, and a move back', async ({ table }) => {
   const host = await table.host('Thea');
   const guest = await table.join(host, 'Ben');
