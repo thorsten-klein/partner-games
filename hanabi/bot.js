@@ -38,7 +38,7 @@ export function think(view, me, { random, nameOf }) {
   const { news } = view;
   const told = view.players.length && (news?.type === 'clue' && news.to === me && news.cards.length === 1 && isBot(news.by))
     ? mine.find(({ card }) => card.id === news.cards[0]) : null;
-  if (told && told.can.some(next) && !told.can.every(useless) && !(news.kind === 'number' && news.value === 5)) {
+  if (told?.can.some(next) && !told.can.every(useless) && !(news.kind === 'number' && news.value === 5)) {
     return { action: { t: 'play', card: told.card.id }, say: ['{0} pointed at just this card. That means: play it.', nameOf(news.by)] };
   }
 

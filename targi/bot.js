@@ -118,7 +118,8 @@ export function think(view, me, { random }) {
     const lay = bestLay(view, me, view.hand);
     if (lay && lay.value > 0.4) return { action: { t: 'hand', row: lay.row } };
   }
-  for (const border of view.figures[me]) {
+  const [border] = view.figures[me];
+  if (border !== undefined) {
     const { kind } = BORDER[border];
     if (kind === 'noble' && view.hand !== null) {
       const lay = bestLay(view, me, view.hand, true);

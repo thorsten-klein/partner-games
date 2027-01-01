@@ -1,8 +1,8 @@
 import { html, json, mountScreen, nameOf, raw, stat, steps, who } from '../shared/screen.js';
 import { BORDER, GOODS, GOODS_CARDS, SYMBOLS, TRIBE } from './cards.js';
-import { FIGURES, act, canPay, canPlace, goodsOf, has, newGame, other, price, score, smithDeals, spot, viewFor } from './rules.js';
+import { FIGURES, canPay, canPlace, goodsOf, has, newGame, other, price, score, smithDeals, spot } from './rules.js';
 
-export { act, viewFor };
+export { act, viewFor } from './rules.js';
 export const options = [{ name: 'goal', live: (game, value) => { game.goal = Number(value); }, label: 'The game ends with', choices: [[12, '12 tribe cards'], [8, '8 tribe cards, short']] }];
 export const create = ({ options: { goal }, players }) => newGame({ players, goal: Number(goal ?? 12) });
 export const isOver = (game) => game.phase === 'over';
@@ -26,7 +26,7 @@ export const rules = `
   <p>Dates :tadates:, salt :tasalt:, pepper :tapepper:, gold :tagold:, points :tastar:.</p>`;
 
 const ICON = { d: ':tadates:', s: ':tasalt:', p: ':tapepper:', g: ':tagold:', v: ':tastar:' };
-const many = (box) => Object.entries(box).flatMap(([g, n]) => (g === 'any' ? [':tadates:/:tasalt:/:tapepper:'] : Array(n).fill(ICON[g]))).join(' ');
+const many = (box) => Object.entries(box).flatMap(([g, n]) => (g === 'any' ? [':tadates:/:tasalt:/:tapepper:'] : new Array(n).fill(ICON[g]))).join(' ');
 const costText = (cost) => many(Object.fromEntries(Object.entries(cost).filter(([, n]) => n > 0))) || 'free';
 
 const tribeCard = (index, extra = '') => {
@@ -51,7 +51,6 @@ function render({ me, players, game }, local) {
   const rows = game.rows[self];
   const color = (id) => (id === self ? 'mine' : 'theirs');
   const free = rows.map((r, i) => [r.length, i]).filter(([n]) => n < 4);
-  const busy = phase === 'act' && (game.offer !== null || game.pick || game.trading);
 
   // ---- The table ----
 
@@ -122,7 +121,7 @@ function render({ me, players, game }, local) {
   };
 
   const about = () => {
-    if (local.at === undefined) return '';
+    if (local.at === undefined) return html``;
     const i = Number(local.at.slice(1));
     if (local.at[0] === 'b') {
       const b = BORDER[i];

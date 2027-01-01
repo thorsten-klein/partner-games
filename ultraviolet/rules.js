@@ -151,8 +151,7 @@ export function viewFor(state, player, now = Date.now()) {
   };
 }
 
-export function removePlayer(state, player) {
-  if (!state.players.includes(player)) return true;
+function leave(state, player) {
   state.players = state.players.filter((id) => id !== player);
   state.queue = state.queue.filter((id) => id !== player);
   delete state.drawings[player];
@@ -165,5 +164,9 @@ export function removePlayer(state, player) {
     if (state.artist === player) state.phase = 'show';
     else checkGuesses(state);
   }
+}
+// The game can go on without this player.
+export function removePlayer(state, player) {
+  if (state.players.includes(player)) leave(state, player);
   return true;
 }

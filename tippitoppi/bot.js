@@ -25,7 +25,7 @@ export function think(view, me, { random }) {
     const ready = moves.find((move) => doneBy(move));
     return ready ? { action: { t: 'hint', pile: ready.pile, good: true }, say: ['Pile {0} is good for me. Please keep it.', ready.pile + 1] } : null;
   }
-  const kept = Object.entries(view.hints).filter(([id]) => id !== me).map(([, hint]) => hint.pile);
+  const kept = new Set(Object.entries(view.hints).filter(([id]) => id !== me).map(([, hint]) => hint.pile));
   const rated = moves.map((move) => {
     const piles = put(view.piles, move.pile, move.card);
     const done = doneBy(move);
@@ -33,7 +33,7 @@ export function think(view, me, { random }) {
     // Cards that fit on many piles are worth keeping.
     const rest = view.hand.filter((c) => c !== move.card);
     const open = rest.filter((c) => piles.some((top) => fits(c, top))).length;
-    return { ...move, done, value: done * 5 + outlook(piles, left) + open * 0.3 - (kept.includes(move.pile) ? 1.2 : 0) };
+    return { ...move, done, value: done * 5 + outlook(piles, left) + open * 0.3 - (kept.has(move.pile) ? 1.2 : 0) };
   }).sort((a, b) => b.value - a.value);
   if (!rated.length) return null;
   const equal = rated.filter((m) => m.value > rated[0].value - 0.001);

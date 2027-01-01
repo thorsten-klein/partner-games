@@ -1,9 +1,9 @@
 import { countdown, withClock } from '../shared/clock.js';
 import { goal, html, icons, json, mountScreen, nameOf, plain, stat, steps } from '../shared/screen.js';
 import { tip } from '../shared/tips.js';
-import { AIRPORTS, MAX_COFFEE, ROUNDS, SKILLS, SLOTS, act, canPlace, flightPlan, has, newGame, toAct, viewFor, windOf } from './rules.js';
+import { AIRPORTS, MAX_COFFEE, ROUNDS, SKILLS, SLOTS, canPlace, flightPlan, has, newGame, toAct, windOf } from './rules.js';
 
-export { act, viewFor };
+export { act, viewFor } from './rules.js';
 export const options = [
   { name: 'pilot', label: 'Who is the pilot?', choices: 'players' },
   { name: 'airport', finished: (game) => [game.airport], label: 'Airport', choices: AIRPORTS.map((a, i) => [i + 1, `${i + 1}, ${a.name}`]) },
@@ -123,7 +123,7 @@ function render({ me, players, game }, local) {
       data-send="${json(action)}" data-set='{"die":null,"change":null}'
       aria-label="${id} ${placed ? placed.value : label}">${placed ? die(placed.value, placed.role) : open ? ':tick:' : label}</button>`;
   };
-  const box = (title, ids, extra = '', note, look = '', hint = '') => html`<section class="gauge ${look}"><h3>${typeof title === 'string' ? titled(title) : title}${hint && html`<small>${hint}</small>`}</h3><div class="slots">${ids.map((id) => slot(id, note))}</div>${extra}</section>`;
+  const box = (title, ids, extra = '', note = undefined, look = '', hint = '') => html`<section class="gauge ${look}"><h3>${typeof title === 'string' ? titled(title) : title}${hint && html`<small>${hint}</small>`}</h3><div class="slots">${ids.map((id) => slot(id, note))}</div>${extra}</section>`;
   // Both must place a die here in each round. The picture is between the two dice.
   const duty = (title, name, middle) => {
     const open = phase === 'dice' && [`${name}-p`, `${name}-c`].filter((id) => !game.placed[id]).length;

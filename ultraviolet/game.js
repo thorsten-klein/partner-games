@@ -1,12 +1,18 @@
 import { html, json, mountScreen, nameOf, plain, stat, steps, who } from '../shared/screen.js';
 import { LANGUAGES, homeLanguage } from '../shared/words.js';
-import { act, newGame, removePlayer, viewFor } from './rules.js';
+import { newGame, viewFor } from './rules.js';
 
-export { act, removePlayer, viewFor };
+export { act, removePlayer, viewFor } from './rules.js';
+// The rounds can change while the game runs.
+function changeRounds(game, value) {
+  if (value < game.round) return false;
+  game.rounds = Number(value);
+  return true;
+}
 export const options = [
   { name: 'mode', label: 'Points', choices: [['team', 'One team'], ['solo', 'Each for yourself']] },
   { name: 'moving', label: 'Moving sheet: it drifts while you draw', choices: [['no', 'Off'], ['yes', 'On, harder']] },
-  { name: 'rounds', live: (game, value) => { if (value < game.round) return false; game.rounds = Number(value); }, label: 'Rounds', choices: [[3, '3'], [1, '1'], [5, '5']] },
+  { name: 'rounds', live: changeRounds, label: 'Rounds', choices: [[3, '3'], [1, '1'], [5, '5']] },
   { name: 'timer', live: (game, value) => { game.timer = Number(value); }, label: 'Seconds after the first is done', choices: [[45, '45'], [30, '30'], [90, '90']] },
   { name: 'lang', label: 'Sentences', choices: LANGUAGES, preset: homeLanguage },
 ];

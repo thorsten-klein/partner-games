@@ -24,11 +24,15 @@ const EMPTY = new Set(`a an the and or of in on at to by with from into onto ove
   dark bright glowing pale deep warm heavy tarnished ornate textured surface desk surrounded resting lying standing sitting hanging floating holding photo portrait
   toy top end side middle center edge full empty open closed made part piece pieces pair scene subject figure person thing kind place stern brooding
   only where when like very just also then than but for all both front back left right new grand master`.split(/\s+/));
-const CUT = /\b(?:with|on|in|under|from|of|by|at|against|that|whose|which|over|near|behind|beside|inside|above|below|through|across|around|into|as|half|for|full|playing|holding|wearing|hanging|sitting|sleeping|asleep|reading|flying|standing|riding|watching|drinking|carrying|growing|leaning)\b/;
+const CUT = new Set('with|on|in|under|from|of|by|at|against|that|whose|which|over|near|behind|beside|inside|above|below|through|across|around|into|as|half|for|full|playing|holding|wearing|hanging|sitting|sleeping|asleep|reading|flying|standing|riding|watching|drinking|carrying|growing|leaning'.split('|'));
 
 const split = (text) => text.toLowerCase().replace(/['’]s?\b/g, '').split(/[^a-zäöü]+/).filter((word) => word.length > 2 && !EMPTY.has(word) && !COLOR.has(word));
 // "a frog in a tailcoat" -> "frog"
-const head = (phrase) => split(phrase.split(CUT)[0] || phrase).at(-1);
+const head = (phrase) => {
+  const words = phrase.split(/\b/);
+  const end = words.findIndex((word) => CUT.has(word));
+  return split((end < 0 ? phrase : words.slice(0, end).join('')) || phrase).at(-1);
+};
 const unique = (list) => [...new Set(list.filter(Boolean))];
 
 const line = (text, name) => new RegExp(`^${name}: (.*)$`, 'm').exec(text)?.[1].trim() ?? '';

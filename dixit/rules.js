@@ -118,8 +118,7 @@ export function viewFor(state, player) {
   };
 }
 
-export function removePlayer(state, player, _players, random = Math.random) {
-  if (!state.players.includes(player)) return true;
+function leave(state, player, random) {
   const i = state.players.indexOf(player);
   const wasTeller = state.teller === player;
   const back = state.table.filter((c) => c.by !== player);
@@ -128,7 +127,7 @@ export function removePlayer(state, player, _players, random = Math.random) {
   delete state.votes[player];
   state.trash.push(...state.hands[player]);
   delete state.hands[player];
-  if (state.phase === 'over') return true;
+  if (state.phase === 'over') return;
   if (wasTeller) state.teller = state.players[i % state.players.length];
   if (state.phase === 'show') {
     if (wasTeller) state.teller = state.players[(i + state.players.length - 1) % state.players.length];
@@ -140,5 +139,9 @@ export function removePlayer(state, player, _players, random = Math.random) {
     state.table = back;
     checkHidden(state, random);
   }
+}
+// The game can go on without this player.
+export function removePlayer(state, player, _players, random = Math.random) {
+  if (state.players.includes(player)) leave(state, player, random);
   return true;
 }

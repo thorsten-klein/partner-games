@@ -42,8 +42,8 @@ export const cardsLeft = (state) =>
 
 function check(state) {
   const id = state.players[state.turn];
-  if (!cardsLeft(state)) state.over = true;
-  else if (state.played < need(state) && state.hands[id].length && !canPlay(state, id)) state.over = true;
+  const stuck = state.played < need(state) && state.hands[id].length && !canPlay(state, id);
+  if (!cardsLeft(state) || stuck) state.over = true;
 }
 
 function nextTurn(state) {
@@ -52,7 +52,7 @@ function nextTurn(state) {
   hand.sort((a, b) => a - b);
   state.played = 0;
   state.hints = {};
-  for (let i = 0; i < state.players.length; i++) {
+  for (let tries = state.players.length; tries > 0; tries--) {
     state.turn = (state.turn + 1) % state.players.length;
     if (state.hands[state.players[state.turn]].length) break;
   }

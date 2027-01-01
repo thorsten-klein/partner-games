@@ -7,7 +7,11 @@ const EPS = 1e-9;
 
 // All choices of `count` out of a list. Some markers show one wire too many.
 const choose = (list, count) => (count === 0 ? [[]] : list.flatMap((x, i) => choose(list.slice(i + 1), count - 1).map((r) => [x, ...r])));
-const over = (n, k) => { let all = 1; for (let i = 0; i < k; i++) all = all * (n - i) / (i + 1); return all; };
+const over = (n, k) => {
+  let all = 1;
+  for (let i = 0; i < k; i++) all = all * (n - i) / (i + 1);
+  return all;
+};
 const isPublic = (w) => w.cut || w.known !== undefined;
 const real = (w) => (w.cut ? w.value : w.known);
 
@@ -26,7 +30,7 @@ function fits(wire, kind) {
 // Can these wires of a stand, from a to b, be all wires of this kind there?
 function block(stand, a, b, kind) {
   const part = stand.wires.slice(a, b);
-  const token = part.find((w) => !w.cut && /^x/.test(w.info ?? ''));
+  const token = part.find((w) => !w.cut && String(w.info ?? '').startsWith('x'));
   if (token && token.info !== `x${part.length}`) return false;
   for (const { value, ids } of stand.has ?? []) {
     // Somebody said yes, so one of those wires has this value.
@@ -85,8 +89,8 @@ function countWays(stands, bag, kinds, result, blueBag) {
   const base = Math.max(bag.length, ...stands.map((s) => s.wires.length)) + 1;
   const size = stands.length + 1;
   const pack = (list) => list.reduce((sum, x) => sum * base + x, 0);
-  const unpack = (key) => { const list = Array(size); for (let i = size - 1; i >= 0; i--) { list[i] = key % base; key = Math.floor(key / base); } return list; };
-  const start = pack(Array(size).fill(0));
+  const unpack = (key) => { const list = new Array(size); for (let i = size - 1; i >= 0; i--) { list[i] = key % base; key = Math.floor(key / base); } return list; };
+  const start = pack(new Array(size).fill(0));
   const end = pack([...stands.map((s) => s.wires.length), bag.length]);
   let front = new Map([[start, 1]]);
   for (const kind of kinds) {
@@ -160,9 +164,9 @@ function prepare(view, me, own, random) {
     if (rule === 'arrow' && !view.arrow && view.captain === me) return { action: { t: 'arrow', side: random() < 0.5 ? 'left' : 'right' } };
     if (!view.todo[me]) return null;
     if (rule === 'missing') {
-      const none = own.flatMap((s) => s.none);
+      const none = new Set(own.flatMap((s) => s.none));
       const values = Array.from({ length: 12 }, (_, i) => i + 1).concat('yellow')
-        .filter((v) => !none.includes(v) && !own.some((s) => s.wires.some((w) => w.value === v)));
+        .filter((v) => !none.has(v) && !own.some((s) => s.wires.some((w) => w.value === v)));
       return { action: { t: 'none', value: values[Math.floor(values.length / 2)] } };
     }
     // Show a value that I have often. The others find its partners faster.
@@ -237,20 +241,20 @@ function wireSet(view, me, odds, value, count) {
 
 // Equipment that helps at once.
 function gearNow(view, me, own, best) {
-  const open = view.gear.filter((g) => g.open && !g.used && mayUseGear(view, me, g.id)).map((g) => g.id);
+  const open = new Set(view.gear.filter((g) => g.open && !g.used && mayUseGear(view, me, g.id)).map((g) => g.id));
   const use = (id, more, ...say) => ({ action: { t: 'gear', id, ...more }, say });
-  if (open.includes(13) && view.boxes) return use(13, {}, 'I look for more equipment.');
-  if (open.includes(6) && view.lives < view.maxLives) return use(6, {}, 'I turn the clock back. We get a life.');
-  if (open.includes(7)) {
+  if (open.has(13) && view.boxes) return use(13, {}, 'I look for more equipment.');
+  if (open.has(6) && view.lives < view.maxLives) return use(6, {}, 'I turn the clock back. We get a life.');
+  if (open.has(7)) {
     const who = view.players.filter((p) => !view.detector.includes(p) && !(MISSIONS[view.mission - 1].rule === 'careless' && p === view.captain)).slice(0, 2);
     if (who.length) return use(7, { who }, 'New batteries for the detector.');
   }
-  if (open.includes(4) && !MISSIONS[view.mission - 1].token) {
-    const wire = blueOf(own).filter((w) => !w.info && view.cards[0] !== w.value)[0];
+  if (open.has(4) && !MISSIONS[view.mission - 1].token) {
+    const wire = blueOf(own).find((w) => !w.info && view.cards[0] !== w.value);
     if (wire) return use(4, { wire: wire.id }, 'I show one more of my wires.');
   }
   for (const id of [12, 1]) {
-    if (!open.includes(id)) continue;
+    if (!open.has(id)) continue;
     for (const stand of own) {
       const at = stand.wires.findIndex((w, i) => {
         const n = stand.wires[i + 1];
@@ -260,11 +264,11 @@ function gearNow(view, me, own, best) {
     }
   }
   if (!best || best.p > 0.75) return null;
-  if (open.includes(8)) {
+  if (open.has(8)) {
     const value = best.value === 'yellow' ? usable(view, me).find((w) => w.value !== 'yellow')?.value : best.value;
     if (value && !(view.news?.type === 'radar' && view.news.value === value)) return use(8, { value }, 'I am not sure, so I ask the radar for {0}.', value);
   }
-  if (open.includes(9) && !view.stable && (best.red > 0.02 || best.p < 0.5)) return use(9, {}, 'This is risky, so I use the stabilizer.');
+  if (open.has(9) && !view.stable && (best.red > 0.02 || best.p < 0.5)) return use(9, {}, 'This is risky, so I use the stabilizer.');
   return null;
 }
 

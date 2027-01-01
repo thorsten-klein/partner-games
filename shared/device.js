@@ -57,7 +57,7 @@ export function bigPictures(table) {
       const art = node.matches('svg, img') ? node : node.querySelector('svg, img');
       if (!art) return;
       shown = true;
-      modal({ title: tr('Picture'), body: el('div', { className: 'big-picture' }, art.cloneNode(true)), actions: [] });
+      void modal({ title: tr('Picture'), body: el('div', { className: 'big-picture' }, art.cloneNode(true)), actions: [] });
     }, 450);
   });
   table.addEventListener('pointermove', (e) => { if (from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 10) stop(); });

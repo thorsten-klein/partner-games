@@ -1,5 +1,5 @@
 // Parts of silly sentences: who, does, how, what.
-const list = (text) => text.trim().split(/\s*\|\s*/);
+const list = (text) => text.split('|').map((part) => part.trim());
 const plain = (text) => list(text).map((part) => ({ text: part }));
 // Gender of the noun, for German endings.
 const nouns = (text) => list(text).map((part) => {

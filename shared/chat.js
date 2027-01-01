@@ -12,7 +12,7 @@ const GUARD = 700; // ms in which a new preview cannot be tapped
 export const fill = (say) => (Array.isArray(say)
   ? String(tr(say[0])).replace(/\{(\d)\}/g, (_, i) => { const value = say[Number(i) + 1] ?? ''; return value.is ?? tr(value); }) : String(say));
 
-const safe = (text) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const safe = (text) => text.replace(/[&<>"']/g, (c) => `&#${c.codePointAt(0)};`);
 
 const PHRASES = ['Well done!', 'Oh no!', 'One moment, please.', 'Your turn!', 'I am ready.', 'One more game?'];
 

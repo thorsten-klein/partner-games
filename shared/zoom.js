@@ -5,7 +5,7 @@ const MAX_FIT = 2.4;
 
 // Two more buttons change only the pictures and cards. In these games each group of pictures
 // gets its own width. In all others the cards grow as they are, see "pictures and cards" in games.css.
-const BY_WIDTH = ['dixit', 'mysterium', 'belratti'];
+const BY_WIDTH = new Set(['dixit', 'mysterium', 'belratti']);
 const PICTURE_LIMITS = [0.6, 4];
 // The groups of pictures. games.css uses the names.
 const GROUPS = { hand: '.hand-strip .dream-card', dream: '.dreams .dream-card', vision: '.vision', big: '.dream-big', part: '.part:not(:has(.upright))', item: '.part:has(.upright)', row: '.my-row button', card: '.be-hand > *, .be-table > *', mine: '.be-mine .be-card', themes: '.be-themes' };
@@ -54,7 +54,7 @@ export function createZoom({ stage, table, buttons, pictures }) {
 
   const space = () => {
     const footer = document.getElementById('footer').getBoundingClientRect().height;
-    const padding = parseFloat(getComputedStyle(stage.parentElement).paddingBottom);
+    const padding = Number.parseFloat(getComputedStyle(stage.parentElement).paddingBottom);
     return innerHeight - (stage.getBoundingClientRect().top + scrollY) - footer - padding - 1;
   };
   const height = () => table.getBoundingClientRect().height;
@@ -62,7 +62,7 @@ export function createZoom({ stage, table, buttons, pictures }) {
   // Back to the start: for the text and for the pictures.
   const showFit = () => { buttons.fit.hidden = own === 1 && pics === 1; };
 
-  const byWidth = () => BY_WIDTH.includes(game);
+  const byWidth = () => BY_WIDTH.has(game);
   function drawPictures(size) {
     table.classList.remove('pics', 'cards-zoom');
     if (size !== 1 && !byWidth()) {
@@ -77,7 +77,7 @@ export function createZoom({ stage, table, buttons, pictures }) {
     } else if (size !== 1) {
       // Each group grows from the size that it has without this. So the first click never makes it smaller.
       for (const [name, pictures] of Object.entries(GROUPS)) {
-        const widths = [...table.querySelectorAll(pictures)].map((node) => parseFloat(getComputedStyle(node).width) || 0);
+        const widths = [...table.querySelectorAll(pictures)].map((node) => Number.parseFloat(getComputedStyle(node).width) || 0);
         if (widths.length) table.style.setProperty(`--w-${name}`, `${Math.max(...widths) * size}px`);
       }
       table.classList.add('pics');

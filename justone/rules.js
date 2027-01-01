@@ -148,8 +148,7 @@ export function viewFor(state, player) {
   };
 }
 
-export function removePlayer(state, player) {
-  if (!state.players.includes(player)) return true;
+function leave(state, player) {
   const i = state.players.indexOf(player);
   const wasGuesser = state.guesser === player;
   state.players.splice(i, 1);
@@ -159,5 +158,9 @@ export function removePlayer(state, player) {
     state.left += 1; // this card does not count
     nextRound(state);
   } else if (state.phase === 'write') checkDone(state);
+}
+// The game can go on without this player.
+export function removePlayer(state, player) {
+  if (state.players.includes(player)) leave(state, player);
   return true;
 }

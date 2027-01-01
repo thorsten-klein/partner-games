@@ -15,7 +15,9 @@ export function watch(view, me, memory) {
     for (const { seat, card } of trick) {
       if (!memory.gone.includes(card)) memory.gone.push(card);
       const lead = suitOf(trick[0].card);
-      if (seat !== ROBOT && suitOf(card) !== lead) (memory.voids[seat] ??= []).push(lead);
+      if (seat === ROBOT || suitOf(card) === lead) continue;
+      memory.voids[seat] ??= [];
+      memory.voids[seat].push(lead);
     }
   }
 }
@@ -107,7 +109,7 @@ function simple(state, seat, cards, random) {
   const lastPlayer = trick.length === state.seats.length - 1;
   const done = tasks.length - open.length;
   const allowed = (task) => (task.token === 'last' ? open.length === 1 : typeof task.token === 'number' ? task.token === done + 1
-    : /^a/.test(task.token ?? '') ? !open.some((t) => /^a/.test(t.token ?? '') && t.token < task.token) : true);
+    : String(task.token).startsWith('a') ? !open.some((t) => String(t.token).startsWith('a') && t.token < task.token) : true);
   const plain = !tasks.length;
   let best = null;
   for (const card of cards) {
@@ -147,9 +149,13 @@ function finish(state, random) {
 const strength = (cards) => cards.reduce((sum, c) => sum + (suitOf(c) === 'rocket' ? 5 : Math.max(0, rankOf(c) - 6)), 0) / cards.length;
 
 // The captain asks. Everybody knows only the own cards.
-function answer(view) {
+const answer = (view) => (view.question === 'start' ? wishOf(view) : saysYes(view));
+function wishOf(view) {
+  if (strength(view.hand) > 1.8) return 'first';
+  return view.hand.some((c) => ['rocket-3', 'rocket-4'].includes(c)) ? 'last' : 'middle';
+}
+function saysYes(view) {
   const power = strength(view.hand); // about 1.3 on average
-  if (view.question === 'start') return power > 1.8 ? 'first' : view.hand.some((c) => ['rocket-3', 'rocket-4'].includes(c)) ? 'last' : 'middle';
   if (view.phase === 'deal') {
     const { card } = view.tasks.find((t) => !t.owner);
     return canWin(view.hand, card) > 1;
@@ -201,19 +207,19 @@ export function think(view, me, { memory, random }) {
   if (view.phase === 'pass') {
     if (view.pass[me]) return null;
     // Give away a card in the middle. High and low cards are useful.
-    const tasks = view.tasks.map((t) => t.card);
+    const tasks = new Set(view.tasks.map((t) => t.card));
     const card = view.hand.filter((c) => suitOf(c) !== 'rocket')
-      .sort((a, b) => tasks.includes(a) - tasks.includes(b) || Math.abs(rankOf(a) - 5) - Math.abs(rankOf(b) - 5))[0];
+      .sort((a, b) => tasks.has(a) - tasks.has(b) || Math.abs(rankOf(a) - 5) - Math.abs(rankOf(b) - 5))[0];
     return { action: { t: 'pass', card } };
   }
   if (view.phase === 'tokens') return view.captain === me ? { action: { t: 'keep' } } : null;
 
   // The radio: show a card that somebody else needs, before a trick.
   if (view.phase === 'play' && !view.trick.length && !view.quiet && !view.radio[me] && view.jobs[me] !== 'silent') {
-    const need = view.tasks.filter((t) => !t.done && t.owner !== me).map((t) => t.card);
-    const own = view.tasks.filter((t) => !t.done && t.owner === me).map((t) => suitOf(t.card));
-    const card = view.hand.find((c) => need.includes(c) && radioKind(view.hand, c))
-      ?? view.hand.find((c) => rankOf(c) === 9 && own.includes(suitOf(c)) && radioKind(view.hand, c));
+    const need = new Set(view.tasks.filter((t) => !t.done && t.owner !== me).map((t) => t.card));
+    const own = new Set(view.tasks.filter((t) => !t.done && t.owner === me).map((t) => suitOf(t.card)));
+    const card = view.hand.find((c) => need.has(c) && radioKind(view.hand, c))
+      ?? view.hand.find((c) => rankOf(c) === 9 && own.has(suitOf(c)) && radioKind(view.hand, c));
     if (card) return { action: { t: 'radio', card }, say: ['I use my radio now, because this card matters for a task.'] };
   }
   if (actorOf(view) !== me) return null;

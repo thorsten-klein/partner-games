@@ -56,7 +56,11 @@ export function newGame({ players, rounds = 6, random = Math.random }) {
 function drawMission(state, random, plain) {
   const traps = [];
   let card = state.missions.pop();
-  while (plain && MISSIONS[card]?.kind === 'trap') { traps.push(card); card = state.missions.pop(); }
+  const again = () => plain && MISSIONS[card]?.kind === 'trap';
+  while (again()) {
+    traps.push(card);
+    card = state.missions.pop();
+  }
   if (traps.length) state.missions = shuffle([...state.missions, ...traps], random);
   return card ?? null;
 }

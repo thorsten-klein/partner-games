@@ -50,7 +50,12 @@ function solve(view, memory, random) {
             }
           }
           [seats[p], seats[q]] = q === p ? [old, old] : [old, other];
-          if (top) { seats[p] = top.a; if (q !== p) seats[q] = top.b; now = top.v; better = true; }
+          if (top) {
+            seats[p] = top.a;
+            if (q !== p) seats[q] = top.b;
+            now = top.v;
+            better = true;
+          }
         }
       }
     }

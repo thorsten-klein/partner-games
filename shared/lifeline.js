@@ -37,7 +37,7 @@ export class Lifeline {
       this.#peer = null;
       this.onstate(false);
       this.#listen();
-      if (this.#calls) this.call();
+      if (this.#calls) void this.call();
     };
     this.onstate(true);
     if (peer.room) return;
@@ -50,7 +50,8 @@ export class Lifeline {
   async call() {
     if (this.#trying) return;
     this.#trying = true;
-    for (let i = 0; !this.#ended && !this.#peer && (this.#dial || this.tickets.length); i++) {
+    let i = 0;
+    while (!this.#ended && !this.#peer && (this.#dial || this.tickets.length)) {
       try {
         const peer = await (this.#dial?.() ?? redeem(this.tickets[i % this.tickets.length], i < 4 ? QUICK : 6000));
         if (this.#peer || this.#ended) peer.close();
@@ -58,6 +59,7 @@ export class Lifeline {
       } catch {
         await new Promise((done) => setTimeout(done, this.#dial ? pause(i) : i < 4 ? 100 : 2000));
       }
+      i++;
     }
     this.#trying = false;
   }
@@ -72,7 +74,7 @@ export class Lifeline {
 
   #receive(peer, msg) {
     if (this.#peer !== peer) return;
-    if (msg.t === '~print') this.#refill(String(msg.print));
+    if (msg.t === '~print') void this.#refill(String(msg.print));
     else if (msg.t === '~tickets') {
       if (!Array.isArray(msg.list)) return;
       this.tickets = msg.list.filter((t) => typeof t === 'string').slice(0, SPARES);

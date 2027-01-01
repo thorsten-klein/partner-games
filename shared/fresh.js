@@ -1,7 +1,7 @@
 // Gets all files of the website again from the server, past the store of the browser.
 import { GAMES } from '../games.js';
 
-const LINKS = /(?:from\s*|import\s*\(?\s*|@import\s*)['"](\.{1,2}\/[^'"`$]+)['"]/g;
+const LINKS = /(?:from|import|import\()\s*['"](\.{1,2}\/[^'"`$]+)['"]/g;
 
 // Starts with the page and follows the links in the code. So files of games that are not open come, too.
 export async function getAllFresh() {

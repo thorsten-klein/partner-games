@@ -19,7 +19,10 @@ const put = pictureAt;
 
 const known = new Map();
 
-const drawn = (n) => { if (!known.has(n)) known.set(n, draw(n)); return known.get(n); };
+const drawn = (n) => {
+  if (!known.has(n)) known.set(n, draw(n));
+  return known.get(n);
+};
 export const dream = (n) => drawn(n).picture;
 // What everybody can see on the picture. The first ones are the biggest.
 export const inDream = (n) => drawn(n).seen;

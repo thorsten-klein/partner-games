@@ -5,10 +5,10 @@ import { HOST } from '../shared/agree.js';
 import { html, plain } from '../shared/screen.js';
 import { modal } from '../shared/ui.js';
 import { LANGUAGES, WORDS, homeLanguage } from '../shared/words.js';
-import { MODES, START_TILES, act, checkClue, guessers, missing, newGame, viewFor } from './rules.js';
+import { MODES, START_TILES, checkClue, guessers, missing, newGame } from './rules.js';
 import { NAMES, drawBoard, icon } from './board.js';
 
-export { act, viewFor };
+export { act, viewFor } from './rules.js';
 export const isOver = (game) => game.phase === 'over';
 export const tag = (game, id) => (id === game.guide ? 'Guide' : '');
 export const decided = (game, id) => (game.phase === 'place' && guessers(game).includes(id) ? Boolean(game.marks[id]) : null);
@@ -29,7 +29,7 @@ export const create = ({ options: { guide, mode, lang }, players }) =>
 // Same settings. The next online player is the guide.
 export function nextOptions(game, before, players) {
   let i = players.findIndex((p) => p.id === game.guide);
-  for (let n = 0; n < players.length; n++) {
+  for (let tries = players.length; tries > 0; tries--) {
     i = (i + 1) % players.length;
     if (players[i].online) break;
   }
@@ -157,7 +157,10 @@ export function mount(root, { send }) {
     $('goal').textContent = tr(game.found.curse > game.found.amulet ? 'Goal: the amulet, then the exit.'
       : game.found.treasure ? 'Goal: the exit, or one more treasure.' : 'Goal: a treasure, then the exit.');
     const marks = {};
-    for (const [id, key] of Object.entries(game.marks)) (marks[key] ??= []).push(id);
+    for (const [id, key] of Object.entries(game.marks)) {
+    marks[key] ??= [];
+    marks[key].push(id);
+  }
     drawBoard($('board'), game, {
       players,
       canPick: placing && !isGuide,
@@ -211,7 +214,7 @@ export function mount(root, { send }) {
     e.preventDefault();
     const word = $('clue').value.trim();
     const problem = checkClue(view.game, word);
-    if (problem) showError(problem);
+    if (problem) void showError(problem);
     else send({ t: 'clue', word });
   });
   $('explore').addEventListener('click', () => send({ t: 'explore', key: view.game.marks[view.me] }));

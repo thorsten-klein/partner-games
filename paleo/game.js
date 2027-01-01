@@ -1,8 +1,8 @@
 import { dots, html, json, mountScreen, nameOf, raw, stat, steps, who } from '../shared/screen.js';
 import { BACKS, CARDS, MODULES, PEOPLE, SKILLS, STUFF, TOOLS } from './cards.js';
-import { GOAL, LEVELS, act, blocked, canPayBill, helpersOf, newGame, people, removePlayer, strength, viewFor } from './rules.js';
+import { GOAL, LEVELS, blocked, canPayBill, helpersOf, newGame, people, removePlayer, strength } from './rules.js';
 
-export { act, viewFor };
+export { act, viewFor } from './rules.js';
 export const options = [
   {
     name: 'packs', finished: (game) => game.modules, label: 'Card packs', many: true, preset: () => LEVELS[1].join(), choices: Object.entries(MODULES).map(([id, m]) => [id, m.name]),

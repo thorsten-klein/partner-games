@@ -1,10 +1,10 @@
 import { html, plain } from '../shared/screen.js';
-import { act, newGame, removePlayer, viewFor } from '../shared/judge.js';
+import { newGame } from '../shared/judge.js';
 import { judgeOptions, judgeRules, judgeStory, judgeTell, mountJudge } from '../shared/judge-screen.js';
 import { LANGUAGES, homeLanguage } from '../shared/words.js';
 import { CARDS } from './cards.js';
 
-export { act, removePlayer, viewFor };
+export { act, removePlayer, viewFor } from '../shared/judge.js';
 export const options = [{ name: 'lang', label: 'Cards', choices: LANGUAGES, preset: homeLanguage }, ...judgeOptions];
 export const create = ({ options: { lang, goal, size }, players }) =>
   newGame({ players, ...CARDS[lang], goal: Number(goal ?? 5), size: Number(size ?? 7) });

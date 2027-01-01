@@ -102,8 +102,11 @@ body.offline #topbar::after { content: 'Reconnecting…'; position: absolute; to
 .page > * { min-width: 0; }
 .panel { padding: 1.1rem; border-radius: 22px; background: var(--panel); box-shadow: var(--shadow); }
 .cta { display: flex; justify-content: center; gap: .7rem; }
+.cta:has(> :nth-child(4)) { flex-wrap: wrap; } /* many buttons need more than one row on a phone */
 .cta > button { flex: 1; min-height: 54px; font-size: 1.08rem; }
 .cta p { margin: 0; color: var(--dim); }
+output { display: block; } output[hidden] { display: none; }
+fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 #lobby-hint { margin: 0; text-align: center; font-weight: 600; }
 #lobby-hint:empty { display: none; }
 #lobby > .cta:has(:enabled) { position: sticky; bottom: .8rem; }
@@ -173,7 +176,7 @@ dialog .game-search { margin-bottom: .6rem; }
 #setup-head { text-align: center; }
 #setup-head img { width: 130px; height: 130px; border-radius: 30px; object-fit: cover; box-shadow: 0 8px 22px -6px #0d2b3355; }
 #setup-head p { margin: .4rem auto 0; max-width: 30ch; color: var(--dim); }
-#join-status { font-size: 1.15rem; }
+#join-status { margin: 1em 0; font-size: 1.15rem; }
 
 .tools { display: flex; flex-wrap: wrap; gap: .6rem; }
 .tools button { background: var(--panel); }

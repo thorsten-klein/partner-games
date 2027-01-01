@@ -14,7 +14,7 @@ const words = lang === 'de' ? DE : new Map();
 export const missing = new Set(); // for the tests
 
 // Texts with gaps, for sentences that are put together before they get here.
-const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
 let patterns = null;
 const makePatterns = () => [...words].filter(([key]) => /\{\d\}/.test(key) && /\p{L}{2}/u.test(key.replace(/\{\d\}/g, ''))).map(([key, value]) => {
   const order = [...key.matchAll(/\{(\d)\}/g)].map((m) => m[1]);
@@ -68,19 +68,22 @@ export function tr(text) {
 
 // ---- Texts with tags ----
 
-const GAP = /\u0001(\d+)\u0001/g;
-const PIECES = /(<(?!\/?(?:b|i|u|em|strong|code)>)[^>]*>)/; // these small tags stay inside of a sentence
+// A gap in a page is a number between two of these signs. No text has them.
+export const MARK = '\uE000';
+const GAP = /\uE000(\d+)\uE000/g;
+const PIECES = /(<(?!\/?(?:b|i|u|em|strong|code)>)[^<>]*>)/; // these small tags stay inside of a sentence
 const SPOKEN = /(\s(?:aria-label|title|placeholder|alt)=")([^"]*)(")/g;
 
 // Changes each text of a page part. Gaps get new numbers from 0, `put` gives the text back.
 export function eachText(page, change) {
   const one = (text) => {
-    if (!/\p{L}{2}/u.test(text.replace(/<[^>]*>/g, ''))) return text;
+    if (!/\p{L}{2}/u.test(text.replace(/<[^<>]*>/g, ''))) return text;
     const gaps = [];
     const key = text.replace(GAP, (all) => `{${gaps.push(all) - 1}}`).trim().replace(/\s+/g, ' ');
     const next = change(key);
     if (next === undefined) return text;
-    const [before, after] = [/^\s*/.exec(text)[0], /\s*$/.exec(text)[0]];
+    const before = text.slice(0, text.length - text.trimStart().length);
+    const after = text.slice(text.trimEnd().length);
     return before + next.replace(/\{(\d)\}/g, (_, n) => gaps[n] ?? '') + after;
   };
   return page.split(PIECES).map((piece, i) => (i % 2 ? piece.replace(SPOKEN, (_, a, text, b) => a + one(text) + b) : one(piece))).join('');
@@ -89,6 +92,6 @@ export const translatePage = (page) => (lang === 'en' ? page : eachText(page, fi
 
 // Splits a template into fixed texts and the numbers of its values.
 export function translateParts(parts) {
-  const page = parts.map((part, i) => (i ? `\u0001${i - 1}\u0001${part}` : part)).join('');
+  const page = parts.map((part, i) => (i ? MARK + (i - 1) + MARK + part : part)).join('');
   return translatePage(page).split(GAP).map((piece, i) => (i % 2 ? Number(piece) : piece));
 }

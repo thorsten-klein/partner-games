@@ -80,7 +80,7 @@ export function placesFor(card, table, cell = null, map = mapOf(table)) {
   return [...found.values()];
 }
 const json = (place) => `${place.x},${place.y},${place.turn}`;
-const looks = (card, place) => sidesOf(card, place).map((s) => `${s.x},${s.y},${s.dir},${s.open}`).sort().join(';');
+const looks = (card, place) => sidesOf(card, place).map((s) => `${s.x},${s.y},${s.dir},${s.open}`).sort((a, b) => a.localeCompare(b)).join(';');
 
 // ---- The cards ----
 
@@ -155,8 +155,8 @@ export function joined(table) {
   while (open.length) {
     const card = table[open.pop()];
     for (const side of sidesOf(card, card)) {
-      const other = side.open && map.get(key(...beside(side.x, side.y, side.dir)));
-      if (other && other.sides[(side.dir + 2) % 4] && !seen.has(other.n)) { seen.add(other.n); open.push(other.n); }
+      const other = side.open ? map.get(key(...beside(side.x, side.y, side.dir))) : null;
+      if (other?.sides[(side.dir + 2) % 4] && !seen.has(other.n)) { seen.add(other.n); open.push(other.n); }
     }
   }
   return seen.size === table.length;
@@ -226,7 +226,7 @@ function next(state) {
   if (state.mode !== 'bandido' && !state.deck.length) return end(state, false, 'cards');
   // No card fits any more, in no hand and not in the pile.
   if (!canPlace(state, [...Object.values(state.hands).flat(), ...state.deck.filter((c) => c.exits)])) return end(state, false, 'cards');
-  for (let i = 0; i < state.order.length; i++) {
+  for (let tries = state.order.length; tries > 0; tries--) {
     state.turn = (state.turn + 1) % state.order.length;
     if (state.turn === 0) state.round += 1;
     // Without cards to draw, players who cannot place anything are left out.

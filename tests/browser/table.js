@@ -81,7 +81,7 @@ export const test = base.extend({
     const table = {
       device,
       url: servers.url,
-      async host(name = 'Thea', options) {
+      async host(name = 'Thea', options = {}) {
         const page = await device(name, options);
         await page.goto(servers.url);
         await page.locator('#lobby .qr svg').first().waitFor();

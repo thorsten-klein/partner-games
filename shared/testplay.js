@@ -8,7 +8,8 @@ export function playOut({ rules, state, ids, think, isOver, random, maxSteps = 2
   for (let step = 0; step < maxSteps; step++) {
     if (isOver(current)) return current;
     // The state must survive saving, because a refresh loads it again.
-    current = JSON.parse(JSON.stringify(current));
+    const saved = JSON.stringify(current); // like a real saved game
+    current = JSON.parse(saved);
     let moved = false;
     for (const id of shuffle(ids, random)) {
       const action = think(rules.viewFor(current, id), id);
@@ -40,7 +41,8 @@ export function botsPlay({ rules, bot, state, ids, isOver, random, human = () =>
   watch();
   for (let step = 0; step < maxSteps; step++) {
     if (isOver(current)) return { state: current, said, steps: step };
-    current = JSON.parse(JSON.stringify(current));
+    const saved = JSON.stringify(current); // like a real saved game
+    current = JSON.parse(saved);
     now += pause;
     let moved = false;
     while (!moved) {

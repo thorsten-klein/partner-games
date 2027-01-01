@@ -102,8 +102,7 @@ export function viewFor(state, player) {
   };
 }
 
-export function removePlayer(state, player, players, random = Math.random) {
-  if (!state.players.includes(player)) return true;
+function leave(state, player, random) {
   const i = state.players.indexOf(player);
   state.players.splice(i, 1);
   if (state.phase === 'play' || state.phase === 'judge') {
@@ -118,5 +117,9 @@ export function removePlayer(state, player, players, random = Math.random) {
     }
   } else if (state.judge === player) state.judge = state.players[(i || state.players.length) - 1];
   delete state.points[player];
+}
+// The game can go on without this player.
+export function removePlayer(state, player, players, random = Math.random) {
+  if (state.players.includes(player)) leave(state, player, random);
   return true;
 }

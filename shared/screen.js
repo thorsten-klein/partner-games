@@ -11,7 +11,7 @@ import { initial, modal, playerColor } from './ui.js';
 
 class Html { constructor(text) { this.text = text; } }
 
-const escape = (value) => String(value).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const escape = (value) => String(value).replace(/[&<>"']/g, (c) => `&#${c.codePointAt(0)};`);
 const toText = (value) => {
   if (value instanceof Html) return value.text;
   if (Array.isArray(value)) return value.map(toText).join('');

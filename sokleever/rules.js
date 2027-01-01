@@ -12,7 +12,7 @@ export function edgesOf(size) {
     { places: [0, 1], side: 0 },
     ...middle.map((i) => ({ places: [i + 1, i + 3], side: 1 })),
     { places: [size - 1, size - 2], side: 2 },
-    ...middle.reverse().map((i) => ({ places: [i + 2, i], side: 3 })),
+    ...[...middle].reverse().map((i) => ({ places: [i + 2, i], side: 3 })),
   ];
 }
 const range = (n) => Array.from({ length: n }, (_, i) => i);
@@ -35,7 +35,7 @@ export function newGame({ players, words, size = 4, extra = 1, together = true, 
     writers: together ? [...players] : [order[0]],
     together,
     phase: 'write', // write -> build -> show -> build or write ... -> over
-    owner: null, places: Array(size).fill(null), loose: [], tries: 0, locked: [], score: 0, gained: 0, scores: {},
+    owner: null, places: new Array(size).fill(null), loose: [], tries: 0, locked: [], score: 0, gained: 0, scores: {},
   };
 }
 
@@ -55,7 +55,7 @@ function nextClover(state) {
   }
   state.order.shift();
   Object.assign(state, {
-    phase: 'build', owner, places: Array(state.size).fill(null), loose: state.clovers[owner].loose, tries: 0, locked: [], gained: 0,
+    phase: 'build', owner, places: new Array(state.size).fill(null), loose: state.clovers[owner].loose, tries: 0, locked: [], gained: 0,
   });
 }
 
@@ -159,8 +159,7 @@ export function viewFor(state, player) {
   };
 }
 
-export function removePlayer(state, player) {
-  if (!state.players.includes(player)) return true;
+function leave(state, player) {
   state.players = state.players.filter((id) => id !== player);
   if (state.phase === 'write') {
     state.order = state.order.filter((id) => id !== player);
@@ -170,5 +169,9 @@ export function removePlayer(state, player) {
     // Clues that are written stay in the game.
     state.order = state.order.filter((id) => id !== player || state.clovers[id].clues);
   }
+}
+// The game can go on without this player.
+export function removePlayer(state, player) {
+  if (state.players.includes(player)) leave(state, player);
   return true;
 }

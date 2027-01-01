@@ -25,7 +25,7 @@ function progress(view, land) {
   if (land === 'fortress') {
     if (side === 'A') return (at.open.length * 4 + [2, 3, 4].reduce((n, v) => n + at.parts[v].length, 0)) / 12;
     const all = [2, 3, 4].map((v) => ([0, 3, 7][at.level[v]] + at.parts[v].length) / 12);
-    return Math.max(...all) + all.reduce((a, b) => a + b) * 0.25;
+    return Math.max(...all) + all.reduce((a, b) => a + b, 0) * 0.25;
   }
   if (land === 'forest') return side === 'A' ? (at.stones < THORNS.length ? at.path.length / THORNS[at.stones] : 0) : (at.left.length + at.right.length) / 8;
   return side === 'A' ? at.row.length / 6 : LINES.reduce((n, [line]) => n + (line.filter((c) => at.cells[c]).length / line.length) ** 2, 0) / 5;
@@ -85,7 +85,10 @@ function placements(view, me) {
       const dice = picked.map((d) => d.id);
       for (const land of LANDS) {
         const spotty = view.sides[land] === 'B' && (land === 'desert' || land === 'cave');
-        if (!spotty) { if (!whyNot(view, land, picked)) moves.push({ t: 'place', dice, to: land }); continue; }
+        if (!spotty) {
+          if (!whyNot(view, land, picked)) moves.push({ t: 'place', dice, to: land });
+          continue;
+        }
         if (land === 'cave' ? n > 1 : v !== 1) continue;
         const free = view.lands[land].cells.flatMap((d, i) => (d ? [] : [i]));
         if (n > free.length) continue;

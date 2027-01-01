@@ -1,8 +1,8 @@
 import { html, json, mountScreen, nameOf, plain, stat, steps, who } from '../shared/screen.js';
 import { WORDS, WORD_LISTS, homeLanguage } from '../shared/words.js';
-import { act, cluesEach, newGame, removePlayer, viewFor } from './rules.js';
+import { cluesEach, newGame } from './rules.js';
 
-export { act, removePlayer, viewFor };
+export { act, removePlayer, viewFor } from './rules.js';
 export const options = [
   { name: 'lang', label: 'Words', choices: WORD_LISTS, preset: homeLanguage },
   { name: 'cards', label: 'Cards', choices: [[13, '13'], [9, '9'], [5, '5, short']] },

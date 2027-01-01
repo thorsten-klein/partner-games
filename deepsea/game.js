@@ -1,9 +1,9 @@
 import { countdown, withClock } from '../shared/clock.js';
 import { html, json, mountScreen, nameOf, raw, stat, steps, who } from '../shared/screen.js';
-import { MISSIONS, ROBOT, act, actorOf, canHelp, canPass, canTake, isFree, levelOf, newGame, planOf, playable, radioKind, rankOf, scoreOf, silentOnes, sonarError, suitOf, viewFor } from './rules.js';
+import { MISSIONS, ROBOT, actorOf, canHelp, canPass, canTake, isFree, levelOf, newGame, planOf, playable, radioKind, rankOf, scoreOf, silentOnes, sonarError, suitOf } from './rules.js';
 import { limitOf } from './tasks.js';
 
-export { act, viewFor };
+export { act, viewFor } from './rules.js';
 const LAST = MISSIONS.length;
 export const options = [
   { name: 'mission', finished: (game) => [game.mission], label: 'Mission', choices: MISSIONS.map((m, i) => [i + 1, `${i + 1}`]) },
@@ -181,7 +181,7 @@ function render({ me, players, game }, local) {
       return html`<div class="sheet center"><p><b>Everybody passes one card. In which direction?</b></p><div class="cta">${button({ t: 'help', to: 'left' }, 'To the left')}
         ${button({ t: 'help', to: 'right' }, 'To the right')}<button class="quiet" data-set="${json({ help: true })}">Cancel</button></div></div>`;
     }
-    return '';
+    return html``;
   };
 
   const own = (id) => tasks.filter((_, i) => game.tasks[i].owner === id);
