@@ -1161,6 +1161,8 @@ test('Deep Sea: each card of the robot can be reached, also with the own hand in
   await table.start(host, 'deepsea');
   const cards = host.locator('.robot button');
   await expect(cards).toHaveCount(7);
+  // Later in the game the page is longer. Here some room below does the same.
+  await host.evaluate(() => { document.querySelector('#stage').style.paddingBottom = '600px'; });
   const covered = await cards.evaluateAll((list) => list.filter((card) => {
     card.scrollIntoView({ block: 'start' });
     const box = card.getBoundingClientRect();
