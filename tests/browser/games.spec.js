@@ -982,7 +982,9 @@ for (const ids of [['landmarks', 'mind', 'bombbusters', 'hanabi', 'duet', 'kompr
       expect([after.text, after.zoom], `${id}: the text stays`).toEqual([before.text, before.zoom]);
       expect(after.wide, `${id}: nobody scrolls to the side`).toBeLessThanOrEqual(2);
       await host.click('#zoom-fit');
-      expect((await look()).card, id).toBeCloseTo(before.card, 0);
+      // A computer player may have played a card in the meantime. That changes the size a little.
+      const again = (await look()).card;
+      expect(Math.abs(again - before.card), `${id}: ${before.card} -> ${again}`).toBeLessThanOrEqual(before.card * 0.05);
       await host.click('#pics-out');
       if (before.card) expect((await look()).card, `${id}, smaller`).toBeLessThan(before.card);
       await host.click('#zoom-fit');

@@ -118,6 +118,7 @@ export function act(state, player, action, random = Math.random) {
     return error ?? null;
   }
   if (state.phase === 'show') {
+    if (['assign', 'decide'].includes(action.t)) return null; // another director was faster
     if (action.t !== 'next') return 'Unknown action.';
     if (state.belratti >= state.limit || (state.master && state.team >= state.goal)) state.phase = 'over';
     else newRound(state, random);

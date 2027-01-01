@@ -118,3 +118,13 @@ test('people can play it', (t) => {
     report(t, `${n} players: ${wins} of 40 won, ${(rounds / 40).toFixed(1)} rounds`);
   }
 });
+
+test('a second director who taps too late changes nothing and gets no error', () => {
+  const state = start();
+  toJudge(state);
+  assert.equal(perfect(state), null);
+  const before = structuredClone(state);
+  assert.equal(rules.act(state, 'ana', { t: 'decide' }), null);
+  assert.equal(rules.act(state, 'ana', { t: 'assign', i: 0, to: 1 }), null);
+  assert.deepEqual(state, before);
+});
