@@ -5,11 +5,15 @@ import { addWords } from './lang.js';
 
 const number = (n) => String(n + 1).padStart(3, '0');
 
+function themeFile(folder, kind, n) {
+  return `${folder}/${kind}/${number(n)}.webp`;
+}
+
 export function makeTheme(label, folder, cards) {
   for (const kind of Object.values(cards)) addWords(kind.filter((card) => card.de).map((card) => [card.name, card.de]));
   return {
     label,
     cards,
-    picture: (kind, n) => html`<img class="dream own-picture" alt="Picture ${n + 1}" draggable="false" src="${raw(`${folder}/${kind}/${number(n)}.webp`)}">`,
+    picture: (kind, n) => html`<img class="dream own-picture" alt="Picture ${n + 1}" draggable="false" src="${raw(themeFile(folder, kind, n))}">`,
   };
 }

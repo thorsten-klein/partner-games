@@ -15,4 +15,8 @@ export const colorOfPainting = (n) => MOODS[(n * 5 + Math.floor(n / 7)) % MOODS.
 
 const number = (n) => String(n + 1).padStart(3, '0');
 
-export const painting = (n) => html`<span class="painting mood-${colorOfPainting(n)}"><img src="${raw(`./belratti/paintings/${number(n)}.webp`)}" alt="" draggable="false"></span>`;
+function paintingFile(n) {
+  return `./belratti/paintings/${number(n)}.webp`;
+}
+
+export const painting = (n) => html`<span class="painting mood-${colorOfPainting(n)}"><img src="${raw(paintingFile(n))}" alt="" draggable="false"></span>`;

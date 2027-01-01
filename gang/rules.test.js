@@ -59,6 +59,11 @@ test('equal hands may stand in any order', () => {
   assert.equal(state.vaults, 1);
 });
 
+function feelingFor(view, hand, kicker) {
+  if (view.table.length) return [0.15, 0.5, 0.7, 0.8, 0.9, 0.93, 0.97, 1, 1][hand[0]] + kicker / 250;
+  return kicker / 28 + (hand[0] ? 0.3 : 0);
+}
+
 test('people can play it: they take chips by how good their hand feels', (t) => {
   for (const n of [3, 4, 6]) {
     let wins = 0;
@@ -73,9 +78,7 @@ test('people can play it: they take chips by how good their hand feels', (t) => 
           const own = view.hands[id];
           const hand = rules.bestHand([...own, ...view.table]);
           const kicker = own[0].rank + own[1].rank;
-          const feeling = view.table.length
-            ? [0.15, 0.5, 0.7, 0.8, 0.9, 0.93, 0.97, 1, 1][hand[0]] + kicker / 250
-            : kicker / 28 + (hand[0] ? 0.3 : 0);
+          const feeling = feelingFor(view, hand, kicker);
           wish[key] = Math.min(n, Math.max(1, Math.ceil(feeling * n)));
         }
         if (!view.chips[id]) {

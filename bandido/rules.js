@@ -220,6 +220,7 @@ function endTurn(state, random) {
   if (state.alarm) { state.alarm = false; if (state.order.some((id) => !state.dropped[id])) { state.phase = 'discard'; return; } }
   next(state);
 }
+
 function next(state) {
   state.phase = 'play';
   // Bandida ends with the pile. In Bandido the last hands count, too.
@@ -245,6 +246,7 @@ function after(state, card, random) {
   if (card.kind === 'map' && mostAway(state.table) > 0) { state.phase = 'map'; return; }
   goOn(state, card, random);
 }
+
 function goOn(state, card, random) {
   const me = turnOf(state);
   if (card?.kind === 'tool') state.more = 'tool';

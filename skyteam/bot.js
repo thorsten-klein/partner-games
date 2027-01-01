@@ -3,7 +3,55 @@
 import { LEAK, ROUNDS, SLOTS, canPlace, has, toAct, windOf } from './rules.js';
 
 const FIELD = { axis: 'the axis', engine: 'the engines', gear: 'the landing gear', flaps: 'the flaps', brakes: 'the brakes', radio: 'the radio', coffee: 'coffee', fuel: 'the fuel', ice: 'the ice brakes', trainee: 'the trainee' };
-const steps = (view, sum) => (sum <= view.marks.low ? 0 : sum <= view.marks.high ? 1 : 2);
+
+function stepsFor(sum, view) {
+  if (sum <= view.marks.low) return 0;
+  if (sum <= view.marks.high) return 1;
+  return 2;
+}
+
+const steps = (view, sum) => stepsFor(sum, view);
+
+function leakCost(view, o, v) {
+  if (has(view, 'leak')) {
+    if (o) return Math.abs(v - o) * (view.fuel < 8 ? 4 : 2) + (Math.abs(v - o) + 1 > view.fuel ? 100 : 0);
+    return Math.abs(v - 3.5);
+  }
+  return 0;
+}
+
+function lastRoundValue(o, v, wind, view, leak) {
+  if (o) return (v + o + wind <= view.marks.brake ? 14 : -60) - leak;
+  return 14 - v * 2.5;
+}
+
+function speedValue(danger, n, need, roundsLeft, flight) {
+  if (danger(n)) return -100;
+  return 12 - Math.abs(n - need) * 6 - (roundsLeft === 1 && n < flight ? 90 : 0) - (flight - n > (roundsLeft - 1) * 2 ? 90 : 0);
+}
+
+function radioValue(pair, answers) {
+  if (pair) return 30;
+  if (answers > 2) return 15;
+  if (answers > 1) return 9;
+  return -4;
+}
+
+function smallDieValue(v, moved, n) {
+  if (v === 1 && !moved) return 9 + n * 2;
+  if (v <= 2) return 3 + n;
+  return n;
+}
+
+function coffeeValue(view, left) {
+  if (view.coffee < 3) return (has(view, 'ice') ? 8 : 3) + (left > 2 ? 1 : 0);
+  return -6;
+}
+
+function switchValue(view, id) {
+  if (view.switches[id]) return -5;
+  return 10 + (view.round > 4 ? 3 : 0);
+}
 
 function rate(view, me, { group, id }, v, left) {
   const other = me === 'p' ? 'c' : 'p';
@@ -32,11 +80,11 @@ function rate(view, me, { group, id }, v, left) {
     const danger = (n) => view.planes.slice(view.position, view.position + n).some(Boolean) || view.position + n > last
       || (level && view.turns.slice(view.position, view.position + n).some((t) => t && !t.includes(view.axis)));
     // A leak: both engines should be the same.
-    const leak = has(view, 'leak') ? (o ? Math.abs(v - o) * (view.fuel < 8 ? 4 : 2) + (Math.abs(v - o) + 1 > view.fuel ? 100 : 0) : Math.abs(v - 3.5)) : 0;
+    const leak = leakCost(view, o, v);
     const early = o && !level && (lean || view.turns[view.position + 1]) ? 9 : 0; // first the axis
     const need = Math.max(0, flight) / Math.max(1, roundsLeft);
-    if (view.round === ROUNDS) return o ? (v + o + wind <= view.marks.brake ? 14 : -60) - leak : 14 - v * 2.5;
-    const value = (n) => (danger(n) ? -100 : 12 - Math.abs(n - need) * 6 - (roundsLeft === 1 && n < flight ? 90 : 0) - (flight - n > (roundsLeft - 1) * 2 ? 90 : 0));
+    if (view.round === ROUNDS) return lastRoundValue(o, v, wind, view, leak);
+    const value = (n) => speedValue(danger, n, need, roundsLeft, flight);
     if (o) return value(steps(view, v + o + wind)) - leak - early;
     // The other one has some dice left and picks a good one.
     const best = [1, 2, 3, 4, 5, 6].map((x) => value(steps(view, v + x + wind))).sort((a, b) => b - a);
@@ -47,28 +95,40 @@ function rate(view, me, { group, id }, v, left) {
     const pair = view.placed[`ice-${other}${id.at(-1)}`];
     // The other one needs dice left to answer. Early in the round is best.
     const answers = view.dice[me === 'p' ? 'copilot' : 'pilot'].filter((d) => !d.used).length;
-    return pair ? 30 : answers > 2 ? 15 : answers > 1 ? 9 : -4;
+    return radioValue(pair, answers);
   }
   if (group === 'radio') {
     const n = view.planes[view.position + v - 1];
     if (!n) return -3;
     // A plane right here blocks the flight. The next space is soon in the way, too.
-    return 13 - v + (v === 1 && !moved ? 9 + n * 2 : v <= 2 ? 3 + n : n);
+    return 13 - v + smallDieValue(v, moved, n);
   }
   if (group === 'fuel') {
     // What is left after this round must be enough for the others, with a small die each.
     if (v > view.fuel) return -100;
     return (view.fuel < LEAK + roundsLeft * 2 ? 24 : 13) - v * 2.4;
   }
-  if (group === 'coffee') return view.coffee < 3 ? (has(view, 'ice') ? 8 : 3) + (left > 2 ? 1 : 0) : -6;
+  if (group === 'coffee') return coffeeValue(view, left);
   if (group === 'brakes') return view.switches[id] ? -5 : 8;
-  return view.switches[id] ? -5 : 10 + (view.round > 4 ? 3 : 0);
+  return switchValue(view, id);
+}
+
+function skillOrder(view) {
+  if (has(view, 'ice')) return ['swap', 'extra'];
+  if (has(view, 'leak')) return ['swap', 'power'];
+  return ['extra', 'swap'];
 }
 
 // Skills that fit to the flight.
 function pickSkills(view) {
-  const order = has(view, 'ice') ? ['swap', 'extra'] : has(view, 'leak') ? ['swap', 'power'] : ['extra', 'swap'];
+  const order = skillOrder(view);
   return order.slice(0, view.skills.length).find((id) => !view.skills.includes(id));
+}
+
+function dieWords(second, best) {
+  if (second && best.good - second.good < 1) return ['I had to decide between {0} and {1}. It was close.', FIELD[best.slot.group], FIELD[second.slot.group]];
+  if (best.change) return ['Thanks to the coffee I could change my die by {0}.', Math.abs(best.change)];
+  return null;
 }
 
 export function think(view, player, { random }) {
@@ -133,7 +193,6 @@ export function think(view, player, { random }) {
   const second = careful.find((m) => m.slot.group !== best.slot.group);
   return {
     action: { t: 'place', die: best.d.id, slot: best.slot.id, change: best.change },
-    say: second && best.good - second.good < 1 ? ['I had to decide between {0} and {1}. It was close.', FIELD[best.slot.group], FIELD[second.slot.group]]
-      : best.change ? ['Thanks to the coffee I could change my die by {0}.', Math.abs(best.change)] : null,
+    say: dieWords(second, best),
   };
 }

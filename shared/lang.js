@@ -7,7 +7,14 @@ export const LANGUAGES = [['en', 'English'], ['de', 'Deutsch']];
 const store = globalThis.document && localStorage; // not there in the tests
 const saved = store?.getItem?.('lang');
 const device = globalThis.navigator?.language ?? 'en';
-export const lang = ['en', 'de'].includes(saved) ? saved : store && device.startsWith('de') ? 'de' : 'en';
+
+function firstLang() {
+  if (['en', 'de'].includes(saved)) return saved;
+  if (store && device.startsWith('de')) return 'de';
+  return 'en';
+}
+
+export const lang = firstLang();
 export const setLang = (next) => { store.setItem('lang', next); location.reload(); };
 
 const words = lang === 'de' ? DE : new Map();
@@ -40,6 +47,7 @@ export function addWords(list) {
 
 // Returns undefined if there is no German text.
 const known = new Map();
+
 function find(key) {
   if (!known.has(key)) {
     if (known.size > 5000) known.clear();
@@ -48,6 +56,7 @@ function find(key) {
   }
   return known.get(key);
 }
+
 function match(key) {
   patterns ??= makePatterns();
   for (const { test, order, value } of patterns) {

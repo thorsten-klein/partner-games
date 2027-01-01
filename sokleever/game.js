@@ -18,7 +18,16 @@ export const decided = (game, id) => (game.phase === 'write' && game.writers.inc
 
 export const notes = (game) => (game.phase === 'build' ? 'text' : null);
 export const story = (game) => game.phase === 'show' && { id: game.owner, gained: game.gained, size: game.size, clues: game.clovers[game.owner]?.clues };
-export const tell = ({ id, gained, size, clues }, players) => html`<b>${nameOf(players, id)}</b> ${gained > size ? `Perfect! ${gained} points` : `${gained} of ${size} cards right`}<div><small>${plain(Object.values(clues ?? {}).join(', '))}</small></div>`;
+
+function perfectGain(gained) {
+  return `Perfect! ${gained} points`;
+}
+
+function gainText(gained, size) {
+  return `${gained} of ${size} cards right`;
+}
+
+export const tell = ({ id, gained, size, clues }, players) => html`<b>${nameOf(players, id)}</b> ${gained > size ? perfectGain(gained) : gainText(gained, size)}<div><small>${plain(Object.values(clues ?? {}).join(', '))}</small></div>`;
 
 export { extras } from './extras.js';
 export const risky = ['clues', 'check']; // moves that cannot be changed later
@@ -55,6 +64,82 @@ function board(size, clues, cell) {
   </div></div>`;
 }
 
+function praiseFor(game, best) {
+  if (game.score >= best * 0.85) return 'Amazing! You think alike.';
+  if (game.score >= best * 0.6) return 'Very good!';
+  return 'A nice start. Try again!';
+}
+
+function placeAction(active, locked, held, i, picked, card) {
+  if (!active || locked) return null;
+  if (held) return html`data-send="${json({ t: 'put', card: held.id, place: i })}" data-set="${json({ card: null, place: i })}"`;
+  if (picked !== null && picked !== i) return html`data-send="${json({ t: 'swap', place: picked, with: i })}" data-set="${json({ place: null })}"`;
+  if (card) return html`data-set="${json({ place: i })}"`;
+  return null;
+}
+
+function placeContent(card, held) {
+  if (card) return cardFace(card.words);
+  if (held) return 'Here';
+  return '';
+}
+
+function trayCard(card, held, active) {
+  return html`<button data-note="k${card.id}" class="kcard ${held?.id === card.id ? 'chosen' : ''}" ${active ? '' : 'disabled'}
+            data-set="${json({ card: card.id, place: null })}" aria-label="${plain(card.words.join(', '))}">${cardFace(card.words)}</button>`;
+}
+
+function checkLabel(full, held) {
+  if (full) return 'Check';
+  if (held) return 'Tap a place';
+  return 'Tap a card to move it';
+}
+
+function checkButton(full, active, held) {
+  return html`<button class="primary" data-send="${json({ t: 'check' })}" ${full && active ? '' : 'disabled'}>${checkLabel(full, held)}</button>`;
+}
+
+function sidePanel({ phase, game, size, loose, owner, held, active, picked, full }) {
+  if (phase === 'show') return html`<div class="sheet center">
+        <p class="result ${game.gained >= size ? 'good' : ''}">${game.gained > size ? `Perfect! ${game.gained} points` : `${game.gained} of ${size} cards right`}</p>
+        ${game.gained < size && html`<details><summary>Show the solution</summary>${board(size, game.clues, loose(game.solution))}</details>`}
+        <div class="cta"><button class="primary" data-send="${json({ t: 'next' })}">${game.left ? 'Next clover' : 'See the result'}</button></div></div>`;
+  if (owner) return html`<div class="sheet center"><p class="result">Your clover</p><p>Watch and stay quiet.</p>
+          <details><summary>Show my cards</summary>${board(size, game.clues, loose(game.solution))}</details></div>`;
+  return html`<div class="tray">${game.loose.map((card) => trayCard(card, held, active))}</div>
+          <div class="cta tray-buttons">${picked !== null ? html`
+            <button data-send="${json({ t: 'back', place: picked })}" data-set="${json({ place: null })}">Take out</button>
+            <button class="primary" data-send="${json({ t: 'turn', place: picked })}">Turn :turn:</button>`
+          : checkButton(full, active, held)}</div>`;
+}
+
+function scoreRow(players, id, n) {
+  return html`<p>${who(players, id)} ${n}</p>`;
+}
+
+function writerStat(players, id) {
+  return html`<span class="stat">${who(players, id)}</span>`;
+}
+
+function clueForm(cards) {
+  return html`<form class="sheet clue-form" data-form="clues"><p>One word for each pair:</p>
+          ${pairsOf(cards).map((pair, i) => html`<label><b>${i + 1}</b><span>${pair[0]} + ${pair[1]}</span>
+            <input id="kclue-${i}" name="clue${i}" maxlength="24" autocomplete="off" autocapitalize="words" enterkeyhint="next"></label>`)}
+          <div class="cta"><button class="primary">Done</button></div></form>`;
+}
+
+function cardNote(card) {
+  return html`data-note="k${card.id}"`;
+}
+
+function freePlace(i) {
+  return `Free place ${i + 1}`;
+}
+
+function ownerText(players, game) {
+  return html`Clover of ${who(players, game.owner)}`;
+}
+
 function render({ me, players, game }, local) {
   const { phase, size } = game;
   const loose = (cards) => (i) => html`<span class="kcard">${cardFace(cards[i])}</span>`;
@@ -62,21 +147,18 @@ function render({ me, players, game }, local) {
   if (phase === 'over') {
     const best = Object.keys(game.scores).length * (size + 2);
     body = html`<div class="sheet center"><p class="result">${game.score} of ${best} points</p>
-      <p>${game.score >= best * 0.85 ? 'Amazing! You think alike.' : game.score >= best * 0.6 ? 'Very good!' : 'A nice start. Try again!'}</p>
-      ${Object.entries(game.scores).map(([id, n]) => html`<p>${who(players, id)} ${n}</p>`)}</div>`;
+      <p>${praiseFor(game, best)}</p>
+      ${Object.entries(game.scores).map(([id, n]) => scoreRow(players, id, n))}</div>`;
   } else if (phase === 'write') {
     const waiting = html`<div class="row center">${game.writers.map((id) =>
-      html`<span class="stat">${who(players, id)}</span>`)}</div>`;
+      writerStat(players, id))}</div>`;
     if (!game.mine) {
       body = html`<div class="sheet center"><p class="result">${game.writers.map((id) => nameOf(players, id)).join(', ')} writes clues</p><p>Then you solve the clover.</p></div>${waiting}`;
     } else {
       const { cards, clues } = game.mine;
       body = html`<div class="split">${board(size, clues, loose(cards))}
         <div>${clues ? html`<div class="sheet center"><p>Sent. Wait for the others.</p></div>`
-        : html`<form class="sheet clue-form" data-form="clues"><p>One word for each pair:</p>
-          ${pairsOf(cards).map((pair, i) => html`<label><b>${i + 1}</b><span>${pair[0]} + ${pair[1]}</span>
-            <input id="kclue-${i}" name="clue${i}" maxlength="24" autocomplete="off" autocapitalize="words" enterkeyhint="next"></label>`)}
-          <div class="cta"><button class="primary">Done</button></div></form>`}</div></div>${waiting}`;
+        : clueForm(cards)}</div></div>${waiting}`;
     }
   } else {
     const owner = me === game.owner;
@@ -86,27 +168,13 @@ function render({ me, players, game }, local) {
     const cell = (i) => {
       const card = game.places[i];
       const locked = game.locked.includes(i);
-      const action = !active || locked ? '' : held
-        ? html`data-send="${json({ t: 'put', card: held.id, place: i })}" data-set="${json({ card: null, place: i })}"`
-        : picked !== null && picked !== i ? html`data-send="${json({ t: 'swap', place: picked, with: i })}" data-set="${json({ place: null })}"`
-          : card ? html`data-set="${json({ place: i })}"` : '';
-      return html`<button ${card && html`data-note="k${card.id}"`} class="kcard ${card ? '' : 'empty'} ${locked ? 'locked' : ''} ${picked === i ? 'chosen' : ''} ${held && !locked ? 'target' : ''}"
-        ${action === '' ? 'disabled' : ''} ${action} aria-label="${card ? plain(card.words.join(', ')) : `Free place ${i + 1}`}">${card ? cardFace(card.words) : held ? 'Here' : ''}</button>`;
+      const action = placeAction(active, locked, held, i, picked, card);
+      return html`<button ${card && cardNote(card)} class="kcard ${card ? '' : 'empty'} ${locked ? 'locked' : ''} ${picked === i ? 'chosen' : ''} ${held && !locked ? 'target' : ''}"
+        ${action ? '' : 'disabled'} ${action} aria-label="${card ? plain(card.words.join(', ')) : freePlace(i)}">${placeContent(card, held)}</button>`;
     };
     const full = game.places.every(Boolean);
-    const side = phase === 'show' ? html`<div class="sheet center">
-        <p class="result ${game.gained >= size ? 'good' : ''}">${game.gained > size ? `Perfect! ${game.gained} points` : `${game.gained} of ${size} cards right`}</p>
-        ${game.gained < size && html`<details><summary>Show the solution</summary>${board(size, game.clues, loose(game.solution))}</details>`}
-        <div class="cta"><button class="primary" data-send="${json({ t: 'next' })}">${game.left ? 'Next clover' : 'See the result'}</button></div></div>`
-      : owner ? html`<div class="sheet center"><p class="result">Your clover</p><p>Watch and stay quiet.</p>
-          <details><summary>Show my cards</summary>${board(size, game.clues, loose(game.solution))}</details></div>`
-        : html`<div class="tray">${game.loose.map((card) => html`<button data-note="k${card.id}" class="kcard ${held?.id === card.id ? 'chosen' : ''}" ${active ? '' : 'disabled'}
-            data-set="${json({ card: card.id, place: null })}" aria-label="${plain(card.words.join(', '))}">${cardFace(card.words)}</button>`)}</div>
-          <div class="cta tray-buttons">${picked !== null ? html`
-            <button data-send="${json({ t: 'back', place: picked })}" data-set="${json({ place: null })}">Take out</button>
-            <button class="primary" data-send="${json({ t: 'turn', place: picked })}">Turn :turn:</button>`
-          : html`<button class="primary" data-send="${json({ t: 'check' })}" ${full && active ? '' : 'disabled'}>${full ? 'Check' : held ? 'Tap a place' : 'Tap a card to move it'}</button>`}</div>`;
-    body = html`<p class="center">${owner ? 'The others solve your clover.' : html`Clover of ${who(players, game.owner)}`}${phase === 'build' && game.tries === 1 ? ' Last try!' : ''}</p>
+    const side = sidePanel({ phase, game, size, loose, owner, held, active, picked, full });
+    body = html`<p class="center">${owner ? 'The others solve your clover.' : ownerText(players, game)}${phase === 'build' && game.tries === 1 ? ' Last try!' : ''}</p>
       <div class="split">${board(size, game.clues, cell)}<div class="side-bar">${side}</div></div>`;
   }
   return html`<div class="felt wide-felt">

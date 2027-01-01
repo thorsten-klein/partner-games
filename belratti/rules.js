@@ -15,7 +15,13 @@ export const JOKERS = {
   hand: { name: 'New pictures', icon: ':frame:', for: 'painter', phase: 'paint', number: 7, text: 'All painters may swap cards of their hand.' },
 };
 
-export const handSize = (n) => (n === 3 ? 18 : n < 6 ? 9 : 6);
+function cardsFor(n) {
+  if (n === 3) return 18;
+  if (n < 6) return 9;
+  return 6;
+}
+
+export const handSize = (n) => cardsFor(n);
 const directorCount = (n) => Math.ceil(n / 2);
 
 export function newGame({ players, pictures, limit = 6, fakes = FAKES, master = false, random = Math.random }) {
@@ -112,6 +118,7 @@ export function act(state, player, action, random = Math.random) {
     return error ?? null;
   }
   if (state.phase === 'show') {
+    if (['assign', 'decide'].includes(action.t)) return null; // another director was faster
     if (action.t !== 'next') return 'Unknown action.';
     if (state.belratti >= state.limit || (state.master && state.team >= state.goal)) state.phase = 'over';
     else newRound(state, random);

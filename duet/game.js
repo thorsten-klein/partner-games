@@ -21,9 +21,19 @@ export const story = (game) => {
   if (game.clue && !game.guesses && !game.news) return { clue: game.clue, side: game.giver, turn };
   return game.news && { ...game.news, turn };
 };
-export const tell = (n, players) => (n.clue
-  ? html`<b>${SIDE[n.side]}: “${plain(n.clue.word)}” ${n.clue.number}</b>`
-  : html`<span class="${n.type === 'a' ? 'good' : 'bad'}">${nameOf(players, n.by)}: “${plain(n.word)}” ${n.type === 'a' ? ':tick:' : n.type === 'k' ? ':skull:' : ':cross:'}</span>`);
+
+function guessSign(n) {
+  if (n.type === 'a') return ':tick:';
+  if (n.type === 'k') return ':skull:';
+  return ':cross:';
+}
+
+function turnHtml(n, players) {
+  if (n.clue) return html`<b>${SIDE[n.side]}: “${plain(n.clue.word)}” ${n.clue.number}</b>`;
+  return html`<span class="${n.type === 'a' ? 'good' : 'bad'}">${nameOf(players, n.by)}: “${plain(n.word)}” ${guessSign(n)}</span>`;
+}
+
+export const tell = (n, players) => turnHtml(n, players);
 export const tag = (game, id) => ['A', 'B'][game.sides[id]] ?? '';
 export const decided = (game, id) => (guessers(game).includes(id) ? game.picks[id] !== undefined : null);
 
@@ -42,6 +52,81 @@ export const rules = `
   <p>Your key shows what the <em>other</em> side should find. A word can be an agent on your key and a killer on theirs. After 9 turns you can still guess, but every mistake is the end.</p>
   <p>Do not use words from the table, or parts of them.</p>`;
 
+function keyColor(game, i) {
+  if (game.keys[0][i] === 'a' || game.keys[1][i] === 'a') return 'a';
+  if (game.keys[0][i] === 'k' || game.keys[1][i] === 'k') return 'k';
+  return 'n';
+}
+
+function lengthClass(word) {
+  if (word.length > 10) return 'longer';
+  if (word.length > 8) return 'long';
+  return '';
+}
+
+function endText(game) {
+  if (game.won) return 'All agents found. You win!';
+  if (game.news?.end === 'killer') return `“${game.news.word}” was a killer.`;
+  return `“${game.news?.word}” was wrong. Time is up.`;
+}
+
+function deciderText(players, game) {
+  return `${nameOf(players, game.decider)} decides`;
+}
+
+function agreeText(mine, open) {
+  return `${mine - open.length} of ${mine} agree`;
+}
+
+function guessLabel(game, pick) {
+  return `Guess “${game.words[pick]}”`;
+}
+
+function guessButtonText(pick, open, game, players, mine) {
+  if (pick === undefined) return 'Tap a word';
+  if (open.length) {
+    if (game.decider) return deciderText(players, game);
+    return agreeText(mine, open);
+  }
+  return guessLabel(game, pick);
+}
+
+function guessPanel({ guessing, phase, game, pick, open, players, mine, giver }) {
+  if (guessing) return html`<div class="cta">
+          ${phase === 'guess' && game.guesses > 0 && html`<button data-send="${json({ t: 'stop' })}">Stop here</button>`}
+          <button class="primary" data-send="${json({ t: 'guess', i: pick ?? -1 })}" ${pick === undefined || open.length ? 'disabled' : ''}>
+            ${guessButtonText(pick, open, game, players, mine)}</button></div>`;
+  return html`<p>${SIDE[1 - giver]} is guessing. Keep a straight face.</p>`;
+}
+
+function deciderButton(game, id, players) {
+  return html`<button class="mini" aria-pressed="${(game.decider ?? null) === id}"
+          data-set='{"naming":false}' data-send="${json({ t: 'decider', id })}">${id ? nameOf(players, id) : 'All together'}</button>`;
+}
+
+function deciderLabel(players, game) {
+  return `${nameOf(players, game.decider)} decides`;
+}
+
+function deciderPanel(local, game, players) {
+  if (local.naming) return html`<span>Who decides?</span>
+        ${[null, ...guessers(game)].map((id) => deciderButton(game, id, players))}`;
+  return html`<button class="mini" data-set='{"naming":true}'>${game.decider ? deciderLabel(players, game) : 'Who decides?'}</button>`;
+}
+
+function markDot(players, id) {
+  return html`<i style="background:${playerColor(players, id)}">${initial(nameOf(players, id))}</i>`;
+}
+
+function countButton(n, local) {
+  return html`
+        <button type="button" class="mini" data-set="${json({ number: n })}" aria-pressed="${(local.number ?? 2) === n}">${n}</button>`;
+}
+
+function deciderRow(local, game, players) {
+  return html`<div class="row center">${deciderPanel(local, game, players)}</div>`;
+}
+
 function render({ me, players, game }, local) {
   const { side, phase, giver } = game;
   const over = phase === 'over';
@@ -57,22 +142,21 @@ function render({ me, players, game }, local) {
     const marks = Object.entries(game.picks).filter(([, n]) => n === i).map(([id]) => id);
     const classes = ['word-card', `p${i % 4}`];
     if (game.found[i]) classes.push('found');
-    else if (over) classes.push('open', `key-${game.keys[0][i] === 'a' || game.keys[1][i] === 'a' ? 'a' : game.keys[0][i] === 'k' || game.keys[1][i] === 'k' ? 'k' : 'n'}`);
+    else if (over) classes.push('open', `key-${keyColor(game, i)}`);
     else if (myKey) classes.push(`key-${myKey[i]}`);
     if (pick === i) classes.push('chosen');
     const can = guessing && canGuess(game, side, i);
     // A closed word that was already guessed wrong, per side that guessed.
     const missed = [1, 0].filter((g) => game.missed[1 - g][i] && !game.found[i]).map((g) => 'AB'[g]);
     return html`<button class="${classes.join(' ')}" data-note="w${i}" data-send="${json({ t: 'pick', i })}" ${can ? '' : 'disabled'} aria-pressed="${pick === i}">
-      <span class="${word.length > 10 ? 'longer' : word.length > 8 ? 'long' : ''}">${plain(word)}</span>
+      <span class="${lengthClass(word)}">${plain(word)}</span>
       <span class="marks">${missed.length > 0 && html`<small>${missed.join('+')} :cross:</small>`}${marks.map((id) =>
-    html`<i style="background:${playerColor(players, id)}">${initial(nameOf(players, id))}</i>`)}</span></button>`;
+    markDot(players, id))}</span></button>`;
   };
 
   let task;
   if (over) {
-    task = html`<p class="result ${game.won ? 'good' : 'bad'}">${game.won ? 'All agents found. You win!'
-      : game.news?.end === 'killer' ? `“${game.news.word}” was a killer.` : `“${game.news?.word}” was wrong. Time is up.`}</p>
+    task = html`<p class="result ${game.won ? 'good' : 'bad'}">${endText(game)}</p>
       <p>${found} of ${AGENTS} agents found.</p>`;
   } else if (phase === 'clue') {
     task = side === giver ? html`<p>Your clue. Which green words fit together?</p>
@@ -80,22 +164,14 @@ function render({ me, players, game }, local) {
         <input id="duet-clue" name="word" aria-label="Clue" placeholder="One word" maxlength="24" autocomplete="off" autocapitalize="words">
         <input type="hidden" name="number" value="${local.number ?? 2}">
         <button class="primary">Send</button></form>
-      <div class="numbers" role="group" aria-label="Number of words">${[0, 1, 2, 3, 4, 5, 6].map((n) => html`
-        <button type="button" class="mini" data-set="${json({ number: n })}" aria-pressed="${(local.number ?? 2) === n}">${n}</button>`)}</div>`
+      <div class="numbers" role="group" aria-label="Number of words">${[0, 1, 2, 3, 4, 5, 6].map((n) => countButton(n, local))}</div>`
       : html`<p>${SIDE[giver]} is thinking of a clue for you.</p>`;
   } else {
     task = html`
       ${game.clue ? html`<p class="big-word">${plain(game.clue.word)} <span class="count">${game.clue.number}</span></p>`
       : html`<p class="result bad">Last chance</p><p>No more clues. Every mistake is the end.</p>`}
-      ${guessing ? html`<div class="cta">
-          ${phase === 'guess' && game.guesses > 0 && html`<button data-send="${json({ t: 'stop' })}">Stop here</button>`}
-          <button class="primary" data-send="${json({ t: 'guess', i: pick ?? -1 })}" ${pick === undefined || open.length ? 'disabled' : ''}>
-            ${pick === undefined ? 'Tap a word' : open.length ? (game.decider ? `${nameOf(players, game.decider)} decides` : `${mine - open.length} of ${mine} agree`) : `Guess “${game.words[pick]}”`}</button></div>`
-      : html`<p>${SIDE[1 - giver]} is guessing. Keep a straight face.</p>`}
-      ${canName && html`<div class="row center">${local.naming ? html`<span>Who decides?</span>
-        ${[null, ...guessers(game)].map((id) => html`<button class="mini" aria-pressed="${(game.decider ?? null) === id}"
-          data-set='{"naming":false}' data-send="${json({ t: 'decider', id })}">${id ? nameOf(players, id) : 'All together'}</button>`)}`
-      : html`<button class="mini" data-set='{"naming":true}'>${game.decider ? `${nameOf(players, game.decider)} decides` : 'Who decides?'}</button>`}</div>`}`;
+      ${guessPanel({ guessing, phase, game, pick, open, players, mine, giver })}
+      ${canName && deciderRow(local, game, players)}`;
   }
   const n = game.news;
   return html`<div class="felt wide-felt">

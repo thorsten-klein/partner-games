@@ -24,7 +24,12 @@ export function newGame({ players, least = 2, random = Math.random }) {
   };
 }
 
-export const need = (state) => ((Array.isArray(state.deck) ? state.deck.length : state.deck) ? state.least : 1);
+function leastCards(state) {
+  if (Array.isArray(state.deck) ? state.deck.length : state.deck) return state.least;
+  return 1;
+}
+
+export const need = (state) => leastCards(state);
 
 // Exactly ten back is always allowed.
 export function fits(piles, i, card) {

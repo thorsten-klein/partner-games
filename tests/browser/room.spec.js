@@ -9,7 +9,7 @@ test('three players join at once, refresh, and one comes late', async ({ table }
     const guest = await table.device(name, { way: 'room' });
     await guest.goto(link);
     await guest.fill('#guest-name', name);
-    await guest.click('#join-form button');
+    await guest.click('#join-form .primary');
     await isIn(guest);
     return guest;
   };

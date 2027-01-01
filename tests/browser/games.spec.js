@@ -47,7 +47,7 @@ async function play(id, pages) {
         await page.keyboard.press('Escape');
         await expect(chat).toHaveCount(0);
       }
-      expect(await page.locator('dialog.modal:not(.viewer, .night-result)').allInnerTexts()).toEqual([]); // no complaint after a normal step
+      expect(await page.locator('dialog.modal:not(.viewer, .night-result, .clue-modal)').allInnerTexts()).toEqual([]); // no complaint after a normal step
       expect(await page.evaluate(() => document.documentElement.scrollWidth), 'the page is too wide').toBeLessThanOrEqual(page.viewportSize().width);
     }
     if (steps > 12 && !refreshed) {
@@ -971,7 +971,7 @@ for (const ids of [['landmarks', 'mind', 'bombbusters', 'hanabi', 'duet', 'kompr
       const look = () => host.evaluate(() => {
         const cards = [...document.querySelectorAll('#table :is(.card, .wire, .chip-face, .word-card, .clover, .tg-pile, .kp-mission, .ta-board, #board, .pa-back, .pa-avatar, .answer, .prompt, .sky, .uv-frame, .ad-board, .bd-board)')].filter((n) => n.offsetWidth || n.getBoundingClientRect().width);
         const t = document.querySelector('#table');
-        return { card: Math.max(0, ...cards.map((n) => n.getBoundingClientRect().height)), text: parseFloat(getComputedStyle(document.querySelector('#table :is(.stat, .stats, #steps)')).fontSize), zoom: t.style.zoom, wide: t.scrollWidth - t.clientWidth };
+        return { card: Math.max(0, ...cards.map((n) => n.getBoundingClientRect().height)), text: parseFloat(getComputedStyle(document.querySelector('#table :is(.stat, .stats, #steps)')).fontSize), zoom: t.style.zoom, wide: t.scrollWidth - t.clientWidth, content: t.textContent };
       });
       await expect(host.locator('#pics-in')).toBeVisible();
       const before = await look();
@@ -979,12 +979,15 @@ for (const ids of [['landmarks', 'mind', 'bombbusters', 'hanabi', 'duet', 'kompr
       const after = await look();
       await host.screenshot({ path: `.local/farm/pics-${id}-${info.project.name}.png` });
       if (before.card && id !== 'ultraviolet') expect(after.card, id).toBeGreaterThan(before.card * 1.15);
-      expect([after.text, after.zoom], `${id}: the text stays`).toEqual([before.text, before.zoom]);
+      // Computer players may move in the meantime. Then there is more or less to show, and the page fits itself again.
+      if (after.content === before.content) expect([after.text, after.zoom], `${id}: the text stays`).toEqual([before.text, before.zoom]);
       expect(after.wide, `${id}: nobody scrolls to the side`).toBeLessThanOrEqual(2);
       await host.click('#zoom-fit');
-      expect((await look()).card, id).toBeCloseTo(before.card, 0);
+      const again = await look();
+      if (again.content === before.content) expect(again.card, id).toBeCloseTo(before.card, 0);
       await host.click('#pics-out');
-      if (before.card) expect((await look()).card, `${id}, smaller`).toBeLessThan(before.card);
+      const less = await look();
+      if (before.card && less.content === again.content) expect(less.card, `${id}, smaller`).toBeLessThan(again.card);
       await host.click('#zoom-fit');
       await host.click('#back');
       await host.locator('dialog footer button').last().click();
@@ -1103,4 +1106,68 @@ test('Mysterium: the ghost sees all cards, and a wrong guess is crossed out', as
   await expect(row(seer).locator('button:enabled').first()).toBeVisible();
   await expect(row(seer).locator('.crossed')).toBeDisabled();
   await seer.screenshot({ path: `.local/farm/seer-${info.project.name}.png`, fullPage: true });
+});
+
+for (const vote of [0, 1]) {
+  test(`Mysterium: a window tells at the end if the vote was right, case ${vote}`, async ({ table }, info) => {
+    const host = await table.host('Thea');
+    const seer = await table.join(host, 'Ben');
+    await table.start(host, 'mysterium');
+    await expect(seer.locator('.my-row').first()).toBeVisible();
+    // Jump to the last vote.
+    await host.evaluate(() => {
+      const store = [localStorage, sessionStorage].find((s) => s.getItem('host-session'));
+      const saved = JSON.parse(store.getItem('host-session'));
+      for (const c of saved.game.cases) Object.assign(c, { step: 3, visions: [], given: false, guess: null });
+      Object.assign(saved.game, { phase: 'vote', culprit: { case: 0, visions: saved.game.hand.splice(0, 3) } });
+      store.setItem('host-session', JSON.stringify(saved));
+    });
+    await host.reload();
+    await inGame(host);
+    await seer.getByRole('button', { name: 'Vote', exact: true }).nth(vote).click();
+    for (const page of [host, seer]) {
+      const end = page.locator('dialog.night-result');
+      await expect(end.locator('.result')).toHaveText(vote ? 'Too few of you found the real case.' : 'You found the real case!');
+      await expect(end.locator('.real-case > *')).toHaveCount(3);
+      await expect(end.locator('footer button')).toBeInViewport({ ratio: 1 });
+    }
+    await expect(seer.locator('dialog.night-result')).toContainText(vote ? 'You voted for a wrong case.' : 'You voted for the real case.');
+    await seer.screenshot({ path: `.local/farm/end-${vote}-${info.project.name}.png` });
+    await seer.locator('dialog.night-result footer button').click();
+    await expect(seer.locator('dialog.night-result')).toHaveCount(0);
+  });
+}
+
+test('the size of the page, the pictures and the board stays after a refresh', async ({ table }) => {
+  const host = await table.host('Thea');
+  await host.click('#add-bot');
+  await table.start(host, 'bandido');
+  const size = () => host.locator('.bd-board').evaluate((node) => Math.round(node.getBoundingClientRect().width / 10));
+  const start = await size();
+  for (const button of ['#pics-in', '[data-board=in]', '[data-board=in]']) await host.click(button);
+  const big = await size();
+  expect(big).toBeGreaterThan(start);
+  await host.reload();
+  await inGame(host);
+  await expect.poll(size).toBeGreaterThan(big * 0.8); // the page around it may fit a little differently
+  await host.click('[data-board=fit]');
+  await host.reload();
+  await inGame(host);
+  expect(await size()).toBeLessThan(big * 0.7);
+});
+
+test('Deep Sea: each card of the robot can be reached, also with the own hand in front', async ({ table }) => {
+  const host = await table.host('Thea');
+  await host.click('#add-bot');
+  await table.start(host, 'deepsea');
+  const cards = host.locator('.robot button');
+  await expect(cards).toHaveCount(7);
+  // Later in the game the page is longer. Here some room below does the same.
+  await host.evaluate(() => { document.querySelector('#stage').style.paddingBottom = '600px'; });
+  const covered = await cards.evaluateAll((list) => list.filter((card) => {
+    card.scrollIntoView({ block: 'start' });
+    const box = card.getBoundingClientRect();
+    return !card.contains(document.elementFromPoint(box.left + 8, box.top + box.height / 2));
+  }).length);
+  expect(covered).toBe(0);
 });

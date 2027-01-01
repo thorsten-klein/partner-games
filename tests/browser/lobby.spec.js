@@ -24,10 +24,16 @@ test('a wrong clue opens a modal, dark mode works', async ({ table }) => {
   const host = await table.host();
   await table.join(host, 'Ben');
   await table.start(host, 'landmarks');
+  await host.click('#give-clue');
   await host.fill('#clue', 'two words');
   await host.click('#clue-form button');
-  await expect(host.locator('dialog .modal-body')).toHaveText('Use one single word.');
-  await host.click('dialog footer button');
+  await expect(host.locator('#clue-problem')).toHaveText('Use one single word.');
+  // The guide can look at the map again. The word stays.
+  await host.click('dialog header button');
+  await host.click('#give-clue');
+  await expect(host.locator('#clue')).toHaveValue('two words');
+  await host.screenshot({ path: '.local/farm/clue.png' });
+  await host.click('dialog header button');
   await host.click('#settings');
   await host.click('dialog label:has-text("Dark")');
   await button(host, 'Done').click();
@@ -82,7 +88,7 @@ test('two people scan the same code', async ({ table }) => {
     const guest = await table.device(name);
     await guest.goto(link);
     await guest.fill('#guest-name', name);
-    await guest.click('#join-form button');
+    await guest.click('#join-form .primary');
     await guest.locator('#join-pairing .qr svg').waitFor();
     guests.push({ guest, code: await copied(guest, 'Copy response') });
   }
@@ -224,4 +230,58 @@ test('the games stand in a shelf, and each box can be opened', async ({ table },
   }
   await host.click('.game-card.hanabi');
   await expect(host.locator('#setup')).toBeVisible();
+});
+
+test('the host renames players, and the name stays after a refresh', async ({ table }) => {
+  const host = await table.host('Thea');
+  const guest = await table.join(host, 'Ben');
+  await host.click('#add-bot');
+  const rename = async (place, name) => {
+    await host.locator('#lobby .player-list li').nth(place).getByRole('button', { name: /^Rename/ }).click();
+    await host.locator('dialog.rename input').fill(name);
+    await host.keyboard.press('Enter');
+    await expect(host.locator('dialog.rename')).toHaveCount(0);
+    await expect(host.locator('#lobby .player-list li').nth(place)).toContainText(name);
+  };
+  await rename(1, 'Benno');
+  await rename(2, 'Robot');
+  await host.locator('#lobby .player-list').screenshot({ path: '.local/farm/names.png' });
+  await rename(0, 'Theodora');
+  await expect(host.locator('#host-name')).toHaveValue('Theodora');
+  await expect(guest.locator('#crew')).toContainText('Benno');
+  for (const page of [guest, host]) {
+    await page.waitForTimeout(1500); // people are not that fast
+    await page.reload();
+    await isIn(guest);
+  }
+  for (const name of ['Theodora', 'Benno', 'Robot']) await expect(host.locator('#lobby .player-list')).toContainText(name);
+  await expect(guest.locator('#crew')).toContainText('Benno');
+  await expect(host.locator('#lobby .player-list .away')).toHaveCount(0, { timeout: 30000 });
+  // The guest can still pick another name.
+  await guest.click('#settings');
+  await guest.locator('dialog').getByLabel('Your name').fill('Benjamin');
+  await guest.keyboard.press('Escape');
+  await expect(host.locator('#lobby .player-list')).toContainText('Benjamin');
+});
+
+test('a button writes another random name', async ({ table }) => {
+  const host = await table.host('Thea');
+  const generate = (page) => page.getByRole('button', { name: 'Generate' });
+  await generate(host).click();
+  const name = await host.inputValue('#host-name');
+  expect(name).toMatch(/^\S+ \S+$/);
+  await expect(host.locator('#lobby .player-list')).toContainText(name);
+  await host.screenshot({ path: '.local/farm/generate.png' });
+  // Somebody who joins has it, too, and later also in the settings.
+  const guest = await table.device('Ben');
+  await host.locator('.pairing:not([hidden]) .qr svg').first().waitFor();
+  await guest.goto(await copied(host, 'Copy link'));
+  const first = await guest.inputValue('#guest-name');
+  await generate(guest).click();
+  await expect(guest.locator('#guest-name')).not.toHaveValue(first);
+  await guest.click('#settings');
+  const field = guest.locator('dialog').getByLabel('Your name');
+  const before = await field.inputValue();
+  await generate(guest.locator('dialog')).click();
+  await expect(field).not.toHaveValue(before);
 });

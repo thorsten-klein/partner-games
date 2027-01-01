@@ -1,6 +1,10 @@
 // Extra help: how many blue wires of each number are hidden from you.
 import { html } from '../shared/screen.js';
 
+function numberRow(r) {
+  return html`<tr class="${r.cut === 4 ? 'gone' : ''}"><th>${r.n}</th><td>${r.cut}</td><td>${r.own}</td><td>${r.shown}</td><td><b>${r.left}</b></td></tr>`;
+}
+
 export const extras = [{
   name: 'rest', label: 'Show remaining wires', button: 'Open wires', title: 'Wires you do not see',
   draw({ me, game }) {
@@ -12,6 +16,6 @@ export const extras = [{
     });
     return html`<p>There are four blue wires of each number.</p>
       <table class="x-table"><tr><th>Number</th><th>Cut</th><th>Yours</th><th>Shown</th><th>Hidden</th></tr>${rows.map((r) =>
-    html`<tr class="${r.cut === 4 ? 'gone' : ''}"><th>${r.n}</th><td>${r.cut}</td><td>${r.own}</td><td>${r.shown}</td><td><b>${r.left}</b></td></tr>`)}</table>`;
+    numberRow(r))}</table>`;
   },
 }];

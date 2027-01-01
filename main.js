@@ -33,6 +33,20 @@ const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slic
 
 const cleanName = (name) => (typeof name === 'string' ? name.trim().slice(0, MAX_NAME) : '') || randomName();
 
+// Puts a button next to a name field. Each tap writes another random name into it.
+function withGenerate(input) {
+  const button = el('button', { type: 'button', className: 'generate', textContent: 'Generate', title: tr('Another random name') });
+  const row = el('span', { className: 'name-row' });
+  input.replaceWith(row); // does nothing if the field is not on the page yet
+  row.append(input, button);
+  button.addEventListener('click', () => {
+    const before = input.value;
+    while (input.value === before) input.value = randomName();
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  return row;
+}
+
 // The fixed texts of index.html.
 if (lang !== 'en') {
   document.documentElement.lang = lang;
@@ -90,16 +104,29 @@ function withYou(players, me) {
   return players.map((p) => (p.id === me ? { ...p, name: tr(`${p.name} (You)`), plain: p.name } : p));
 }
 
+function doneStyle(done, who) {
+  if (done === true) return `${who}::before{display:block}`;
+  if (done === false) return `${who}{opacity:.5;filter:grayscale(1)}`;
+  return '';
+}
+
+function presenceNote(p) {
+  if (p.gone) return ' (free place)';
+  if (p.online) return '';
+  return ' (offline)';
+}
+
 function showCrew(players, tag = () => '', decided = () => null) {
   keepNames(players);
   decidedStyle.textContent = players.map((p) => [`[data-who="${CSS.escape(p.id)}"]`, decided(p.id)])
-    .map(([who, done]) => (done === true ? `${who}::before{display:block}` : done === false ? `${who}{opacity:.5;filter:grayscale(1)}` : '')).join('');
+    .map(([who, done]) => doneStyle(done, who)).join('');
   $('crew').replaceChildren(...players.map((p) => who(p.id, el('span', { className: p.online ? 'chip' : 'chip away' },
     badge(players, p),
-    el('span', { textContent: `${p.plain ?? p.name}${p.gone ? ' (free place)' : p.online ? '' : ' (offline)'}` }),
+    el('span', { textContent: `${p.plain ?? p.name}${presenceNote(p)}` }),
     ...(p.plain ? [el('b', { className: 'you', textContent: '(You)' })] : []),
     ...(tag(p.id) ? [el('small', { textContent: tag(p.id) })] : [])))));
 }
+
 function who(id, node) {
   node.dataset.who = id;
   return node;
@@ -148,6 +175,14 @@ function ruleField({ name, label, hint, choices, preset, many }, players, value,
   return field;
 }
 
+function rulesNote(fixed) {
+  if (app.setRule) {
+    if (fixed) return 'Grey rules can only change before a new game.';
+    return 'You can change these rules now.';
+  }
+  return 'Only the host can change these rules.';
+}
+
 // The rules of the running game. Only the host changes them, and only those with `live`.
 function gameRules() {
   if (!latest || !table) return [];
@@ -165,7 +200,7 @@ function gameRules() {
   };
   const fixed = module.options.some((o) => !o.live);
   return [el('h3', { textContent: 'This game' }),
-    el('p', { className: 'hint', textContent: app.setRule ? (fixed ? 'Grey rules can only change before a new game.' : 'You can change these rules now.') : 'Only the host can change these rules.' }),
+    el('p', { className: 'hint', textContent: rulesNote(fixed) }),
     ...module.options.map(field), el('h3', { textContent: 'Extra help' }), ...switches(module).map(field), el('h3', { textContent: 'This device' })];
 }
 
@@ -206,7 +241,7 @@ async function showSettings() {
     title: 'Settings',
     body: el('div', {},
       ...gameRules(),
-      el('label', { className: 'field' }, 'Your name', name),
+      el('label', { className: 'field' }, 'Your name', withGenerate(name)),
       el('div', { className: 'field' }, el('span', { textContent: 'Language' }), language),
       el('div', { className: 'field' }, el('span', { textContent: 'Look' }), look),
       el('div', { className: 'field' }, el('span', { textContent: 'Signal when it is your turn' }), bell),
@@ -222,16 +257,21 @@ async function showSettings() {
 }
 
 const inFull = () => document.fullscreenElement ?? document.webkitFullscreenElement;
+
 function toggleFull() {
   const page = document.documentElement;
   if (inFull()) (document.exitFullscreen ?? document.webkitExitFullscreen).call(document);
   else (page.requestFullscreen ?? page.webkitRequestFullscreen).call(page);
 }
+
 function drawFull() {
   $('fullscreen').innerHTML = iconSvg(inFull() ? 'small' : 'full');
 }
 
-for (const id of ['host-name', 'guest-name']) $(id).addEventListener('focus', (e) => e.target.select());
+for (const id of ['host-name', 'guest-name']) {
+  $(id).addEventListener('focus', (e) => e.target.select());
+  withGenerate($(id));
+}
 $('back').innerHTML = iconSvg('back');
 $('show-players').innerHTML = iconSvg('players');
 $('help').innerHTML = iconSvg('help');
@@ -245,6 +285,7 @@ $('settings').addEventListener('click', showSettings);
 $('fullscreen').addEventListener('click', toggleFull);
 document.addEventListener('fullscreenchange', drawFull);
 document.addEventListener('webkitfullscreenchange', drawFull);
+
 function listOfGames() {
   const search = searchField();
   return el('div', {}, search, shelf(el('ul', { className: 'covers' }), GAMES, (info, ...content) => el('li', {}, ...content), playersText, search));
@@ -383,10 +424,17 @@ function closeView() {
 
 // ---- Host: owns the game and talks to all guests ----
 
+function stateNote(p) {
+  if (p.gone) return 'Left, free place';
+  if (p.bot) return 'Computer';
+  if (p.online) return '';
+  return 'Reconnecting…';
+}
+
 function runHost() {
   const saved = readSession(HOST_SESSION);
-  const players = (saved?.players ?? [{ id: HOST }]).map(({ id, name, gone, bot }) =>
-    ({ id, gone, bot, name: id === HOST ? ownName() : name, online: id === HOST || (Boolean(bot) && !gone) }));
+  const players = (saved?.players ?? [{ id: HOST }]).map(({ id, name, gone, bot, was }) =>
+    ({ id, gone, bot, was, name: id === HOST ? ownName() : name, online: id === HOST || (Boolean(bot) && !gone) }));
   const lines = new Map(); // player id -> Lifeline
   const keys = new Map(Object.entries(saved?.keys ?? {})); // player id -> secret, so nobody takes the place of another
   let stage = 'lobby'; // lobby -> menu -> setup -> game
@@ -550,7 +598,7 @@ function runHost() {
     line.onsave = save;
     line.onstate = (state) => { player.online = state; publish(); };
     line.onmessage = (msg) => {
-      if (msg.t === 'hello') { player.name = cleanName(msg.name); publish(); }
+      if (msg.t === 'hello') { player.name = nameFor(player, msg.name); publish(); }
       else if (msg.t === 'leave') void removePlayer(id);
       else if (msg.t === 'chat') onChat(id, msg.text);
       else if (msg.t === 'picture') lines.get(id)?.send({ t: 'picture', n: msg.n, url: pictureData(msg.n) });
@@ -570,12 +618,45 @@ function runHost() {
         if (free) takeOver(free, { id, name: cleanName(msg.name) });
         else players.push({ id, name: cleanName(msg.name) });
       }
-      Object.assign(players.find((p) => p.id === id), { name: cleanName(msg.name), online: true, gone: false });
+      const player = players.find((p) => p.id === id);
+      Object.assign(player, { name: nameFor(player, msg.name), online: true, gone: false });
       lines.get(id)?.end(); // same player, new connection
       const line = new Lifeline();
       connect(id, line);
       line.attach(peer);
     };
+  }
+
+  // The host may have given a new name while this player was away. `was` is the name before.
+  // Did the player pick another one since then? Then that one counts.
+  function nameFor(player, sent) {
+    const name = cleanName(sent);
+    if (player.was === undefined || name === player.name) return name;
+    if (name === player.was) {
+      lines.get(player.id)?.send({ t: 'name', name: player.name });
+      return player.name;
+    }
+    delete player.was;
+    return name;
+  }
+
+  // The host gives a player another name. The device of the player keeps it.
+  async function askName(player) {
+    const input = el('input', { value: player.name, maxLength: MAX_NAME, autocomplete: 'off', enterKeyHint: 'done' });
+    const form = el('form', { className: 'rename-form' }, el('label', {}, tr('New name'), withGenerate(input)));
+    const done = modal({ title: `Rename ${player.name}`, body: form, className: 'rename',
+      actions: [{ label: 'Cancel', value: false }, { label: 'Save', value: true, primary: true }] });
+    form.addEventListener('submit', (e) => { e.preventDefault(); form.closest('dialog').querySelector('.primary').click(); });
+    input.focus();
+    input.select();
+    if (!await done || !players.includes(player)) return;
+    const name = input.value.trim();
+    if (!name || name === player.name) return;
+    if (player.id === HOST) return rename(name);
+    if (!player.bot) player.was = player.name;
+    player.name = cleanName(name);
+    lines.get(player.id)?.send({ t: 'name', name: player.name });
+    publish();
   }
 
   async function askRemove(player) {
@@ -653,7 +734,13 @@ function runHost() {
       list.replaceChildren(...players.map((p) => {
         const item = el('li', { className: p.online ? '' : 'away' }, badge(players, p),
           el('span', { textContent: `${p.name}${p.id === HOST ? ' (You)' : ''}` }),
-          el('small', { textContent: p.gone ? 'Left, free place' : p.bot ? 'Computer' : p.online ? '' : 'Reconnecting…' }));
+          el('small', { textContent: stateNote(p) }));
+        if (!p.gone) {
+          const change = el('button', { type: 'button', className: 'icon-button', innerHTML: iconSvg('pencil') });
+          change.setAttribute('aria-label', tr(`Rename ${p.name}`));
+          change.addEventListener('click', () => askName(p));
+          item.append(change);
+        }
         if (p.id !== HOST && !p.gone) {
           const remove = el('button', { type: 'button', className: 'icon-button', innerHTML: iconSvg('close') });
           remove.setAttribute('aria-label', tr(`Remove ${p.name}`));
@@ -997,6 +1084,12 @@ function runHost() {
 
 // ---- Guest: shows what the host sends ----
 
+function waitingText(msg) {
+  if (msg.next) return `Next game: ${msg.next}`;
+  if (msg.stage === 'menu') return 'The host is choosing a game.';
+  return 'Waiting for more players.';
+}
+
 // `offer` is the host's code. `room` is set instead when the link is a PeerJS room.
 function runGuest(offer, room = null) {
   const makeId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (n) => n.toString(36)).join('');
@@ -1049,8 +1142,7 @@ function runGuest(offer, room = null) {
         $('after').replaceChildren(el('p', { textContent: 'The host starts the next game.' }));
       }
       if (msg.t === 'wait') {
-        const text = msg.next ? `Next game: ${msg.next}` : msg.stage === 'menu'
-          ? 'The host is choosing a game.' : 'Waiting for more players.';
+        const text = waitingText(msg);
         status('You are in!', text);
         showCrew(withYou(msg.players, id));
       }
@@ -1060,6 +1152,11 @@ function runGuest(offer, room = null) {
         chat.show(!msg.off);
       }
       if (msg.t === 'toast') toast(msg.text);
+      if (msg.t === 'name') {
+        localStorage.setItem('name', msg.name);
+        $('guest-name').value = msg.name;
+        toast(`The host calls you ${msg.name} now.`);
+      }
       if (msg.t === 'error') table?.ui.error(msg.text);
       if (msg.t === 'removed') stop('You are out', 'The host removed you. Scan the host’s code to join again.');
     };

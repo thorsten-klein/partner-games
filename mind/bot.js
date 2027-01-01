@@ -12,6 +12,18 @@ export function watch(view, me, memory, now) {
   Object.assign(memory, { at: now, running: view.phase === 'play' });
 }
 
+function waitTime(alone, view, memory, now, gap) {
+  if (alone) return 0;
+  if (view.blind) return Math.ceil((view.hand[0] - memory.clock) * EACH - (now - memory.at));
+  return memory.since + FIRST + gap * EACH - now;
+}
+
+function playWords(alone, gap) {
+  if (alone) return ['Only I have cards left, so I just play.'];
+  if (gap > 30) return ['That was a long gap of {0}. I waited, and nobody moved.', gap];
+  return null;
+}
+
 export function think(view, me, { memory, now }) {
   if (view.phase === 'ready') return view.ready.includes(me) ? null : { action: { t: 'ready' } };
   if (view.phase !== 'play') return null;
@@ -20,12 +32,11 @@ export function think(view, me, { memory, now }) {
   if (!view.hand.length) return null;
   const alone = Object.entries(view.counts).every(([id, n]) => id === me || !n);
   const gap = view.blind ? 0 : view.hand[0] - (view.pile.at(-1) ?? 0);
-  const wait = alone ? 0 : view.blind ? Math.ceil((view.hand[0] - memory.clock) * EACH - (now - memory.at)) : memory.since + FIRST + gap * EACH - now;
+  const wait = waitTime(alone, view, memory, now, gap);
   if (wait > 0) return { wait };
   return {
     action: { t: 'play' },
     quick: view.blind,
-    say: alone ? ['Only I have cards left, so I just play.']
-      : gap > 30 ? ['That was a long gap of {0}. I waited, and nobody moved.', gap] : null,
+    say: playWords(alone, gap),
   };
 }

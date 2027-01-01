@@ -86,6 +86,12 @@ function drawMarks(cell, ids, players) {
   });
 }
 
+function cellState(word, open) {
+  if (word) return 'explored';
+  if (open) return 'open';
+  return 'far';
+}
+
 export function drawBoard(svg, view, { players, canPick, myKey, marks, isNew, onPick }) {
   const focused = svg.contains(document.activeElement) ? document.activeElement.dataset.key : null;
   svg.setAttribute('viewBox', '-308 -338 616 684');
@@ -95,7 +101,7 @@ export function drawBoard(svg, view, { players, canPick, myKey, marks, isNew, on
     const type = view.map[key];
     const hasIcon = type && type !== 'empty';
     const open = isOpenCell(view.words, key);
-    const classes = ['cell', word ? 'explored' : open ? 'open' : 'far'];
+    const classes = ['cell', cellState(word, open)];
     if (hasIcon) classes.push('known', type);
     if (key === myKey) classes.push('mine');
     if (key === view.last?.key) classes.push('last');

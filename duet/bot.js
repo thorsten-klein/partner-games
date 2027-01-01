@@ -35,6 +35,13 @@ function giveClue(view, random) {
   return rest.sort((a, b) => b.value - a.value)[0];
 }
 
+function guessWords(a, b, now_, clue) {
+  if (!a.fit) return ['I see no word that fits. I have to guess.'];
+  if (b && a.fit - b.fit < 0.03) return ['I had to decide between {0} and {1}, and had a 50:50 chance. I decided for {0}.', asIs(a.word), asIs(b.word)];
+  if (now_) return ['“{0}” makes me think of {1}.', asIs(clue), asIs(a.word)];
+  return ['From the old clues, {0} fits best.', asIs(a.word)];
+}
+
 export function think(view, me, { memory, random, nameOf, now }) {
   if (view.side === null || view.phase === 'over') return null;
   const mates = sideOf(view, me);
@@ -71,9 +78,7 @@ export function think(view, me, { memory, random, nameOf, now }) {
     const clue = now_?.word ?? '';
     return {
       action: { t: 'pick', i: a.i },
-      say: !a.fit ? ['I see no word that fits. I have to guess.']
-        : b && a.fit - b.fit < 0.03 ? ['I had to decide between {0} and {1}, and had a 50:50 chance. I decided for {0}.', asIs(a.word), asIs(b.word)]
-          : now_ ? ['“{0}” makes me think of {1}.', asIs(clue), asIs(a.word)] : ['From the old clues, {0} fits best.', asIs(a.word)],
+      say: guessWords(a, b, now_, clue),
     };
   }
   if (!missing(view, me, mine).length) return boss ? { action: { t: 'guess', i: mine } } : null;

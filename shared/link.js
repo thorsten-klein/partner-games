@@ -107,6 +107,10 @@ export function shortCode(sdp) {
   return print + toUrl64(bytes);
 }
 
+function addressPart(ip) {
+  return `m${ip.map((n) => n.toString(16).padStart(2, '0')).join('')}`;
+}
+
 // Turns a short code into a long one.
 export function longCode(code) {
   if (code.includes('~')) return code;
@@ -119,7 +123,7 @@ export function longCode(code) {
     const size = name ? 16 : 4;
     const ip = bytes.splice(0, size);
     if (name > 1 || ip.length < size) throw new Error('Bad address in code');
-    list.push(`${high * 256 + low}-${name ? `m${ip.map((n) => n.toString(16).padStart(2, '0')).join('')}` : ip.join('.')}`);
+    list.push(`${high * 256 + low}-${name ? addressPart(ip) : ip.join('.')}`);
   }
   return [...loginOf(print), print, list.join(',')].join('~');
 }

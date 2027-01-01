@@ -22,6 +22,12 @@ export function watch(view, me, memory) {
   }
 }
 
+function radioFits(radio, above) {
+  if (radio.kind === 'highest') return !above;
+  if (radio.kind === 'lowest') return above;
+  return !radio.kind;
+}
+
 // One possible deal of all cards that I do not see.
 export function deal(view, me, memory, random) {
   const robot = view.robot?.map((c) => c.up).filter(Boolean) ?? [];
@@ -40,7 +46,7 @@ export function deal(view, me, memory, random) {
     const radio = view.radio[id];
     if (!radio || suitOf(radio.card) !== suit) return true;
     const above = rankOf(card) > rankOf(radio.card);
-    return radio.kind === 'highest' ? !above : radio.kind === 'lowest' ? above : !radio.kind;
+    return radioFits(radio, above);
   };
   const down = view.robot?.filter((c) => c.hidden).length ?? 0;
   // Cards with few possible owners first.
@@ -61,6 +67,17 @@ export function deal(view, me, memory, random) {
   return { ...structuredClone({ ...view, pass: {}, hand: null, robot: null, counts: null }), hands, columns };
 }
 
+function rightStartJob(played, last) {
+  if (played < 4) return 'first';
+  if (last) return 'last';
+  return undefined;
+}
+
+function jobValue(job, played, last) {
+  if (job === rightStartJob(played, last)) return 1;
+  return -1;
+}
+
 // Does this seat want to win the trick? 1 yes, -1 no, 0 does not matter.
 function wish(state, seat, next) {
   const { rule, ends } = MISSIONS[state.mission - 1];
@@ -71,7 +88,7 @@ function wish(state, seat, next) {
   if (question === 'sick') return Object.keys(jobs).some((id) => next.some((p) => p.seat === id)) ? 0.5 : 0;
   if (job === 'single') return score[seat] ? -1 : 1;
   if (question === 'ends') return (played === 0 || last) === (job === 'ends') ? 1 : -1;
-  if (question === 'start') return job === (played < 4 ? 'first' : last ? 'last' : undefined) ? 1 : -1;
+  if (question === 'start') return jobValue(job, played, last);
   if (rule === 'pink' && next.some((p) => suitOf(p.card) === 'pink')) return job === 'pink' ? 1 : -1;
   if (rule === 'even') {
     if (ends && (played === 0 || last)) return seat === state.captain ? 1 : -1;
@@ -82,12 +99,18 @@ function wish(state, seat, next) {
   return 0;
 }
 
+function ninesValue(win, card, winner, seat) {
+  if (rankOf(win) === 9 && suitOf(win) !== 'rocket') return -12;
+  if (rankOf(card) === 9 && winner !== seat) return 6;
+  return 0;
+}
+
 // Points for the special rules of a mission.
 function extra(state, seat, next, winner, card) {
   const { rule, order } = MISSIONS[state.mission - 1];
   const win = next.find((p) => p.seat === winner).card;
   let value = wish(state, seat, next) * (winner === seat ? 1 : -1) * 6;
-  if (rule === 'nines') value += rankOf(win) === 9 && suitOf(win) !== 'rocket' ? -12 : rankOf(card) === 9 && winner !== seat ? 6 : 0;
+  if (rule === 'nines') value += ninesValue(win, card, winner, seat);
   if ((rule === 'one' || rule === 'ones')) {
     if (rankOf(win) === 1 && suitOf(win) !== 'rocket') value += 12;
     else if (rankOf(card) === 1 && suitOf(card) !== 'rocket') value -= 8;
@@ -102,14 +125,26 @@ function extra(state, seat, next, winner, card) {
   return value;
 }
 
+function tokenAllowed(task, open, done) {
+  if (task.token === 'last') return open.length === 1;
+  if (typeof task.token === 'number') return task.token === done + 1;
+  if (String(task.token).startsWith('a')) return !open.some((t) => String(t.token).startsWith('a') && t.token < task.token);
+  return true;
+}
+
+function helpCost(lastPlayer, next, t) {
+  if (lastPlayer) return 14;
+  if (next.some((p) => p.seat === t.owner)) return 12;
+  return 2;
+}
+
 // A simple way to play, for everybody in the simulation.
 function simple(state, seat, cards, random) {
   const { trick, tasks } = state;
   const open = tasks.filter((t) => !t.done);
   const lastPlayer = trick.length === state.seats.length - 1;
   const done = tasks.length - open.length;
-  const allowed = (task) => (task.token === 'last' ? open.length === 1 : typeof task.token === 'number' ? task.token === done + 1
-    : String(task.token).startsWith('a') ? !open.some((t) => String(t.token).startsWith('a') && t.token < task.token) : true);
+  const allowed = (task) => tokenAllowed(task, open, done);
   const plain = !tasks.length;
   let best = null;
   for (const card of cards) {
@@ -120,7 +155,7 @@ function simple(state, seat, cards, random) {
     for (const t of hit) {
       if (!allowed(t)) value -= 12;
       else if (winner === t.owner) value += lastPlayer ? 10 : 4 + rankOf(card) * 0.2;
-      else value -= lastPlayer ? 14 : next.some((p) => p.seat === t.owner) ? 12 : 2;
+      else value -= helpCost(lastPlayer, next, t);
     }
     if (!hit.length) {
       const mine = open.filter((t) => t.owner === seat);
@@ -150,10 +185,12 @@ const strength = (cards) => cards.reduce((sum, c) => sum + (suitOf(c) === 'rocke
 
 // The captain asks. Everybody knows only the own cards.
 const answer = (view) => (view.question === 'start' ? wishOf(view) : saysYes(view));
+
 function wishOf(view) {
   if (strength(view.hand) > 1.8) return 'first';
   return view.hand.some((c) => ['rocket-3', 'rocket-4'].includes(c)) ? 'last' : 'middle';
 }
+
 function saysYes(view) {
   const power = strength(view.hand); // about 1.3 on average
   if (view.phase === 'deal') {
@@ -165,14 +202,51 @@ function saysYes(view) {
   return power > 1.4;
 }
 
+function winValue(cards, card, same, top) {
+  if (cards.includes(card)) return rankOf(card) - 5 + same.filter((r) => r > rankOf(card)).length * 2;
+  if (top > rankOf(card)) return 2 + top - rankOf(card);
+  return -3;
+}
+
 // How easily can these cards win this card?
 function canWin(cards, card) {
   const suit = suitOf(card);
   const same = cards.filter((c) => suitOf(c) === suit).map(rankOf);
   const top = Math.max(0, ...same);
   const rockets = cards.filter((c) => suitOf(c) === 'rocket').length;
-  return (cards.includes(card) ? rankOf(card) - 5 + same.filter((r) => r > rankOf(card)).length * 2
-    : top > rankOf(card) ? 2 + top - rankOf(card) : -3) + (same.length <= 2 ? rockets * 1.5 : 0);
+  return winValue(cards, card, same, top) + (same.length <= 2 ? rockets * 1.5 : 0);
+}
+
+function knownCards(id, captain, view, robotCards) {
+  if (id === captain) return view.hand;
+  if (id === ROBOT) return robotCards;
+  return null;
+}
+
+function dealValue(cards, card, answers, id) {
+  if (cards) return canWin(cards, card);
+  if (answers[id]) return 3;
+  return -2;
+}
+
+function robotAnswer(question, robotCards) {
+  if (question === 'sick') {
+    if (strength(robotCards) < 1) return 2;
+    return -2;
+  }
+  return -1;
+}
+
+function startValue(answers, id, step) {
+  if (answers[id] === step) return 3;
+  if (answers[id] === 'middle') return -1;
+  return 0;
+}
+
+function mayBeAsked(dealing, view, id, question, jobs, captain) {
+  if (dealing) return canGet(view, id);
+  if (question === 'start') return !jobs[id];
+  return id !== captain;
 }
 
 // The captain picks by the answers. The robot is only a way out.
@@ -183,15 +257,22 @@ function choose(view, random) {
   const robotCards = view.robot?.map((c) => c.up).filter(Boolean) ?? [];
   const step = Object.values(jobs).includes('first') ? 'last' : 'first';
   const rate = (id) => {
-    const cards = id === captain ? view.hand : id === ROBOT ? robotCards : null;
-    if (dealing) return cards ? canWin(cards, card) : answers[id] ? 3 : -2;
-    if (id === ROBOT) return question === 'sick' ? (strength(robotCards) < 1 ? 2 : -2) : -1;
-    if (question === 'start') return answers[id] === step ? 3 : answers[id] === 'middle' ? -1 : 0;
+    const cards = knownCards(id, captain, view, robotCards);
+    if (dealing) return dealValue(cards, card, answers, id);
+    if (id === ROBOT) return robotAnswer(question, robotCards);
+    if (question === 'start') return startValue(answers, id, step);
     if (question === 'silent') return 0;
     return (answers[id] ? 2 : 0) * (question === 'sick' ? -1 : 1);
   };
-  const open = seats.filter((id) => (dealing ? canGet(view, id) : question === 'start' ? !jobs[id] : id !== captain));
+  const open = seats.filter((id) => mayBeAsked(dealing, view, id, question, jobs, captain));
   return open.map((id) => ({ id, value: rate(id) + random() * 0.1 })).sort((a, b) => b.value - a.value)[0].id;
+}
+
+function cardWords(view, percent, rated) {
+  if (view.trick.length || percent > 97) return null;
+  if (rated[0].value - rated[1].value < 0.02) return ['Two cards looked equally good, a 50:50 choice. I guess we make it with {0} %.', percent];
+  if (percent < 50) return ['This is a hard one. Our chance is about {0} %.', percent];
+  return null;
 }
 
 export function think(view, me, { memory, random }) {
@@ -245,7 +326,6 @@ export function think(view, me, { memory, random }) {
   const percent = Math.round(rated[0].value * 100);
   return {
     action: { t: 'play', card: rated[0].card },
-    say: view.trick.length || percent > 97 ? null : rated[0].value - rated[1].value < 0.02 ? ['Two cards looked equally good, a 50:50 choice. I guess we make it with {0} %.', percent]
-      : percent < 50 ? ['This is a hard one. Our chance is about {0} %.', percent] : null,
+    say: cardWords(view, percent, rated),
   };
 }

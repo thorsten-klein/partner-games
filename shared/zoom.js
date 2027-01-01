@@ -2,6 +2,8 @@
 const STEP = 1.2;
 const LIMITS = [0.5, 4];
 const MAX_FIT = 2.4;
+const MOST_TRIES = 3; // how often the page fits itself again after a change
+const CALM = 500; // ms without a new size, then it may try again
 
 // Two more buttons change only the pictures and cards. In these games each group of pictures
 // gets its own width. In all others the cards grow as they are, see "pictures and cards" in games.css.
@@ -13,22 +15,37 @@ const GROUPS = { hand: '.hand-strip .dream-card', dream: '.dreams .dream-card', 
 // What grows in the other games.
 const CARDS = ['.card', '.wire', '.chip-face', '.word-card', '.kcard', '.clover', '.tg-pile', '.kp-mission', '.kp-card', '.ta-board', '#board', '.pa-back', '.pa-banner', '.pa-avatar', '.note', '.answer', '.prompt', '.die', '.sky', '.uv-frame', '.uv-sheet', '.ad-board', '.bd-board'].join();
 
+// How wide is a scrollbar here? On phones it is 0, as it lies on top of the page.
+function barWidth() {
+  const box = document.createElement('div');
+  box.style.cssText = 'position: absolute; visibility: hidden; width: 99px; height: 99px; overflow: scroll';
+  document.body.append(box);
+  const width = box.offsetWidth - box.clientWidth;
+  box.remove();
+  return width;
+}
+
 export function createZoom({ stage, table, buttons, pictures }) {
   let fitted = 1; // the size that fills the screen
   let own = 1; // what the player adds with the buttons
   let pics = 1; // the size of the pictures, the text stays as it is
   let game = null;
 
+  // The room for the table. It always leaves a place for the scrollbar. Or the page could blink:
+  // the bar comes, the table gets smaller and fits, the bar goes, the table gets bigger, and so on.
+  const bar = barWidth();
+  const wide = () => stage.clientWidth - (document.documentElement.clientWidth === innerWidth ? bar : 0);
+
   // The table is always as wide as the screen. So a bigger size wraps the parts,
   // and nobody has to scroll to the side.
   function set(size) {
-    table.style.width = `${Math.floor((stage.clientWidth - 1) / size)}px`;
+    table.style.width = `${Math.floor((wide() - 1) / size)}px`;
     table.style.zoom = size;
     table.style.setProperty('--zoom', size);
     table.style.setProperty('--own', size / fitted); // what the player adds to the size that fits
     table.classList.toggle('zoomed', own > 1);
-    table.classList.toggle('slim', own > 1 && stage.clientWidth / size < 320); // fewer parts in a row, see games.css
-    table.classList.toggle('narrow', own > 1 && innerWidth > innerHeight && stage.clientWidth / size < 640); // one column
+    table.classList.toggle('slim', own > 1 && wide() / size < 320); // fewer parts in a row, see games.css
+    table.classList.toggle('narrow', own > 1 && innerWidth > innerHeight && wide() / size < 640); // one column
   }
   const tooWide = () => table.scrollWidth > table.clientWidth + 2;
   // How many parts are too small for their text? Boxes that scroll do not count.
@@ -133,10 +150,10 @@ export function createZoom({ stage, table, buttons, pictures }) {
 
   // Looks for the biggest size where everything is visible without scrolling.
   function fit() {
-    if (!game || !stage.clientWidth) return;
+    if (!game || wide() <= 0) return;
     const narrowest = innerWidth > innerHeight ? 780 : 340;
     let low = 1;
-    let high = Math.max(1, Math.min(MAX_FIT, stage.clientWidth / narrowest));
+    let high = Math.max(1, Math.min(MAX_FIT, wide() / narrowest));
     const goal = space();
     drawPictures(1); // the size of the text does not depend on the pictures
     const works = (size) => { fitted = size; set(size); return height() <= goal; };
@@ -161,15 +178,28 @@ export function createZoom({ stage, table, buttons, pictures }) {
   buttons.smaller.onclick = () => change(1 / STEP);
   buttons.fit.onclick = () => { changePictures(null); change(null); };
 
+  let tries = 0;
+  let seen = 0; // when the table got its last new size
+
   // New pictures on the table? Then look at their size again.
-  new MutationObserver(() => { if (game && pics !== 1) showPictures(); }).observe(table, { childList: true, subtree: true });
+  new MutationObserver(() => {
+    tries = 0;
+    if (game && pics !== 1) showPictures();
+  }).observe(table, { childList: true, subtree: true });
   addEventListener('resize', fit);
   // More to show, like a longer text? Then make it fit again.
   // It only gets smaller here, so the table does not jump all the time.
+  // A new size calls this again. So it stops after a few tries, or the page could blink forever.
   new ResizeObserver(() => {
     if (!game) return;
-    if (own === 1 && fitted > 1.01 && height() > space() + 1) fit();
-    else if (used > 1 && tooWide()) apply();
+    const now = performance.now();
+    if (now - seen > CALM) tries = 0;
+    seen = now;
+    const tooTall = own === 1 && fitted > 1.01 && height() > space() + 1;
+    if (!tooTall && !(used > 1 && tooWide())) return;
+    tries += 1;
+    if (tries > MOST_TRIES) return;
+    if (tooTall) fit(); else apply();
   }).observe(table);
 
   return {

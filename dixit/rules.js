@@ -103,6 +103,12 @@ export function act(state, player, action, random = Math.random) {
   }
 }
 
+function tableFor(show, table, state, player) {
+  if (show) return table;
+  if (state.phase === 'vote') return table.map(({ card, by }) => ({ card, mine: by === player }));
+  return [];
+}
+
 export function viewFor(state, player) {
   const { hands, deck, trash, table, votes, ...open } = state;
   const show = state.phase === 'show' || state.phase === 'over';
@@ -112,7 +118,7 @@ export function viewFor(state, player) {
     each: cardsEach(state),
     given: table.filter((c) => c.by === player).length,
     done: state.phase === 'hide' ? others(state).filter((id) => table.filter((c) => c.by === id).length >= cardsEach(state)) : Object.keys(votes),
-    table: show ? table : state.phase === 'vote' ? table.map(({ card, by }) => ({ card, mine: by === player })) : [],
+    table: tableFor(show, table, state, player),
     votes: show ? votes : null,
     myVote: votes[player] ?? null,
   };

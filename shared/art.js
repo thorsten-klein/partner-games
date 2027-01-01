@@ -58,22 +58,30 @@ export const hasArt = (name) => PARTS.has(name) || PAINTED.has(name);
 export const artNames = () => [...PARTS.keys()];
 export const shapesOf = (name) => PARTS.get(name) ?? [];
 
+function gradientOf(k, hi, mid, lo) {
+  return `<linearGradient id="ag-${k}" x1=".15" y1=".08" x2=".85" y2=".95"><stop offset="0" stop-color="${hi}"/><stop offset=".52" stop-color="${mid}"/><stop offset="1" stop-color="${lo}"/></linearGradient>`;
+}
+
 const DEFS = `<defs>${Object.entries(SHADES).map(([k, [hi, mid, lo]]) =>
-  `<linearGradient id="ag-${k}" x1=".15" y1=".08" x2=".85" y2=".95"><stop offset="0" stop-color="${hi}"/><stop offset=".52" stop-color="${mid}"/><stop offset="1" stop-color="${lo}"/></linearGradient>`).join('')}</defs>`;
+  gradientOf(k, hi, mid, lo)).join('')}</defs>`;
 
 const known = new Map();
+
 function inside(name) {
   if (!known.has(name)) known.set(name, PARTS.get(name).map(shape).join(''));
   return known.get(name);
 }
+
 function fillAttr(key) {
   if (key === 'x') return 'fill="currentColor"';
   const contour = SHADES[key][3];
   return `fill="url(#ag-${key})" stroke="${contour}" stroke-width="1.1" stroke-linejoin="round"`;
 }
+
 function strokeColor(key) {
   return key === 'x' ? 'currentColor' : SHADES[key][1];
 }
+
 function shape(word) {
   if (word[0] === '&') {
     const [name, place] = word.slice(1).split('@');

@@ -98,7 +98,7 @@ export const test = base.extend({
         used.add(link);
         await guest.goto(link);
         await guest.fill('#guest-name', name);
-        await guest.click('#join-form button');
+        await guest.click('#join-form .primary');
         await guest.locator('#join-pairing .qr svg').waitFor();
         const code = await copied(guest, 'Copy response');
         await host.click('text=No camera?');

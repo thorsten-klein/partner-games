@@ -5,6 +5,26 @@ import { DRAWER, FIRST_LIMITS, GEAR, LIMITS, MISSIONS, OWN_TURN } from './missio
 export { MISSIONS };
 const NUMBERS = Array.from({ length: 12 }, (_, i) => i + 1);
 
+function wireOwners(pair, players) {
+  if (pair) return [...players, ...players];
+  if (players.length === 3) return [...players, players[0]];
+  return [...players];
+}
+
+function detectorsFor(plan, rule, players) {
+  if (plan.noDetector || rule === 'secret') return [];
+  if (rule === 'careless') return players.slice(1);
+  return [...players];
+}
+
+function minutesFor(plan, rule, pair) {
+  if (plan.minutes) {
+    if (rule === 'snip' && pair) return 12;
+    return plan.minutes;
+  }
+  return 0;
+}
+
 // Wires are sorted by `size`: yellow 4.1 comes after blue 4, red 4.5 after that.
 export function newGame({ players, mission = 1, relaxed = false, random = Math.random, now = Date.now() }) {
   const plan = MISSIONS[mission - 1];
@@ -21,7 +41,7 @@ export function newGame({ players, mission = 1, relaxed = false, random = Math.r
     for (let i = 0; i < 4; i++) wires.push({ kind: 'blue', value: n, size: n });
   }
   // Two players have two stands each. With three, the captain has two.
-  const owners = pair ? [...players, ...players] : players.length === 3 ? [...players, players[0]] : [...players];
+  const owners = wireOwners(pair, players);
   const stands = owners.map((owner) => ({ owner, wires: [], has: [], none: [], labels: [] }));
   let id = 0;
   const give = (stand, wire) => stand.wires.push({ ...wire, id: id++, cut: false, info: null, not: [], seen: [] });
@@ -71,7 +91,7 @@ export function newGame({ players, mission = 1, relaxed = false, random = Math.r
     markers,
     lives: lives + (relaxed ? 3 : 0),
     maxLives: (rule === 'trip' ? 5 : lives) + (relaxed ? 3 : 0),
-    detector: plan.noDetector || rule === 'secret' ? [] : rule === 'careless' ? players.slice(1) : [...players], // who still has the double detector
+    detector: detectorsFor(plan, rule, players), // who still has the double detector
     gear: [], // { id, open, used, tape, hidden }
     boxes, // equipment that is not on the table
     deck, // number cards
@@ -90,7 +110,7 @@ export function newGame({ players, mission = 1, relaxed = false, random = Math.r
     changed: false, // the limit changed in this turn
     skipped: 0,
     done: false, // the special job of the mission is done
-    minutes: plan.minutes ? (rule === 'snip' && pair ? 12 : plan.minutes) : 0,
+    minutes: minutesFor(plan, rule, pair),
     ends: null,
     won: false,
     reason: null,
@@ -175,6 +195,7 @@ function putToken(state, player, value) {
     wire.info = value;
   } else if (!has(state, player, value)) noneOf(state, player, value);
 }
+
 function noneOf(state, player, value) {
   const { none } = state.stands.find((s) => s.owner === player);
   if (!none.includes(value)) none.push(value);
@@ -244,13 +265,20 @@ export const mayUseGear = (state, player, id) => !limitOf(state, player).noGear
 export const mayDetect = (state, player) => state.detector.includes(player) && !limitOf(state, player).noGear;
 // A wrong guess of this player is the end.
 export const mustHit = (state, player) => ['rookie', 'careless'].includes(ruleOf(state)) && player === state.captain;
+
+function stuckValue(state, player, rule) {
+  if (canCut(state, player)) return null;
+  if (rule === 'flip') return 1;
+  return 0;
+}
+
 // May this player pass? Then `pass` costs that many lives.
 export function passCost(state, player) {
   if (state.phase !== 'play' || state.turn !== player || onlyReds(state, player)) return null;
   const rule = ruleOf(state);
   if (rule === 'trip') return uncut(wiresOf(state, player)).every((w) => w.kind !== 'blue') ? 0 : null;
   if (!['prank', 'joker', 'arrow', 'flip'].includes(rule) || (rule === 'flip' && player === state.captain)) return null;
-  return canCut(state, player) ? null : rule === 'flip' ? 1 : 0;
+  return stuckValue(state, player, rule);
 }
 
 function end(state, reason) {
@@ -258,6 +286,7 @@ function end(state, reason) {
   state.won = reason === 'done';
   state.reason = reason;
 }
+
 function lose(state, count) {
   state.lives = Math.max(0, state.lives - count);
   if (!state.lives) end(state, 'lives');
@@ -308,6 +337,7 @@ function begin(state, random) {
     state.turn = null; // now the active player picks who cuts
   }
 }
+
 function reveal(state) {
   state.done = true;
   state.shown = { weak: state.weak, limit: state.limit[state.weak] };
@@ -499,6 +529,7 @@ function doCut(state, player, action, random) {
 }
 
 const LATER = 'Use it on your own turn.';
+
 function useGear(state, player, action, random) {
   const box = state.gear.find((g) => g.id === action.id);
   if (!box?.open || box.used) return 'This equipment is not ready.';
@@ -812,6 +843,12 @@ export function act(state, player, action, random = Math.random, now = Date.now(
   }
 }
 
+function weakSeat(secret, weak, player) {
+  if (!secret) return weak;
+  if (weak === player) return weak;
+  return null;
+}
+
 export function viewFor(state, player, now = Date.now()) {
   const over = state.phase === 'over';
   const { boxes, deck, held, ends, weak, limit, ...open } = state;
@@ -828,7 +865,7 @@ export function viewFor(state, player, now = Date.now()) {
     held: held && (over ? held : { [player]: held[player] }),
     guess: state.guess && { by: state.guess.by, card: over || state.guess.by === player ? state.guess.card : Boolean(state.guess.card) },
     limit: secret ? { [player]: limit[player] } : limit,
-    weak: !secret ? weak : weak === player ? weak : null,
+    weak: weakSeat(secret, weak, player),
     stands: state.stands.map(({ owner, wires, ...stand }) => ({
       ...stand,
       owner,

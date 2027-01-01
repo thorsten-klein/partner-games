@@ -19,10 +19,22 @@ export const waits = (game, id) => game.phase === 'judge' && id === game.judge;
 export const rules = `<p>Fill the gap with the worst possible answer. For adults with dark humor.</p>
   ${judgeRules('Everyone sees a text with a gap.')}<p>All cards are our own.</p>`;
 
+function gapHtml(answers, i) {
+  return html`<u>${answers[i] ? plain(answers[i]) : '\u2003\u2003\u2003'}</u>`;
+}
+
+function answerLine(a) {
+  return html`<p><u>${plain(a)}</u></p>`;
+}
+
+function textPart(part, i, parts, answers) {
+  return html`${plain(part)}${i < parts.length - 1 && gapHtml(answers, i)}`;
+}
+
 function drawPrompt({ text }, answers) {
   const parts = text.split('_');
-  if (parts.length === 1) return html`<p>${plain(text)}</p>${answers.map((a) => html`<p><u>${plain(a)}</u></p>`)}`;
-  return html`<p>${parts.map((part, i) => html`${plain(part)}${i < parts.length - 1 && html`<u>${answers[i] ? plain(answers[i]) : '\u2003\u2003\u2003'}</u>`}`)}</p>`;
+  if (parts.length === 1) return html`<p>${plain(text)}</p>${answers.map((a) => answerLine(a))}`;
+  return html`<p>${parts.map((part, i) => textPart(part, i, parts, answers))}</p>`;
 }
 
 export const story = judgeStory;

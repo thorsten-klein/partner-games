@@ -12,16 +12,34 @@ function cardsLeft(view, me) {
   }
   return left;
 }
+
+function trapCost(trap, view, me) {
+  if (trap === null) return 0;
+  return MISSIONS[trap].marks * (view.fame[me] > 4 ? 3 : 0.7);
+}
+
 // What a mission is worth. Sets grow with each card.
 function worth(view, me, m) {
   const { card, trap } = view.row[m];
   const now = points(view.won[me], 0);
   const mission = MISSIONS[card];
   const value = points([...view.won[me], card], 0) - now + (mission.kind === 'item' ? 1 : 0) + (['document', 'code'].includes(mission.kind) ? 1 : 0);
-  return value - (trap === null ? 0 : MISSIONS[trap].marks * (view.fame[me] > 4 ? 3 : 0.7));
+  return value - trapCost(trap, view, me);
 }
 // The chance to win with this total, if the other agent plays like most people.
 const chance = (sum) => (sum > LIMIT ? 0 : Math.max(0.08, Math.min(0.95, (sum - 11) / 10.5)));
+
+function strengthOf(card) {
+  if (card === 1 || card >= 8) return 1;
+  if (card >= 4) return 0;
+  return 0.5;
+}
+
+function fearOf(view, me) {
+  if (view.fame[me] >= 8) return 40;
+  if (view.fame[me] >= 6) return 3;
+  return 1;
+}
 
 export function think(view, me) {
   if (view.phase === 'reveal') return view.reveal.perfect.includes(me) && view.fame[me] ? { action: { t: 'calm' }, say: ['Exactly 21! I give back one notoriety.'] } : null;
@@ -37,7 +55,7 @@ export function think(view, me) {
     const { card } = view.turn;
     const free = view.row.map((_, m) => m).filter((m) => !view.tries[me][m].length);
     // Strong first cards go where it pays most.
-    const strong = card === 1 || card >= 8 ? 1 : card >= 4 ? 0 : 0.5;
+    const strong = strengthOf(card);
     const rate = (m) => worth(view, me, m) * (1 + strong) - (view.tries[enemy][m].length ? 0.4 : 0);
     const sorted = free.sort((a, b) => rate(b) - rate(a));
     const [a, b] = sorted;
@@ -61,7 +79,7 @@ export function think(view, me) {
   const theirs = view.tries[enemy][mission];
   const known = theirs.length && theirs.every((c) => c !== null) && view.tapped?.includes?.(mission) ? total(theirs) : null;
   const value = Math.max(1, worth(view, me, mission));
-  const fear = view.fame[me] >= 8 ? 40 : view.fame[me] >= 6 ? 3 : 1;
+  const fear = fearOf(view, me);
   const win = (n) => (known === null ? chance(n) : Number(n <= LIMIT && n > known));
   const draw = next.reduce((n, c) => {
     const t = total([...mine, c]);

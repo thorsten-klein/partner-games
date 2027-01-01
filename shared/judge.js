@@ -42,6 +42,10 @@ const checkEntries = (state, random) => {
   state.phase = 'judge';
 };
 
+function cardsText(state) {
+  return `${state.prompt.pick} cards`;
+}
+
 export function act(state, player, action, random = Math.random) {
   if (!state.players.includes(player)) return 'You can join the next game.';
   const judge = player === state.judge;
@@ -52,7 +56,7 @@ export function act(state, player, action, random = Math.random) {
       if (state.entries.some((e) => e.by === player)) return 'You already played.';
       const hand = state.hands[player];
       if (!Array.isArray(cards) || cards.length !== state.prompt.pick || new Set(cards).size !== cards.length
-        || cards.some((c) => !hand.includes(c))) return `Pick ${state.prompt.pick === 1 ? 'one card' : `${state.prompt.pick} cards`}.`;
+        || cards.some((c) => !hand.includes(c))) return `Pick ${state.prompt.pick === 1 ? 'one card' : cardsText(state)}.`;
       state.hands[player] = hand.filter((c) => !cards.includes(c));
       state.entries.push({ by: player, cards });
       checkEntries(state, random);

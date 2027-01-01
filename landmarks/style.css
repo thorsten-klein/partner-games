@@ -98,3 +98,4 @@
 [data-look=dark] .landmarks .cell:is(.open, .far):not(.known) .top { fill: #a9bfa4; }
 .landmarks .cell.far:not(.known) .edge { fill: #7fa173; }
 @media (hover: hover) { .landmarks .cell[role=button]:not(.known):hover .top { fill: #ace86b; } }
+.clue-modal input { font-size: max(1.1rem, 16px); } #clue-problem { min-height: 1.5em; margin: .6rem 0 0; font-weight: 600; }

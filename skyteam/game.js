@@ -91,10 +91,178 @@ const NEWS = {
   'radio-hit': 'Radio: one plane is gone.', 'radio-miss': 'Radio: no plane there.',
 };
 export const story = (game) => game.news.length > 0 && { news: game.news[0], round: game.round, n: Object.keys(game.placed).length };
-export const tell = ({ news, round }) => html`<small>${`Round ${round}`}</small> ${NEWS[news]}`;
+
+function roundName(round) {
+  return `Round ${round}`;
+}
+
+export const tell = ({ news, round }) => html`<small>${roundName(round)}</small> ${NEWS[news]}`;
 const PIPS = { 1: [5], 2: [1, 9], 3: [1, 5, 9], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] };
+
+function pipDot(value, i) {
+  return html`<i class="${PIPS[value].includes(i + 1) ? 'on' : ''}"></i>`;
+}
+
 const die = (value, role) => html`<span class="die ${role}">${value
-  ? Array.from({ length: 9 }, (_, i) => html`<i class="${PIPS[value].includes(i + 1) ? 'on' : ''}"></i>`) : '?'}</span>`;
+  ? Array.from({ length: 9 }, (_, i) => pipDot(value, i)) : '?'}</span>`;
+
+function extraTurn(role, special, game) {
+  if (role && special && !game.trade && toAct(game) === role) {
+    if (game.held) return 'token';
+    return 'bonus';
+  }
+  return null;
+}
+
+function slotContent(placed, open, label) {
+  if (placed) return die(placed.value, placed.role);
+  if (open) return ':tick:';
+  return label;
+}
+
+function speedClass(n, low, high) {
+  if (n <= low) return 'stay';
+  if (n <= high) return 'one';
+  return 'two';
+}
+
+function axisText(game) {
+  if (game.axis === 0) return 'level';
+  return `${Math.abs(game.axis)} to ${game.axis > 0 ? 'pilot' : 'copilot'}`;
+}
+
+function brakeGoal(game, count, brake) {
+  if (has(game, 'ice')) return goal(count('ice') === 8, `Ice brakes ${count('ice') / 2}/4`);
+  return goal(brake > 0, brake ? `Landing speed up to ${brake}` : 'No brakes yet');
+}
+
+function canUseSkill(id, game, role, other) {
+  if (id === 'first') return !game.used.includes(id) && !Object.keys(game.placed).length;
+  if (id === 'flip') return !game.spent.includes(`flip-${role}`);
+  return !game.used.includes(id) && game.dice[other].some((d) => !d.used);
+}
+
+function rangeText(a, b) {
+  if (a < 0 && b > 0) return 'level or 1';
+  if (b > 0) {
+    if (a === b) return `← ${b}`;
+    return `← ${a}–${b}`;
+  }
+  if (a === b) return `${-a} →`;
+  return `${-b}–${-a} →`;
+}
+
+function turnText(mine, picked, players, idOf, game) {
+  if (mine) {
+    if (picked) return 'Tap a bright field.';
+    return 'Your turn. Pick a die.';
+  }
+  return `${nameOf(players, idOf(game.turn))} places a die. Silence, please.`;
+}
+
+function spaceClass(i, game, n) {
+  if (i < game.position) return 'past';
+  if (n) return 'busy';
+  return 'free';
+}
+
+function radioNumber(i, game) {
+  if (i < game.position) return null;
+  if (i - game.position < 6) return html`:radio:${i - game.position + 1}`;
+  return html`–`;
+}
+
+function planesHtml(n, i, game) {
+  if (n > 2) return html`${n}:plane:`;
+  if (n) return html`${':plane:'.repeat(n)}`;
+  if (i < game.position) return null;
+  return html`:tick:`;
+}
+
+function leanText(sign, game) {
+  return `Lean 1 changes it to ${sign(windOf({ wind: (game.wind + 1) % 20 }))} or ${sign(windOf({ wind: (game.wind + 19) % 20 }))}.`;
+}
+
+function rollText(chosen) {
+  return `Roll ${chosen.length} again`;
+}
+
+function smallHint(hint) {
+  return html`<small>${hint}</small>`;
+}
+
+function leftSlot(name) {
+  return `${name}-p`;
+}
+
+function rightSlot(name) {
+  return `${name}-c`;
+}
+
+function tokensGoal(game) {
+  return `Tokens left: ${game.tokens.length}`;
+}
+
+function pickTitle(game) {
+  return `Skills: pick ${game.skills.length}`;
+}
+
+function skillButton(game, id, choosing) {
+  return html`<button class="skill ${game.skills.includes(id) ? 'chosen' : ''}" ${choosing && !game.skills.includes(id) ? '' : 'disabled'}
+      data-send="${json({ t: 'choose', id })}"><b>${SKILL[id][0]}</b><small>${SKILL[id][1]}</small></button>`;
+}
+
+function lostReason(game) {
+  return html`<p class="center">${REASONS[game.reason]}</p>`;
+}
+
+function waitText(players, idOf, other) {
+  return `Wait for ${nameOf(players, idOf(other))}…`;
+}
+
+function giveDie(d, role) {
+  return html`<button class="die-button" data-send="${json({ t: 'trade', die: d.id })}" aria-label="Die ${d.value}">${die(d.value, role)}</button>`;
+}
+
+function rollKey(d) {
+  return `r${d.id}`;
+}
+
+function rollSheet(chosen) {
+  return html`<div class="cta"><button class="primary" data-send="${json({ t: 'pick', dice: chosen.map((d) => d.id) })}">${chosen.length ? rollText(chosen) : 'Keep all'}</button></div>`;
+}
+
+function skillChoice(id, picked) {
+  return html`<button class="mini" data-send="${json({ t: 'skill', id, die: picked.id })}">${SKILL[id][0]}</button>`;
+}
+
+function youTag() {
+  return html`<i class="you">${'(You)'}</i>`;
+}
+
+function turnSign(leaning, game, i) {
+  return html`<small class="turn-sign">${leaning(game.turns[i])}</small>`;
+}
+
+function newPlanes(game, i) {
+  return html`<small aria-label="New planes: ${game.traffic[i]}">+${':dice:'.repeat(game.traffic[i])}</small>`;
+}
+
+function iceSlot(n) {
+  return `ice-c${n}`;
+}
+
+function fuelText(game) {
+  return `Fuel: ${game.fuel}`;
+}
+
+function leanNote(sign, game) {
+  return html`<small>${leanText(sign, game)}</small>`;
+}
+
+function tokenTag(n) {
+  return html`<b class="trainee-token">${n}</b>`;
+}
 
 function render({ me, players, game }, local) {
   const { role, phase } = game;
@@ -102,7 +270,7 @@ function render({ me, players, game }, local) {
   const idOf = (r) => Object.keys(game.roles).find((id) => game.roles[id] === r);
   const special = game.trade || game.held || game.bonus;
   const mine = role && phase === 'dice' && !game.reroll && !special && game.turn === role;
-  const extra = role && special && !game.trade && toAct(game) === role ? (game.held ? 'token' : 'bonus') : null;
+  const extra = extraTurn(role, special, game);
   const extraValue = extra && (game.held?.value ?? game.bonus);
   const picked = mine ? game.dice[role].find((d) => d.id === local.die && !d.used) : null;
   const change = picked ? local.change ?? 0 : 0;
@@ -121,20 +289,20 @@ function render({ me, players, game }, local) {
     const later = ['flaps', 'brakes', 'ice'].includes(s.group) && n > 1 && !game.switches[`${id.slice(0, -1)}${n - 1}`];
     return html`<button class="slot ${later ? 'later' : ''} ${s.role ?? 'any'} ${ok ? 'target' : ''} ${open ? 'open' : ''}" ${ok ? '' : 'disabled'}
       data-send="${json(action)}" data-set='{"die":null,"change":null}'
-      aria-label="${id} ${placed ? placed.value : label}">${placed ? die(placed.value, placed.role) : open ? ':tick:' : label}</button>`;
+      aria-label="${id} ${placed ? placed.value : label}">${slotContent(placed, open, label)}</button>`;
   };
-  const box = (title, ids, extra = '', note = undefined, look = '', hint = '') => html`<section class="gauge ${look}"><h3>${typeof title === 'string' ? titled(title) : title}${hint && html`<small>${hint}</small>`}</h3><div class="slots">${ids.map((id) => slot(id, note))}</div>${extra}</section>`;
+  const box = (title, ids, extra = '', note = undefined, look = '', hint = '') => html`<section class="gauge ${look}"><h3>${typeof title === 'string' ? titled(title) : title}${hint && smallHint(hint)}</h3><div class="slots">${ids.map((id) => slot(id, note))}</div>${extra}</section>`;
   // Both must place a die here in each round. The picture is between the two dice.
   const duty = (title, name, middle) => {
     const open = phase === 'dice' && [`${name}-p`, `${name}-c`].filter((id) => !game.placed[id]).length;
-    return html`<section class="gauge duty">${slot(`${name}-p`)}<div class="middle"><h3>${titled(title)}<small class="${open ? 'must' : ''}">${phase === 'dice' && !open ? ':tick:' : 'mandatory each round'}</small></h3>${middle}</div>${slot(`${name}-c`)}</section>`;
+    return html`<section class="gauge duty">${slot(leftSlot(name))}<div class="middle"><h3>${titled(title)}<small class="${open ? 'must' : ''}">${phase === 'dice' && !open ? ':tick:' : 'mandatory each round'}</small></h3>${middle}</div>${slot(rightSlot(name))}</section>`;
   };
   const { low, high, brake } = game.marks;
   const wind = windOf(game);
   const sign = (n) => (n > 0 ? `+${n}` : `${n}`).replace('-', '−');
   const speeds = Array.from({ length: 11 + (game.wind === null ? 0 : 2) }, (_, i) => i + 2);
   const speed = html`<div class="speed" role="img" aria-label="Speed ${game.speed ?? 'open'}, marks at ${low} and ${high}">${speeds.map((n) =>
-    html`<i class="${n <= low ? 'stay' : n <= high ? 'one' : 'two'} ${n === game.speed || (n === speeds.at(-1) && game.speed > n) || (n === 2 && game.speed !== null && game.speed < 2) ? 'now' : ''}">${n}</i>`)}</div>
+    html`<i class="${speedClass(n, low, high)} ${n === game.speed || (n === speeds.at(-1) && game.speed > n) || (n === 2 && game.speed !== null && game.speed < 2) ? 'now' : ''}">${n}</i>`)}</div>
     <p class="speed-key"><span class="stay">stay</span><span class="one">1 space</span><span class="two">2 spaces</span></p>`;
   // The plane from behind inside an authentic artificial horizon gyro dial.
   const axis = html`<div class="tilt" role="img" aria-label="Axis ${game.axis}"><svg viewBox="0 0 120 48" aria-hidden="true">
@@ -154,7 +322,7 @@ function render({ me, players, game }, local) {
         <circle cx="60" cy="26" r="5" fill="#fff" stroke="#0d2b33" stroke-width="1.8"/>
         <path d="M58.3 21 L60 9 L61.7 21Z" fill="#ffd24d" stroke="#0d2b33" stroke-width="1.2"/>
       </g></svg>
-    <small class="${Math.abs(game.axis) === 2 ? 'bad' : ''}">${game.axis === 0 ? 'level' : `${Math.abs(game.axis)} to ${game.axis > 0 ? 'pilot' : 'copilot'}`}</small></div>`;
+    <small class="${Math.abs(game.axis) === 2 ? 'bad' : ''}">${axisText(game)}</small></div>`;
 
   // The way from the side: clouds, distant mountains, control tower, and perspective runway.
   const at = (space, round) => [((space + 0.5) / game.planes.length) * 100, 20 + ((round - 1) / (ROUNDS - 1)) * 56];
@@ -176,67 +344,65 @@ function render({ me, players, game }, local) {
   const goals = html`<ul class="goals" aria-label="To land you need">
     ${goal(!way, way ? `Airport: ${way} more` : 'At the airport')}${goal(!busy, busy ? `Planes: ${busy}` : 'The way is free')}
     ${goal(count('gear') === 3, `Gear ${count('gear')}/3`)}${goal(count('flaps') === 4, `Flaps ${count('flaps')}/4`)}
-    ${goal(game.axis === 0, 'Axis level')}${has(game, 'ice') ? goal(count('ice') === 8, `Ice brakes ${count('ice') / 2}/4`) : goal(brake > 0, brake ? `Landing speed up to ${brake}` : 'No brakes yet')}
-    ${has(game, 'trainee') && goal(!game.tokens.length, `Tokens left: ${game.tokens.length}`)}</ul>`;
+    ${goal(game.axis === 0, 'Axis level')}${brakeGoal(game, count, brake)}
+    ${has(game, 'trainee') && goal(!game.tokens.length, tokensGoal(game))}</ul>`;
 
-  const canUse = (id) => game.skills.includes(id) && (id === 'first' ? !game.used.includes(id) && !Object.keys(game.placed).length
-    : id === 'flip' ? !game.spent.includes(`flip-${role}`) : !game.used.includes(id) && game.dice[other].some((d) => !d.used));
+  const canUse = (id) => game.skills.includes(id) && (canUseSkill(id, game, role, other));
   const choosing = role && phase === 'talk' && game.round === 1 && game.skills.length > 0;
-  const skills = game.skills.length > 0 && html`<section class="gauge skills"><h3>${choosing ? `Skills: pick ${game.skills.length}` : 'Skills'}</h3>
-    ${(choosing ? SKILLS : game.skills).map((id) => html`<button class="skill ${game.skills.includes(id) ? 'chosen' : ''}" ${choosing && !game.skills.includes(id) ? '' : 'disabled'}
-      data-send="${json({ t: 'choose', id })}"><b>${SKILL[id][0]}</b><small>${SKILL[id][1]}</small></button>`)}</section>`;
+  const skills = game.skills.length > 0 && html`<section class="gauge skills"><h3>${choosing ? pickTitle(game) : 'Skills'}</h3>
+    ${(choosing ? SKILLS : game.skills).map((id) => skillButton(game, id, choosing))}</section>`;
   const leaning = (list) => {
     const [a, b] = [Math.min(...list), Math.max(...list)];
-    return a < 0 && b > 0 ? 'level or 1' : b > 0 ? (a === b ? `← ${b}` : `← ${a}–${b}`) : a === b ? `${-a} →` : `${-b}–${-a} →`;
+    return rangeText(a, b);
   };
 
   let bar;
   if (!role) bar = html`<p class="center">You are watching.</p>`;
   else if (phase === 'over') {
-    bar = html`<p class="result center ${game.won ? 'good' : 'bad'}">${game.won ? 'Safe landing! Clap, clap.' : 'Crash!'}</p>${!game.won && html`<p class="center">${REASONS[game.reason]}</p>`}`;
+    bar = html`<p class="result center ${game.won ? 'good' : 'bad'}">${game.won ? 'Safe landing! Clap, clap.' : 'Crash!'}</p>${!game.won && lostReason(game)}`;
   } else if (phase === 'talk') {
     const ready = game.ready.includes(role);
     bar = html`<p class="center">Round ${game.round}. Talk about your plan now. After the roll you must be silent.</p>
-      <div class="cta"><button class="primary" data-send='{"t":"ready"}' ${ready ? 'disabled' : ''}>${ready ? `Wait for ${nameOf(players, idOf(other))}…` : 'Roll the dice'}</button></div>`;
+      <div class="cta"><button class="primary" data-send='{"t":"ready"}' ${ready ? 'disabled' : ''}>${ready ? waitText(players, idOf, other) : 'Roll the dice'}</button></div>`;
   } else if (extra) {
     bar = html`<p class="center">${extra === 'token' ? 'The trainee helps. Place this token.' : 'Extra die! Place it on any field.'}</p>
       <div class="row center">${die(extraValue, extra === 'token' ? role : 'any')}<button class="quiet mini" data-send='{"t":"extra","slot":null}'>Put it away</button></div>`;
   } else if (game.trade && game.trade.role !== role) {
     bar = html`<p class="center">${nameOf(players, idOf(other))} wants to swap a die. Which one do you give?</p>
-      <div class="row center">${game.dice[role].filter((d) => !d.used).map((d) => html`<button class="die-button" data-send="${json({ t: 'trade', die: d.id })}" aria-label="Die ${d.value}">${die(d.value, role)}</button>`)}</div>`;
+      <div class="row center">${game.dice[role].filter((d) => !d.used).map((d) => giveDie(d, role))}</div>`;
   } else if (special) {
     bar = html`<p class="center">Wait for the other pilot.</p>`;
   } else if (game.reroll) {
     const chosen = game.dice[role].filter((d) => !d.used && local[`r${d.id}`]);
     bar = html`<p class="center">${game.reroll.mine ? 'Wait for the other pilot.' : 'New roll: tap the dice you want to roll again.'}</p>
-      <div class="row center">${game.dice[role].filter((d) => !d.used).map((d) => html`<button class="die-button ${local[`r${d.id}`] ? 'chosen' : ''}"
-        data-set="${json({ [`r${d.id}`]: true })}" ${game.reroll.mine ? 'disabled' : ''} aria-label="Die ${d.value}">${die(d.value, role)}</button>`)}</div>
-      ${!game.reroll.mine && html`<div class="cta"><button class="primary" data-send="${json({ t: 'pick', dice: chosen.map((d) => d.id) })}">${chosen.length ? `Roll ${chosen.length} again` : 'Keep all'}</button></div>`}`;
+      <div class="row center">${game.dice[role].filter((d) => !d.used).map((d) => html`<button class="die-button ${local[rollKey(d)] ? 'chosen' : ''}"
+        data-set="${json({ [rollKey(d)]: true })}" ${game.reroll.mine ? 'disabled' : ''} aria-label="Die ${d.value}">${die(d.value, role)}</button>`)}</div>
+      ${!game.reroll.mine && rollSheet(chosen)}`;
   } else {
-    bar = html`<p class="center">${mine ? (picked ? 'Tap a bright field.' : 'Your turn. Pick a die.') : `${nameOf(players, idOf(game.turn))} places a die. Silence, please.`}</p>
+    bar = html`<p class="center">${turnText(mine, picked, players, idOf, game)}</p>
       <div class="row center">${game.dice[role].filter((d) => !d.used).map((d) => html`<button class="die-button ${picked?.id === d.id ? 'chosen' : ''}" ${mine ? '' : 'disabled'}
         data-set="${json({ die: d.id })}" aria-label="Die ${d.value}">${die(picked?.id === d.id ? value : d.value, role)}</button>`)}
       ${picked && game.coffee > 0 && html`<span class="coffee-change">
         <button data-put="${json({ change: change - 1 })}" ${value <= 1 || Math.abs(change - 1) > game.coffee ? 'disabled' : ''} aria-label="One less, with coffee">−1</button>:coffee:
         <button data-put="${json({ change: change + 1 })}" ${value >= 6 || Math.abs(change + 1) > game.coffee ? 'disabled' : ''} aria-label="One more, with coffee">+1</button></span>`}
       ${game.rerolls > 0 && !picked && html`<button class="mini" data-send='{"t":"reroll"}'>New roll (${game.rerolls})</button>`}
-      ${picked && ACTIVE.filter(canUse).map((id) => html`<button class="mini" data-send="${json({ t: 'skill', id, die: picked.id })}">${SKILL[id][0]}</button>`)}</div>`;
+      ${picked && ACTIVE.filter(canUse).map((id) => skillChoice(id, picked))}</div>`;
   }
   const final = game.round === ROUNDS;
   // A long name is cut off, but "(You)" always stays.
   const seatName = (role) => {
     const own = players.find((p) => p.id === idOf(role))?.plain;
-    return html`<small>${plain(own ?? nameOf(players, idOf(role)))}</small>${own && html`<i class="you">${'(You)'}</i>`}`;
+    return html`<small>${plain(own ?? nameOf(players, idOf(role)))}</small>${own && youTag()}`;
   };
   const left = (r) => Array.from({ length: game.dice[r].filter((d) => !d.used).length }, () => html`<i></i>`);
   return html`<div class="felt wide-felt">
     <div class="stats">${stat('Round', `${game.round} of ${ROUNDS}`)}${icons('Coffee', ':coffee:', game.coffee, MAX_COFFEE)}${countdown(game.left)}
       ${phase !== 'over' && steps(['Talk', 'Place dice in silence'], phase === 'talk' ? 0 : 1)}</div>
     <section class="flight">${sky}${height}
-    <ol class="route" aria-label="Way to ${AIRPORTS[game.airport - 1].name}">${game.planes.map((n, i) => html`<li class="${i === game.position ? 'here' : ''} ${i < game.position ? 'past' : n ? 'busy' : 'free'}">
-      <small class="radio-number">${i < game.position ? '' : i - game.position < 6 ? html`:radio:${i - game.position + 1}` : '–'}</small>
-      <b aria-label="Planes: ${n}">${n > 2 ? html`${n}:plane:` : n ? ':plane:'.repeat(n) : i < game.position ? '' : ':tick:'}</b>
-      ${game.turns[i] && html`<small class="turn-sign">${leaning(game.turns[i])}</small>`}${game.traffic[i] > 0 && html`<small aria-label="New planes: ${game.traffic[i]}">+${':dice:'.repeat(game.traffic[i])}</small>`}</li>`)}</ol>
+    <ol class="route" aria-label="Way to ${AIRPORTS[game.airport - 1].name}">${game.planes.map((n, i) => html`<li class="${i === game.position ? 'here' : ''} ${spaceClass(i, game, n)}">
+      <small class="radio-number">${radioNumber(i, game)}</small>
+      <b aria-label="Planes: ${n}">${planesHtml(n, i, game)}</b>
+      ${game.turns[i] && turnSign(leaning, game, i)}${game.traffic[i] > 0 && newPlanes(game, i)}</li>`)}</ol>
     ${goals}</section>
     ${game.news.length > 0 && html`<p class="news center">${NEWS[game.news[0]]}</p>`}
     ${game.arrivals.length > 0 && phase === 'talk' && html`<p class="news center">New planes: ${game.arrivals.length}</p>`}
@@ -249,13 +415,13 @@ function render({ me, players, game }, local) {
       <section class="gauge duty antennas">${slot('radio-p', ':radio:')}<div class="middle"><h3>${titled('Radio')}</h3><small>1 clears a plane on your space, 2 on the next</small></div>${slot('radio-c1', ':radio:')}${slot('radio-c2', ':radio:')}</section>
       ${box('Gear', ['gear-1', 'gear-2', 'gear-3'], '', '', 'of-pilot', 'any order')}
       ${box('Flaps', ['flap-1', 'flap-2', 'flap-3', 'flap-4'], '', '', 'of-copilot', html`in order :arrow:`)}
-      ${has(game, 'ice') ? box('Ice brakes', [1, 2, 3, 4].map((n) => `ice-p${n}`), html`<div class="slots">${[1, 2, 3, 4].map((n) => slot(`ice-c${n}`))}</div>`, '', '', html`in order :arrow:`)
+      ${has(game, 'ice') ? box('Ice brakes', [1, 2, 3, 4].map((n) => `ice-p${n}`), html`<div class="slots">${[1, 2, 3, 4].map((n) => slot(iceSlot(n)))}</div>`, '', '', html`in order :arrow:`)
     : box('Brakes', ['brake-1', 'brake-2', 'brake-3'], '', '', 'of-pilot', html`in order :arrow:`)}
       ${box('Coffee', ['coffee-1', 'coffee-2', 'coffee-3'], '', ':coffee:', '', 'for both')}
       ${has(game, 'fuel') && box(titled('Fuel', `Fuel: ${game.fuel}`), ['fuel-1'])}
-      ${has(game, 'leak') && html`<section class="gauge"><h3>${titled('Leak', `Fuel: ${game.fuel}`)}</h3><small>Leak: play equal engine dice.</small></section>`}
-      ${game.wind !== null && html`<section class="gauge"><h3>${titled('Wind')}</h3><b class="wind">${sign(wind)}</b>${windOf({ wind: (game.wind + 1) % 20 }) !== windOf({ wind: (game.wind + 19) % 20 }) && html`<small>${`Lean 1 changes it to ${sign(windOf({ wind: (game.wind + 1) % 20 }))} or ${sign(windOf({ wind: (game.wind + 19) % 20 }))}.`}</small>`}</section>`}
-      ${has(game, 'trainee') && html`<section class="gauge"><h3>${titled('Trainee')}</h3><div class="slots">${slot('trainee-p', '≠')}${game.tokens.map((n) => html`<b class="trainee-token">${n}</b>`)}${slot('trainee-c', '≠')}</div></section>`}
+      ${has(game, 'leak') && html`<section class="gauge"><h3>${titled('Leak', fuelText(game))}</h3><small>Leak: play equal engine dice.</small></section>`}
+      ${game.wind !== null && html`<section class="gauge"><h3>${titled('Wind')}</h3><b class="wind">${sign(wind)}</b>${windOf({ wind: (game.wind + 1) % 20 }) !== windOf({ wind: (game.wind + 19) % 20 }) && leanNote(sign, game)}</section>`}
+      ${has(game, 'trainee') && html`<section class="gauge"><h3>${titled('Trainee')}</h3><div class="slots">${slot('trainee-p', '≠')}${game.tokens.map((n) => tokenTag(n))}${slot('trainee-c', '≠')}</div></section>`}
       ${!choosing && skills}
     </div>
     <div class="sheet dock own ${mine ? 'my-turn' : ''}">${bar}</div></div>`;

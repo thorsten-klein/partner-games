@@ -31,6 +31,7 @@ export function dreamFit(eye, card) {
   if (!known.has(card)) known.set(card, compare(eye, card));
   return known.get(card);
 }
+
 function compare(eye, card) {
   const pairs = card.things.map(([name, a]) => eye.things.map(([thing, b]) => near(thing, name) * a * b));
   if (!eye.painted) return Math.max(0, ...pairs.map((list) => list.reduce((sum, v) => sum + v, 0)));

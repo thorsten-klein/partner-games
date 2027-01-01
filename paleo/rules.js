@@ -194,6 +194,7 @@ function check(state) {
     if (awake(state).length) { state.phase = 'pick'; state.table = {}; } else startNight(state);
   }
 }
+
 function end(state, won) { state.phase = 'over'; state.won = won; }
 
 function startNight(state) {
@@ -211,6 +212,7 @@ function startNight(state) {
 
 // With many packs only four send a task each night. They take turns.
 const MOST_TASKS = 4;
+
 function tonight({ modules, day }) {
   if (modules.length <= MOST_TASKS) return modules;
   return Array.from({ length: MOST_TASKS }, (_, i) => modules[((day - 1) * MOST_TASKS + i) % modules.length]);

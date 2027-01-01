@@ -4,6 +4,12 @@ import { dreamText } from '../shared/dream-bot.js';
 import { weighted } from '../shared/bot-team.js';
 import { lookOf } from './themes/index.js';
 
+function voteWords(a, b) {
+  if (a.value < 0.2) return ['No picture reminds me of this. I have to guess.'];
+  if (b && a.value - b.value < 0.15) return ['I had to decide between two pictures. It was a 50:50 chance.'];
+  return null;
+}
+
 export function think(view, me, { random, lang = 'en' }) {
   if (!view.players.includes(me)) return null;
   const { eye } = lookOf(view);
@@ -32,7 +38,7 @@ export function think(view, me, { random, lang = 'en' }) {
     return {
       action: { t: 'vote', i: a.i },
       // No details here, the others may still vote.
-      say: a.value < 0.2 ? ['No picture reminds me of this. I have to guess.'] : b && a.value - b.value < 0.15 ? ['I had to decide between two pictures. It was a 50:50 chance.'] : null,
+      say: voteWords(a, b),
     };
   }
   return null;

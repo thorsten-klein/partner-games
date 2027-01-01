@@ -22,6 +22,7 @@ const lines = (name) => OWN[name] ?? outline(name);
 
 // Four fields: who and does on top, how and what below.
 const place = (part) => [[40, 40], [530, 40], [40, 530], [530, 530]][part];
+
 function drawing(picks, cards) {
   return picks.flatMap((n, part) => {
     const [x, y] = place(part);
@@ -47,6 +48,7 @@ function grid(list) {
   }
   return map;
 }
+
 function alike(a, b) {
   let both = 0;
   for (const key of a.keys()) if (b.has(key)) both += 1;

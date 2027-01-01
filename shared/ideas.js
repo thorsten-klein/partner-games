@@ -38,6 +38,7 @@ WORDS.en.forEach((word) => names.set(plain(word), word.toLowerCase()));
 
 // Ideas that share many things, like "Ship" and "Water".
 const nearby = new Map();
+
 function near(i) {
   if (!nearby.has(i)) {
     const all = (x) => [...x.set, ...x.more];
@@ -58,6 +59,7 @@ export function meaning(word) {
   if (!cache.has(key)) cache.set(key, look(key));
   return cache.get(key);
 }
+
 function look(key) {
   const found = new Map();
   if (!key) return null;
@@ -89,6 +91,7 @@ export function closeness(a, b) {
   }
   return pairs.get(key);
 }
+
 function compare(a, b) {
   const [x, y] = [meaning(a), meaning(b)];
   if (!x || !y) return 0;

@@ -18,8 +18,13 @@ export const plays = (game, id) => game.players.includes(id);
 
 export const notes = (game) => (game.phase === 'chips' ? 'text' : null);
 export const story = (game) => game.phase !== 'chips' && { id: game.heist, success: game.result.success, order: game.result.order.map(({ player, chip, name, ok }) => ({ player, chip, name, ok })) };
+
+function orderRow(e, players) {
+  return html`<div class="${e.ok ? '' : 'bad'}">${e.chip}. ${nameOf(players, e.player)}: ${e.name}</div>`;
+}
+
 export const tell = ({ id, success, order }, players) => html`<b class="${success ? 'good' : 'bad'}">${success ? 'The vault is open!' : 'Alarm! The order was wrong.'}</b>
-  ${order.map((e) => html`<div class="${e.ok ? '' : 'bad'}">${e.chip}. ${nameOf(players, e.player)}: ${e.name}</div>`)}`;
+  ${order.map((e) => orderRow(e, players))}`;
 const HANDS = [['Straight flush', '5 in a row, one sign'], ['Four of a kind', '4 equal'], ['Full house', '3 equal and 2 equal'], ['Flush', '5 of one sign'],
   ['Straight', '5 in a row'], ['Three of a kind', '3 equal'], ['Two pairs', '2 and 2 equal'], ['Pair', '2 equal'], ['High card', 'nothing of this']];
 
@@ -47,6 +52,50 @@ const CHALLENGE = {
 };
 const chipOf = (n, round, extra = '') => html`<span class="chip-face round-${round} ${extra}">${n}</span>`;
 
+function chipLabel(owner, me, n, name) {
+  if (owner === me) return `Give back chip ${n}`;
+  if (owner) return `Take chip ${n} from ${name(owner)}`;
+  return `Take chip ${n}`;
+}
+
+function readyText(game, me, everyone) {
+  if (game.ready.includes(me)) return 'Wait for the others…';
+  if (everyone) return 'Done';
+  if (game.chips[me]) return 'Not all have a chip';
+  return 'Take a chip';
+}
+
+function finalText(game) {
+  if (game.vaults === 3) return 'Three vaults. You win!';
+  if (game.alarms === game.maxAlarms) return 'Too many alarms. You are caught.';
+  return null;
+}
+
+function resultText(phase, final, success) {
+  if (phase === 'over' && final) return final;
+  if (success) return 'The vault is open!';
+  return 'Alarm! The order was wrong.';
+}
+
+function noChip() {
+  return html`<span class="chip-face none"></span>`;
+}
+
+function ownSeat(history, me, game, chipButton, everyone) {
+  return html`<div class="seat mine own">
+      <header>You${history(me)}<small>${game.mine}</small></header>
+      <div class="gang-me"><div class="row">${game.hands[me].map((card) => face(card))}</div>
+        ${game.chips[me] ? chipButton(game.chips[me], me) : html`<span class="chip-face none"></span>`}</div>
+      <div class="cta"><button class="primary" data-send="${json({ t: 'ready' })}" ${everyone && !game.ready.includes(me) ? '' : 'disabled'}>
+        ${readyText(game, me, everyone)}</button></div>
+      <details class="poker"><summary>Poker hands, best first</summary><ol>${HANDS.map(([name, text]) => html`<li class="${name === game.mine ? 'now' : ''}"><b>${name}</b> ${text}</li>`)}</ol></details>
+    </div>`;
+}
+
+function nextButton(final) {
+  return html`<div class="cta"><button class="primary" data-send="${json({ t: 'next' })}">${final ? 'See the result' : 'Next vault'}</button></div>`;
+}
+
 function render({ me, players, game }) {
   const { phase, round } = game;
   const inGame = game.players.includes(me);
@@ -56,7 +105,7 @@ function render({ me, players, game }) {
   const everyone = game.players.every((id) => game.chips[id]);
   const history = (id) => html`<span class="past">${game.history.map((chips, r) => chips[id] && chipOf(chips[id], r, 'tiny'))}</span>`;
   const chipButton = (n, owner) => html`<button class="chip-button" ${inGame ? '' : 'disabled'} data-send="${json({ t: 'take', chip: n })}"
-    aria-label="${owner === me ? `Give back chip ${n}` : owner ? `Take chip ${n} from ${name(owner)}` : `Take chip ${n}`}">${chipOf(n, round)}</button>`;
+    aria-label="${chipLabel(owner, me, n, name)}">${chipOf(n, round)}</button>`;
 
   let bottom = '';
   if (phase === 'chips') {
@@ -69,24 +118,17 @@ function render({ me, players, game }) {
     </div>
     <div class="gang-seats">${game.players.filter((id) => id !== me).map((id) => html`<div class="seat" data-note="s${id}">
       <header>${who(players, id)}${game.ready.includes(id) && html`<small class="good">Done</small>`}</header>
-      <div class="row">${game.chips[id] ? chipButton(game.chips[id], id) : html`<span class="chip-face none"></span>`}${history(id)}</div></div>`)}</div>
-    ${inGame && html`<div class="seat mine own">
-      <header>You${history(me)}<small>${game.mine}</small></header>
-      <div class="gang-me"><div class="row">${game.hands[me].map((card) => face(card))}</div>
-        ${game.chips[me] ? chipButton(game.chips[me], me) : html`<span class="chip-face none"></span>`}</div>
-      <div class="cta"><button class="primary" data-send="${json({ t: 'ready' })}" ${everyone && !game.ready.includes(me) ? '' : 'disabled'}>
-        ${game.ready.includes(me) ? 'Wait for the others…' : everyone ? 'Done' : game.chips[me] ? 'Not all have a chip' : 'Take a chip'}</button></div>
-      <details class="poker"><summary>Poker hands, best first</summary><ol>${HANDS.map(([name, text]) => html`<li class="${name === game.mine ? 'now' : ''}"><b>${name}</b> ${text}</li>`)}</ol></details>
-    </div>`}`;
+      <div class="row">${game.chips[id] ? chipButton(game.chips[id], id) : noChip()}${history(id)}</div></div>`)}</div>
+    ${inGame && ownSeat(history, me, game, chipButton, everyone)}`;
   } else {
     const { success, order } = game.result;
-    const final = game.vaults === 3 ? 'Three vaults. You win!' : game.alarms === game.maxAlarms ? 'Too many alarms. You are caught.' : null;
-    bottom = html`<div class="seat center"><p class="result ${success ? 'good' : 'bad'}">${phase === 'over' && final ? final : success ? 'The vault is open!' : 'Alarm! The order was wrong.'}</p>
+    const final = finalText(game);
+    bottom = html`<div class="seat center"><p class="result ${success ? 'good' : 'bad'}">${resultText(phase, final, success)}</p>
       <div class="row center">${game.table.map((card) => face(card, 'small'))}</div></div>
     <ol class="showdown">${order.map((entry) => html`<li class="seat ${entry.ok ? '' : 'wrong'}">
       ${chipOf(entry.chip, 3)}<div class="grow">${who(players, entry.player)}<small>${entry.name}${entry.ok ? '' : ' · weaker than the hand before'}</small></div>
       <div class="row">${game.hands[entry.player].map((card) => face(card, 'small'))}</div></li>`)}</ol>
-    ${phase === 'reveal' && inGame && html`<div class="cta"><button class="primary" data-send="${json({ t: 'next' })}">${final ? 'See the result' : 'Next vault'}</button></div>`}`;
+    ${phase === 'reveal' && inGame && nextButton(final)}`;
   }
   return html`<div class="felt">
     <div class="stats">${icons('Vaults', ':vault:', game.vaults, 3)}${icons('Alarms', ':siren:', game.alarms, game.maxAlarms)}

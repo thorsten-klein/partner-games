@@ -3,10 +3,15 @@ import { PILES, fits, jumps, need } from './rules.js';
 
 const BACK = -12; // a jump back is worth more than any step
 
+function pileCost(step, kept, i) {
+  if (step < 0) return BACK;
+  return step + (kept.includes(i) ? 9 : 0);
+}
+
 // Costs of one card. Piles that others want to keep are expensive.
 function cost(piles, i, card, kept) {
   const step = PILES[i].up ? card - piles[i] : piles[i] - card;
-  return step < 0 ? BACK : step + (kept.includes(i) ? 9 : 0);
+  return pileCost(step, kept, i);
 }
 
 // The cheapest way to play `count` cards.
@@ -28,6 +33,13 @@ function plan(hand, piles, count, kept) {
 
 // Signs come before the next card. Else they are too late.
 export const early = (view, me) => view.players[view.turn] !== me;
+
+function pileWords(price, card, kept, pile) {
+  if (price === BACK) return ['{0} goes back by ten. That saves us a lot of room.', card];
+  if (kept.includes(pile)) return ['Sorry, I know that this pile was wanted. All others were worse for me.'];
+  if (price > 12) return ['A step of {0} hurts. I had nothing smaller.', price];
+  return null;
+}
 
 export function think(view, me) {
   if (view.over || !view.hand) return null;
@@ -52,8 +64,6 @@ export function think(view, me) {
   const { card, pile, price } = best.moves[0];
   return {
     action: { t: 'play', card, pile },
-    say: price === BACK ? ['{0} goes back by ten. That saves us a lot of room.', card]
-      : kept.includes(pile) ? ['Sorry, I know that this pile was wanted. All others were worse for me.']
-        : price > 12 ? ['A step of {0} hurts. I had nothing smaller.', price] : null,
+    say: pileWords(price, card, kept, pile),
   };
 }

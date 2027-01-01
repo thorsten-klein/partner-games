@@ -29,7 +29,12 @@ export const story = (game) => {
   const { answer, guesses } = viewFor(game, game.artist);
   return { id: `${game.round}-${game.artist}`, artist: game.artist, text: answer.text, hits: Object.fromEntries(Object.entries(guesses).map(([id, g]) => [id, g.picks.filter((n, i) => n === answer.picks[i]).length])) };
 };
-export const tell = ({ artist, text, hits }, players) => html`<b>${plain(text)}</b> ${nameOf(players, artist)}${Object.entries(hits).map(([id, n]) => html`<div>${nameOf(players, id)}: ${n} of 4</div>`)}`;
+
+function hitsRow(players, id, n) {
+  return html`<div>${nameOf(players, id)}: ${n} of 4</div>`;
+}
+
+export const tell = ({ artist, text, hits }, players) => html`<b>${plain(text)}</b> ${nameOf(players, artist)}${Object.entries(hits).map(([id, n]) => hitsRow(players, id, n))}`;
 
 export { extras } from './extras.js';
 export const risky = ['done', 'guess']; // moves that cannot be changed later
@@ -56,6 +61,68 @@ const drawing = ({ lines }) => html`<svg class="uv-sheet lit" viewBox="0 0 ${SIZ
     return html`<polyline points="${points.join(' ')}"/>`;
   })}</svg>`;
 
+function pointsRow(players, id, game) {
+  return html`<p>${who(players, id)} ${game.points[id]}</p>`;
+}
+
+function artPraise(part) {
+  if (part > 0.8) return 'You see in the dark!';
+  if (part > 0.5) return 'Real art. Mostly.';
+  return 'Modern art, very modern.';
+}
+
+function endPanel(game, part, best, players) {
+  if (game.team) return html`
+        <p class="result">${Math.round(part * 100)}% right</p><p>${artPraise(part)}</p>`;
+  return html`<p class="result">${game.players.filter((id) => game.points[id] === best).map((id) => nameOf(players, id)).join(' and ')} wins!</p>
+        ${[...game.players].sort((a, b) => game.points[b] - game.points[a]).map((id) => pointsRow(players, id, game))}`;
+}
+
+function nextLabelText(game) {
+  if (game.queue.length) return 'Next drawing';
+  if (game.round < game.rounds) return 'Next round';
+  return 'See the result';
+}
+
+function nextButton(game) {
+  return html`<div class="cta"><button class="primary" data-send='{"t":"next"}'>${nextLabelText(game)}</button></div>`;
+}
+
+function guessDock(ready, picks) {
+  return html`<div class="dock cta"><button class="primary" ${ready ? '' : 'disabled'} data-send="${json({ t: 'guess', guess: picks })}">${ready ? 'Guess' : 'Pick one in each column'}</button></div>`;
+}
+
+function sidePanel({ phase, game, players, hits, inGame, artist, status, me, table, guessing, ready, picks }) {
+  if (phase === 'show') return html`<div class="sheet center"><p>It was:</p><p class="news uv-text">${plain(game.answer.text)}</p>
+            ${Object.entries(game.guesses).map(([id, guess]) => html`<p>${who(players, id)} ${hits(guess)} of 4<br><small>${plain(guess.text)}</small></p>`)}
+            ${!game.team && Object.entries(game.gained).map(([id, n]) => html`<p class="${n > 0 ? 'good' : 'bad'}">${nameOf(players, id)} ${n > 0 ? '+' : ''}${n}</p>`)}
+            ${inGame && nextButton(game)}</div>`;
+  if (artist) return html`<div class="sheet center"><p class="news uv-text">${plain(game.mine.text)}</p><p>Stay quiet. The others guess.</p></div>${status(game.players.filter((id) => id !== me))}`;
+  return html`${table}${guessing && guessDock(ready, picks)}
+            ${!guessing && status(game.players.filter((id) => id !== game.artist))}`;
+}
+
+function pickKey(part) {
+  return `p${part}`;
+}
+
+function textButton(picks, part, n, guessing, text) {
+  return html`
+      <button class="${picks[part] === n ? 'chosen' : ''}" ${guessing ? '' : 'disabled'} data-set="${json({ [pickKey(part)]: n })}" aria-pressed="${picks[part] === n}">${plain(text)}</button>`;
+}
+
+function roundText(game) {
+  return `${game.round} of ${game.rounds}`;
+}
+
+function playerStat(players, id) {
+  return html`<span class="stat">${who(players, id)}</span>`;
+}
+
+function rowGroup(row, picks, part, guessing) {
+  return html`<div role="group">${row.map((text, n) => textButton(picks, part, n, guessing, text))}</div>`;
+}
+
 export function mount(root, { send }) {
   let lines = [];
   let line = null; // the line under the finger
@@ -73,16 +140,13 @@ export function mount(root, { send }) {
     const inGame = game.players.includes(me);
     const score = game.team ? stat('Right parts', `${game.parts} of ${game.asked}`)
       : inGame && stat('Your points', game.points[me]);
-    const stats = html`<div class="stats">${stat('Round', `${game.round} of ${game.rounds}`)}${score}${phase !== 'over' && steps(['Draw', 'Guess', 'Result'], { draw: 0, guess: 1 }[phase] ?? 2)}</div>`;
-    const status = (ids) => html`<div class="row center">${ids.map((id) => html`<span class="stat">${who(players, id)}</span>`)}</div>`;
+    const stats = html`<div class="stats">${stat('Round', roundText(game))}${score}${phase !== 'over' && steps(['Draw', 'Guess', 'Result'], { draw: 0, guess: 1 }[phase] ?? 2)}</div>`;
+    const status = (ids) => html`<div class="row center">${ids.map((id) => playerStat(players, id))}</div>`;
 
     if (phase === 'over') {
       const part = game.asked ? game.parts / game.asked : 0;
       const best = Math.max(...game.players.map((id) => game.points[id]));
-      return html`<div class="felt">${stats}<div class="sheet center">${game.team ? html`
-        <p class="result">${Math.round(part * 100)}% right</p><p>${part > 0.8 ? 'You see in the dark!' : part > 0.5 ? 'Real art. Mostly.' : 'Modern art, very modern.'}</p>`
-      : html`<p class="result">${game.players.filter((id) => game.points[id] === best).map((id) => nameOf(players, id)).join(' and ')} wins!</p>
-        ${[...game.players].sort((a, b) => game.points[b] - game.points[a]).map((id) => html`<p>${who(players, id)} ${game.points[id]}</p>`)}`}</div></div>`;
+      return html`<div class="felt">${stats}<div class="sheet center">${endPanel(game, part, best, players)}</div></div>`;
     }
     if (phase === 'draw') {
       if (!inGame) return html`<div class="felt">${stats}<p class="center">The others are drawing.</p></div>`;
@@ -99,19 +163,12 @@ export function mount(root, { send }) {
     const guessing = phase === 'guess' && inGame && !artist && !game.myGuess;
     const picks = [0, 1, 2, 3].map((part) => mine?.[part] ?? local[`p${part}`]);
     const ready = picks.every((n) => n !== undefined);
-    const table = html`<div class="uv-parts">${game.rows.map((row, part) => html`<div role="group">${row.map((text, n) => html`
-      <button class="${picks[part] === n ? 'chosen' : ''}" ${guessing ? '' : 'disabled'} data-set="${json({ [`p${part}`]: n })}" aria-pressed="${picks[part] === n}">${plain(text)}</button>`)}</div>`)}</div>`;
+    const table = html`<div class="uv-parts">${game.rows.map((row, part) => rowGroup(row, picks, part, guessing))}</div>`;
     const hits = (guess) => guess.picks.filter((n, i) => n === game.answer.picks[i]).length;
     return html`<div class="felt wide-felt">${stats}
       <p class="center">Lamp on! Drawing by ${who(players, game.artist)}</p>
       <div class="split">${drawing(game.drawing ?? { lines: [] })}<div class="side-bar">
-        ${phase === 'show' ? html`<div class="sheet center"><p>It was:</p><p class="news uv-text">${plain(game.answer.text)}</p>
-            ${Object.entries(game.guesses).map(([id, guess]) => html`<p>${who(players, id)} ${hits(guess)} of 4<br><small>${plain(guess.text)}</small></p>`)}
-            ${!game.team && Object.entries(game.gained).map(([id, n]) => html`<p class="${n > 0 ? 'good' : 'bad'}">${nameOf(players, id)} ${n > 0 ? '+' : ''}${n}</p>`)}
-            ${inGame && html`<div class="cta"><button class="primary" data-send='{"t":"next"}'>${game.queue.length ? 'Next drawing' : game.round < game.rounds ? 'Next round' : 'See the result'}</button></div>`}</div>`
-        : artist ? html`<div class="sheet center"><p class="news uv-text">${plain(game.mine.text)}</p><p>Stay quiet. The others guess.</p></div>${status(game.players.filter((id) => id !== me))}`
-          : html`${table}${guessing && html`<div class="dock cta"><button class="primary" ${ready ? '' : 'disabled'} data-send="${json({ t: 'guess', guess: picks })}">${ready ? 'Guess' : 'Pick one in each column'}</button></div>`}
-            ${!guessing && status(game.players.filter((id) => id !== game.artist))}`}
+        ${sidePanel({ phase, game, players, hits, inGame, artist, status, me, table, guessing, ready, picks })}
       </div></div></div>`;
   }
 

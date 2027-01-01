@@ -12,6 +12,44 @@ export function watch(view, me, memory) {
   remember({ ...view, played: view.log.length }, me, memory);
 }
 
+function captainValue(arg, gap) {
+  if (arg === 'more') {
+    if (gap > 2) return 0;
+    return 2;
+  }
+  if (arg === 'fewer') return -2;
+  return -Math.sign(gap) * 2;
+}
+
+function tricksValue(won, arg, state) {
+  if (won < arg) {
+    if (state.tricks <= arg - won + 2) return 3;
+    return 0.6;
+  }
+  return -6;
+}
+
+function guessValue(guess, won, state) {
+  if (typeof guess !== 'number') return 0;
+  if (won < guess) {
+    if (state.tricks <= guess - won + 2) return 3;
+    return 1;
+  }
+  return -6;
+}
+
+function placeValue(must, arg) {
+  if (must) return 8;
+  if (arg.only) return -6;
+  return 0;
+}
+
+function rowValue(won, arg) {
+  if (won && won < arg) return 8;
+  if (won) return -6;
+  return 0.5;
+}
+
 // How much does the owner like to win this trick? Above 0: yes.
 function lean(task, state, cards) {
   const { kind, arg, owner, guess } = task;
@@ -23,18 +61,18 @@ function lean(task, state, cards) {
     case 'none': return -count(arg) * 2 - 0.2;
     case 'captain': {
       const gap = won - scoreOf(state, state.captain);
-      return arg === 'more' ? (gap > 2 ? 0 : 2) : arg === 'fewer' ? -2 : -Math.sign(gap) * 2;
+      return captainValue(arg, gap);
     }
-    case 'tricks': return won < arg ? (state.tricks <= arg - won + 2 ? 3 : 0.6) : -6;
-    case 'guess': return typeof guess !== 'number' ? 0 : won < guess ? (state.tricks <= guess - won + 2 ? 3 : 1) : -6;
+    case 'tricks': return tricksValue(won, arg, state);
+    case 'guess': return guessValue(guess, won, state);
     case 'notfirst': return state.log.length < arg ? -6 : 0;
     case 'place': {
       const i = state.log.length;
       const must = i < (arg.first ?? 0) || state.tricks <= (arg.last ?? 0);
-      return must ? 8 : arg.only ? -6 : 0;
+      return placeValue(must, arg);
     }
     case 'row': return state.log.at(-1)?.winner === owner ? 4 : 1;
-    case 'onlyrow': return won && won < arg ? 8 : won ? -6 : 0.5;
+    case 'onlyrow': return rowValue(won, arg);
     case 'norow': return state.log.at(-1)?.winner === owner ? -6 : 0;
     case 'most': return arg === 'all' ? 3 : 2;
     case 'fewest': return -2;
@@ -90,8 +128,15 @@ function simple(state, seat, cards, random) {
   }
   return best.card;
 }
+
+function openValue(state, card) {
+  if (!state.trick.length && ['pink', 'rocket'].includes(suitOf(card))) return -30;
+  if (['pink', 'rocket'].includes(suitOf(card))) return 4;
+  return 0;
+}
+
 function special(state, rule, seat, card, winner, list) {
-  if (rule === 'open') return !state.trick.length && ['pink', 'rocket'].includes(suitOf(card)) ? -30 : ['pink', 'rocket'].includes(suitOf(card)) ? 4 : 0;
+  if (rule === 'open') return openValue(state, card);
   if (rule === 'yellow') return card === 'yellow-5' && state.tricks > 1 ? -30 : 0;
   if (rule === 'leader') {
     if (!state.log.length) return winner === seat ? rankOf(card) * 0.2 : 0;
@@ -106,6 +151,7 @@ function special(state, rule, seat, card, winner, list) {
 function copyOf(world) {
   return { ...world, hands: { ...world.hands }, columns: world.columns?.map((c) => ({ ...c })) ?? null, tasks: world.tasks.map((t) => ({ ...t })), log: [...world.log], trick: [...world.trick] };
 }
+
 function finish(state, random) {
   while (state.phase === 'play') {
     const cards = cardsAt(state, state.turn);
@@ -128,6 +174,18 @@ function chance(view, me, seat, tasks, memory, random, tries = LOOK.tries) {
   return sum / tries;
 }
 
+function winChance(id, me, all, view) {
+  if (id === me || id === ROBOT) return all(id);
+  if (view.answers[id]) return 0.55;
+  return 0.1;
+}
+
+function cardWords(view, percent, random) {
+  if (view.trick.length || percent > 97 || random() < 0.5) return null;
+  if (percent < 50) return ['This is a hard one. Our chance is about {0} %.', percent];
+  return ['I guess we make it with {0} %.', percent];
+}
+
 export function think(view, me, { memory, random = Math.random }) {
   if (!Object.hasOwn(view.counts, me) || view.phase === 'over') return null;
   if (!memory.gone) watch(view, me, memory);
@@ -140,7 +198,7 @@ export function think(view, me, { memory, random = Math.random }) {
     if (silent.includes(me)) return { action: { t: 'answer', say: all(me) > 0.35 } };
     if (me !== view.captain || silent.length) return null;
     const people = view.seats.filter((id) => !view.takers.includes(id));
-    const value = (id) => (id === me || id === ROBOT ? all(id) : view.answers[id] ? 0.55 : 0.1) + random() * 0.02;
+    const value = (id) => winChance(id, me, all, view) + random() * 0.02;
     return { action: { t: 'choose', seat: people.map((id) => [value(id), id]).sort((a, b) => b[0] - a[0])[0][1] }, say: ['I decide by your answers.'] };
   }
   if (view.phase === 'pass') {
@@ -202,6 +260,6 @@ export function think(view, me, { memory, random = Math.random }) {
   const percent = Math.min(99, Math.round(rated[0].value * 100));
   return {
     action: { t: 'play', card: rated[0].card },
-    say: view.trick.length || percent > 97 || random() < 0.5 ? null : percent < 50 ? ['This is a hard one. Our chance is about {0} %.', percent] : ['I guess we make it with {0} %.', percent],
+    say: cardWords(view, percent, random),
   };
 }
