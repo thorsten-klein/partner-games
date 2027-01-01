@@ -1,12 +1,16 @@
 // So Kleever: clues for word pairs on a clover. Then the others rebuild it.
 import { shuffle } from '../shared/random.js';
 
-// Places: 0 1
-//         2 3
-//         4 5 ...
+// Places with 4 or 6 cards: 0 1    With 8 cards, a ring: 0 1 2
+//                           2 3                         7   3
+//                           4 5                         6 5 4
 // Each clue belongs to an outer edge and joins the outer words of two cards.
 // Card words: 0 top, 1 right, 2 bottom, 3 left. The clues go around like a clock.
+const RING = [[0, 0], [0, 1], [0, 2], [1, 2], [2, 2], [2, 1], [2, 0], [1, 0]];
+export const cellOf = (size, place) => (size === 8 ? RING[place] : [Math.floor(place / 2), place % 2]); // row and column
+
 export function edgesOf(size) {
+  if (size === 8) return RING.map((_, i) => ({ places: [i, (i + 1) % 8], side: Math.floor(i / 2) }));
   const middle = Array.from({ length: size / 2 - 1 }, (_, row) => row * 2);
   return [
     { places: [0, 1], side: 0 },
@@ -63,6 +67,14 @@ const checkWritten = (state) => {
   if (state.writers.every((id) => state.clovers[id].clues)) nextClover(state);
 };
 
+// Why a word is no good clue for these cards, or null.
+export function checkWord(cards, text) {
+  if (/\s/.test(text) || text.length > 24) return 'Use one single word per leaf.';
+  const clue = plain(text);
+  const word = cards.flat().find((w) => clue.includes(plain(w)) || (clue.length > 2 && plain(w).includes(clue)));
+  return word ? `“${clue}” is too close to “${word}” on your cards.` : null;
+}
+
 export function act(state, player, action) {
   if (!state.players.includes(player)) return 'You can join the next game.';
   if (action.t === 'clues') {
@@ -70,11 +82,8 @@ export function act(state, player, action) {
     if (state.phase !== 'write' || !state.writers.includes(player) || clover.clues) return 'Not now.';
     const clues = range(state.size).map((i) => String(action[`clue${i}`] ?? '').trim());
     if (clues.some((c) => !c)) return 'Write a clue on every leaf.';
-    if (clues.some((c) => /\s/.test(c) || c.length > 24)) return 'Use one single word per leaf.';
-    for (const clue of clues.map(plain)) {
-      const word = clover.cards.slice(0, state.size).flat().find((w) => clue.includes(plain(w)) || (clue.length > 2 && plain(w).includes(clue)));
-      if (word) return `“${clue}” is too close to “${word}” on your cards.`;
-    }
+    const wrong = clues.map((c) => checkWord(clover.cards.slice(0, state.size), c)).find(Boolean);
+    if (wrong) return wrong;
     clover.clues = clues;
     checkWritten(state);
     return null;

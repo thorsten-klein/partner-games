@@ -1,4 +1,4 @@
-import { html, json, mountScreen, nameOf, stat, who } from '../shared/screen.js';
+import { html, json, mountScreen, nameOf, playerRow, stat } from '../shared/screen.js';
 import { LEVELS, fits, newGame, progress } from './rules.js';
 
 export { act, viewFor } from './rules.js';
@@ -36,38 +36,49 @@ function doneNote(done) {
 export const tell = ({ by, pile, card, done }, players) => html`${nameOf(players, by)}: <span class="card small tt ${card.color}">${card.number}<small>${SIGNS[card.color]}</small></span> ${pileName(pile)}
   ${done.length > 0 && doneNote(done)}`;
 
-// A task as a small picture: four piles, and what they must show.
-const box = (look, text = '') => html`<i class="${look}">${text}</i>`;
-const many = (n, make) => Array.from({ length: n }, (_, i) => make(i));
-
-function belowText(n) {
-  return `< ${n}`;
-}
-
-function aboveText(n) {
-  return `> ${n}`;
-}
-
-const SKETCH = {
-  sum: (n) => html`${many(4, () => box('any'))}<b>= ${n}</b>`,
-  below: (n) => html`${many(4, () => box('any'))}<b>${belowText(n)}</b>`,
-  above: (n) => html`${many(4, () => box('any'))}<b>${aboveText(n)}</b>`,
-  colorSum: (c, n) => html`${box(c, SIGNS[c])}${box(c, SIGNS[c])}<b>= ${n}</b>`,
-  colorCount: (n, c) => html`${many(n, () => box(c, SIGNS[c]))}${many(4 - n, () => box('no', ':cross:'))}`,
-  apart: (c) => html`${box(c, SIGNS[c])}${box('no', ':cross:')}${box(c, SIGNS[c])}${box('no', ':cross:')}`,
-  only: (a, b) => html`${box(a, SIGNS[a])}${box(b, SIGNS[b])}${box(a, SIGNS[a])}${box(b, SIGNS[b])}`,
-  allColors: () => Object.keys(SIGNS).map((c) => box(c, SIGNS[c])),
-  allNumbers: () => ['1', '2', '3', '4'].map((n) => box('any', n)),
-  even: () => ['2', '4', '6', '2'].map((n) => box('any', n)),
-  odd: () => ['1', '3', '5', '7'].map((n) => box('any', n)),
-  low: (n) => html`${many(4, () => box('any'))}<b>≤ ${n}</b>`,
-  high: (n) => html`${many(4, () => box('any'))}<b>≥ ${n}</b>`,
-  same: (n) => html`${many(n, () => box('any', '='))}${many(4 - n, () => box('no', ':cross:'))}`,
-  number: (n, v) => html`${many(n, () => box('any', v))}${many(4 - n, () => box('no', ':cross:'))}`,
-  rising: () => many(4, (i) => box(`any bar h${i}`)),
-  falling: () => many(4, (i) => box(`any bar h${3 - i}`)),
-  run: () => ['4', '2', '3', '5'].map((n) => box('any', n)),
+// Each task shows small cards: painted ones for a color, white ones for any color.
+// A card is a color, or the text on a white card. Only the cards that matter are there. Null is a gap.
+const ANY = ['', '', '', ''];
+const some = (n, card) => Array.from({ length: n }, () => card);
+const TASK_CARDS = {
+  sum: () => ANY,
+  below: () => ANY,
+  above: () => ANY,
+  colorSum: (c) => [c, c],
+  colorCount: (n, c) => some(n, c),
+  apart: (c) => [c, null, c],
+  only: (a, b) => [a, b, a, b],
+  allColors: () => Object.keys(SIGNS),
+  allNumbers: () => [1, 2, 3, 4],
+  even: () => [2, 4, 6, 2],
+  odd: () => [1, 3, 5, 7],
+  low: () => ANY,
+  high: () => ANY,
+  same: (n) => some(n, '='),
+  number: (n, v) => some(n, v),
+  rising: () => [1, 3, 4, 6],
+  falling: () => [6, 4, 3, 1],
+  run: () => [4, 2, 3, 5],
 };
+export const taskCards = ([kind, ...args]) => TASK_CARDS[kind](...args);
+
+// The sign and the number behind the cards.
+const LIMITS = { sum: '=', below: '<', above: '>', colorSum: '=', low: '≤', high: '≥' };
+
+function smallCard(card) {
+  if (card === null) return html`<i class="card small free"></i>`;
+  if (SIGNS[card]) return html`<i class="card small tt ${card}">${SIGNS[card]}</i>`;
+  return html`<i class="card small">${card}</i>`;
+}
+
+const limitNote = (sign, n) => html`<b>${sign}${n}</b>`;
+
+function taskBox(job, text, piles) {
+  if (!job) return html`<div class="tt-task done">:tick:<p>Done</p></div>`; // no new task is left
+  const limit = LIMITS[job[0]];
+  const now = progress(job, piles);
+  return html`<div class="tt-task"><span class="tt-cards" aria-hidden="true">${taskCards(job).map(smallCard)}${limit && limitNote(limit, job.at(-1))}</span><p>${text}</p>${now !== null && nowNote(now)}</div>`;
+}
 
 function pileClass(ok, card, mine) {
   if (ok) return 'target';
@@ -85,7 +96,7 @@ function turnText(game, mine, card, players) {
 }
 
 function nowText(now) {
-  return `now ${now}`;
+  return `Info: now ${now}`;
 }
 
 function hintNote(h, players, id) {
@@ -123,15 +134,15 @@ function render({ me, players, game }, local) {
   };
   return html`<div class="felt">
     <div class="stats">${stat('Tasks', `${game.done} of ${game.total}`)}${stat('Deck', game.deck)}<span class="stat-bar" aria-hidden="true"><i style="width:${Math.round((game.done / game.total) * 100)}%"></i></span></div>
+    ${playerRow(players, game.players, { active: (id) => !game.over && game.players[game.turn] === id })}
     ${game.over && html`<p class="result center ${game.won ? 'good' : 'bad'}">${game.won ? 'All tasks done. Tippi toppi!' : stuckText(players, game)}</p>`}
-    <div class="tt-tasks">${game.tasks.map((text, i) => { const now = progress(game.jobs[i], game.piles); return html`<div class="tt-task"><span class="tt-sketch" aria-hidden="true">${SKETCH[game.jobs[i][0]](...game.jobs[i].slice(1))}</span><p>${text}</p>${now !== null && nowNote(now)}</div>`; })}</div>
+    <div class="tt-tasks">${game.tasks.map((text, i) => taskBox(game.jobs[i], text, game.piles))}</div>
     ${game.last?.done.length > 0 && html`<p class="news good center">Done: ${game.last.done.join('. ')}</p>`}
     <div class="tt-piles">${game.piles.map(pile)}</div>
     ${!game.over && html`<p class="hint center">Same color or same number fits on a pile.</p>`}
     ${hand && html`<div class="sheet own ${mine ? 'my-turn' : ''}">
       <p class="center">${turnText(game, mine, card, players)}</p>
       <div class="row center">${hand.map((c) => handCard(c, card, mine, face))}</div></div>`}
-    <div class="row center">${game.players.filter((id) => id !== me).map((id) => who(players, id))}</div>
   </div>`;
 }
 

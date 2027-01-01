@@ -9,8 +9,10 @@ export const options = [
   { name: 'lang', label: 'Words', choices: WORD_LISTS, preset: homeLanguage },
   { name: 'turns', label: 'Turns', choices: [[9, '9'], [11, '11, relaxed'], [7, '7, hard']] },
 ];
-export const create = ({ options: { lang, turns }, players }) =>
-  newGame({ players, turns: Number(turns ?? 9), words: WORDS[lang] });
+export const roles = (options, count) => ['a', 'b'].map((id, i) => (
+  { id, name: ['Side A', 'Side B'][i], text: 'Sees one of the two keys and gives clues for it.', picture: `./duet/art/role-${id}.webp`, max: count - 1, min: 1 }));
+export const create = ({ options: { lang, turns, roles: picks }, players }) =>
+  newGame({ players, sides: picks && Object.fromEntries(players.map((id) => [id, picks[id] === 'a' ? 0 : 1])), turns: Number(turns ?? 9), words: WORDS[lang] });
 export const isOver = (game) => game.phase === 'over';
 export const plays = (game, id) => game.sides[id] !== undefined;
 const SIDE = ['Side A', 'Side B'];

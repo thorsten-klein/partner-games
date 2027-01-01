@@ -71,8 +71,10 @@ export function step(id) {
       return seats.length && chance(0.5) ? tap(seats[0], 'open') : tap(any([...me.querySelectorAll('.card')]), 'pick');
     },
     sokleever() {
-      const [form] = open('form');
-      if (form) { form.querySelectorAll('input').forEach((input) => { input.value = word(); }); return tap(form.querySelector('.primary'), 'clues'); }
+      const form = document.querySelector('#word-form');
+      if (form) return type(form, word());
+      const empty = open('.clue-list .empty');
+      if (empty.length) return tap(any(empty), 'pair');
       if (main.length) return tap(main[0], 'next');
       const places = open('.clover .kcard.target.empty');
       return places.length ? tap(places[0], 'place') : tap(any(open('.tray .kcard')), 'card');
@@ -85,8 +87,6 @@ export function step(id) {
       return tap(any(fresh(open('.die-button'))), 'die');
     },
     adventure() {
-      const heroes = open('.ad-pick button');
-      if (heroes.length) return document.querySelector('.ad-pick .chosen') ? null : tap(any(heroes), 'hero');
       const places = open('.ad-here, .target:not(.picked)');
       if (places.length) return tap(any(places), 'place');
       const dice = open('.own .die-button');
@@ -179,8 +179,10 @@ export function step(id) {
       const people = open('.own .pa-person.target');
       if (people.length) return tap(any(people), 'person');
       if (open('.pa-backs').length) return tap(any(open('.pa-back')), 'back');
-      const lines = open('.own .sheet .pa-option');
-      const buttons = open('.own .sheet .cta button').filter((button) => !/Pick again|Stop helping|Yes, sleep/.test(button.textContent));
+      const lines = open('.own .sheet button.pa-option');
+      const yes = open('.pa-vote .primary');
+      if (yes.length) return tap(yes[0], 'accept');
+      const buttons = open('.own .sheet .cta button').filter((button) => !/Pick again|Stop helping|Yes, sleep|Take it back|Decline/.test(button.textContent));
       return lines.length && (chance(0.85) || !buttons.length) ? tap(any(lines), 'line') : tap(any(buttons), 'button');
     },
     belratti() {

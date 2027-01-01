@@ -1,5 +1,5 @@
 import { bigCount, flash, withClock } from '../shared/clock.js';
-import { html, icons, json, mountScreen, nameOf, stat, steps, who } from '../shared/screen.js';
+import { html, icons, json, mountScreen, nameOf, rowName, stat, steps, who } from '../shared/screen.js';
 import { el, modal } from '../shared/ui.js';
 import { REWARDS, newGame } from './rules.js';
 
@@ -139,7 +139,7 @@ function render({ me, players, game }) {
   const inGame = game.players.includes(me);
   const played = game.log.some((round) => round.moves.length);
   const top = pile.length ? pile.at(-1) ?? '?' : null;
-  const others = html`<div class="row center">${game.players.filter((id) => id !== me).map((id) => seatHtml(players, id, counts, phase, game))}</div>`;
+  const everybody = html`<div class="row center people">${rowName('Players:')}${game.players.map((id) => seatHtml(players, id, counts, phase, game))}</div>`;
 
   if (phase === 'over') {
     return html`<div class="felt"><div class="stats">${stat('Level', levelText(game))}</div>
@@ -156,7 +156,7 @@ function render({ me, players, game }) {
     </div>
     <ol class="levels" aria-label="Levels">${Array.from({ length: game.levels }, (_, i) => i + 1).map((n) => html`<li class="${levelClass(n, game)}">${n}${REWARDS[n] && rewardNote(n)}</li>`)}</ol>
     ${phase === 'count' && bigCount(game.left)}
-    ${others}
+    ${everybody}
     <button class="mind-pile" data-history ${played ? '' : 'disabled'} aria-label="Who played what?">
       ${pile.slice(-4, -1).map((card, i, all) => html`<span class="card under" style="--i:${all.length - i}">${card ?? ''}</span>`)}
       <span class="card top ${top ? 'landed' : 'empty'}">${top ?? ''}</span>

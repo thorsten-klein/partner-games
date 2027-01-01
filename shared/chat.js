@@ -1,6 +1,6 @@
 // The public chat: a floating button, a short preview, and a modal with all messages.
 import { withArt } from './art.js';
-import { tr } from './lang.js';
+import { lang, tr } from './lang.js';
 import { badge, el, iconSvg, modal } from './ui.js';
 
 export const MAX_TEXT = 200;
@@ -16,8 +16,6 @@ const safe = (text) => text.replace(/[&<>"']/g, (c) => `&#${c.codePointAt(0)};`)
 
 const PHRASES = ['Well done!', 'Oh no!', 'One moment, please.', 'Your turn!', 'I am ready.', 'One more game?'];
 
-export const switchLabel = (on) => (on ? 'Turn the chat off for all' : 'Turn the chat on for all');
-
 export function createChat({ button, bubble, send }) {
   let messages = []; // { n, id, name, text }
   let players = [];
@@ -32,12 +30,17 @@ export function createChat({ button, bubble, send }) {
   button.innerHTML = `${iconSvg('chat')}<b hidden></b>`;
   const count = button.querySelector('b');
 
+  // When it was written, in the time of this device. Messages from another day also show the day.
+  const timeOf = (at) => {
+    const day = new Date(at).toDateString() === new Date().toDateString() ? {} : { day: 'numeric', month: 'short' };
+    return new Date(at).toLocaleString(lang === 'de' ? 'de-DE' : 'en-GB', { ...day, hour: '2-digit', minute: '2-digit' });
+  };
   const line = (m) => {
     const player = players.find((p) => p.id === m.id) ?? { id: m.id, name: m.name };
     const text = el('p', {});
     text.innerHTML = withArt(safe(fill(m.text)));
     return el('li', { className: m.id === me ? 'mine' : '' }, badge(players, player),
-      el('div', {}, el('small', { textContent: player.name }), text));
+      el('div', {}, el('small', { textContent: player.name }), ...(m.at ? [el('time', { dateTime: new Date(m.at).toISOString(), textContent: timeOf(m.at) })] : []), text));
   };
   const last = () => messages.at(-1)?.n ?? 0;
 
@@ -51,18 +54,18 @@ export function createChat({ button, bubble, send }) {
     list.scrollTop = list.scrollHeight;
   }
 
-  // The same switch as in the top bar, next to the title. Only the host has it.
+  // The switch next to the title. Only the host has it.
   function drawPower() {
     const dialog = list?.closest('dialog');
     if (!dialog || !power) return;
     let node = dialog.querySelector('.chat-power');
     if (!node) {
-      node = el('button', { type: 'button', className: 'icon-button chat-power', onclick: () => power.toggle() });
+      node = el('input', { type: 'checkbox', className: 'chat-power', title: 'Chat for all', onchange: () => power.toggle() });
+      node.setAttribute('role', 'switch');
+      node.setAttribute('aria-label', node.title);
       dialog.querySelector('h2').after(node);
     }
-    node.innerHTML = iconSvg(power.on ? 'chat' : 'chat-off');
-    node.title = tr(switchLabel(power.on));
-    node.setAttribute('aria-label', node.title);
+    node.checked = power.on;
     dialog.querySelector('.chat').classList.toggle('off', !power.on);
   }
 
@@ -122,6 +125,12 @@ export function createChat({ button, bubble, send }) {
       bubble.hidden = true;
       if (!power) list?.closest('dialog')?.close(); // the host can turn it on again there
     },
-    power(next) { power = next; drawPower(); },
+    // The host keeps the button, also without a chat. So the host can turn it on again.
+    power(next) {
+      power = next;
+      button.querySelector('svg').outerHTML = iconSvg(power.on ? 'chat' : 'chat-off');
+      if (!power.on) bubble.hidden = true;
+      drawPower();
+    },
   };
 }

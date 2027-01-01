@@ -48,7 +48,7 @@ const PARTS = new Map(LIST.trim().split('\n').map((line) => {
 const PAINTED = new Map();
 const paint = (prefix, names, file) => names.split(' ').forEach((name) => PAINTED.set(prefix + name, `./${file}${name}.webp`));
 paint('', 'apple arrow bank bomb clubs coffee cross diamond dice down eye frame fwblue fwgreen fwrainbow fwred fwwhite fwyellow goldstar hand heart idea love minus numbers palette plane question radio scales siren skull spade suitblue suitgreen suitpink suitrocket suitsub suityellow thumb tick ttgreen ttorange ttpink ttpurple turn up vault wildcard', 'shared/symbols/');
-paint('pa', 'food wood stone fur might sense craft paint person dream idea heal tools heart wound skull moon sleep danger tribe grain trap glass egg guard friendly angry beast saved', 'paleo/art/icon-');
+paint('pa', 'food wood stone fur might sense craft paint person dream idea heal tools heart wound skull moon sleep danger tribe grain trap glass egg guard friendly angry beast saved help', 'paleo/art/icon-');
 paint('pa', 'torch axe spear charm bow lamp needle raft hatchet', 'paleo/art/tool-');
 paint('ta', 'dates salt pepper gold star robber swords scales', 'targi/art/icon-');
 paint('ta', 'well camel oasis targia camp', 'targi/art/tribe-');

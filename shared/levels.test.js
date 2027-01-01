@@ -11,7 +11,7 @@ test('a won level is done, a lost or open one is not', async () => {
     const module = await import(`../${gameId}/game.js`);
     const option = module.options.find((o) => o.finished);
     const players = gameId === 'skyteam' ? ['a', 'b'] : ['a', 'b', 'c'];
-    const options = { ...rules, pilot: 'a' };
+    const options = { ...rules, ...(gameId === 'skyteam' && { roles: { a: 'pilot', b: 'copilot' } }) };
     const game = module.create({ options, players });
     const view = () => ({ gameId, game: module.viewFor(game, 'b'), rules: options }); // what a guest gets
     keepLevels(module, view());

@@ -1,6 +1,6 @@
 // Roll for Adventure: a computer player tries its moves on a copy of the table and rates what comes out.
 import { seeded } from '../shared/random.js';
-import { CHAINS, FOES, HEROES, LANDS, LINES, THORNS, TRACK, act, places, whyNot } from './rules.js';
+import { CHAINS, FOES, LANDS, LINES, THORNS, TRACK, act, places, whyNot } from './rules.js';
 
 // Much faster than structuredClone, and a turn needs hundreds of copies.
 function copyOf(x) {
@@ -211,11 +211,6 @@ const WORDS = {
 };
 export function think(view, me, { random = Math.random } = {}) {
   if (view.phase === 'over' || !view.order.includes(me)) return null;
-  if (view.phase === 'heroes') {
-    if (view.heroes[me]) return null;
-    const free = Object.keys(HEROES).filter((hero) => !Object.values(view.heroes).includes(hero));
-    return { action: { t: 'hero', hero: free[Math.floor(random() * free.length)] } };
-  }
   if (view.order[view.turn] !== me) return null;
   if (view.phase === 'start' && view.pool[me].length) return { action: { t: 'roll' } };
   if (view.phase !== 'place') return { action: { t: 'enemy' } };

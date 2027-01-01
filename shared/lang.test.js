@@ -13,7 +13,7 @@ const CODE = /^(\.\/|\.[a-z-]+( [.>]|\[)|[MmLl]\d|data-|grid-|be-to|chip away|ke
 const NAMES = new Set([...GAMES.map((g) => g.name), 'PeerJS did not load', 'Bad address in code', 'Bad code', 'Bad ticket', 'ECDSA', 'AbortError', 'NFD', 'AB', 'Unknown game', 'localhost:8000', 'Partner Games</strong>', ':hand: {0}', ':thumb:', ':coffee:', '{0} :cross:', ':tick:</b>', '<b>&nbsp;</b>', '(free place)', 'count {0}', 'body > :not(script)']);
 
 const files = ['index.html', 'main.js', 'games.js', ...GAMES.flatMap(({ id }) => readdirSync(root + id).filter((f) => /^(game|rules|bot|extras)\.js$/.test(f)).map((f) => `${id}/${f}`)),
-  'targi/cards.js', 'paleo/cards.js', 'dixit/themes/index.js', 'mysterium/themes/index.js', ...['ui', 'pairing', 'decider', 'agree', 'saves', 'chat', 'story', 'notes', 'clock', 'extras', 'device', 'viewer', 'tips', 'screen', 'pack', 'judge', 'judge-screen', 'judge-bot'].map((f) => `shared/${f}.js`)];
+  'targi/cards.js', 'paleo/cards.js', 'dixit/themes/index.js', 'mysterium/themes/index.js', ...['ui', 'pairing', 'decider', 'agree', 'saves', 'chat', 'story', 'notes', 'clock', 'extras', 'device', 'viewer', 'tips', 'screen', 'pack', 'judge', 'judge-screen', 'judge-bot', 'roles'].map((f) => `shared/${f}.js`)];
 
 test('all texts have a German one', () => {
   const missing = files.flatMap((file) => [...textsOf(root + file)]

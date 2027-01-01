@@ -2,6 +2,7 @@
 import { tr, translatePage } from '../shared/lang.js';
 import { chooseDecider } from '../shared/decider.js';
 import { HOST } from '../shared/agree.js';
+import { holder } from '../shared/roles.js';
 import { html, plain } from '../shared/screen.js';
 import { el, modal } from '../shared/ui.js';
 import { LANGUAGES, WORDS, homeLanguage } from '../shared/words.js';
@@ -18,13 +19,16 @@ export const story = (game) => game.last && { id: game.last.key, word: game.word
 export const tell = ({ word, type }) => html`<b>${plain(word)}</b> ${NAMES[type]}`;
 
 export const options = [
-  { name: 'guide', label: 'Who is the guide?', choices: 'players' },
   { name: 'mode', label: 'Map', choices: [['standard', 'Standard'], ['hard', 'Hard']] },
   { name: 'lang', label: 'Start words', choices: LANGUAGES, preset: homeLanguage },
 ];
 
-export const create = ({ options: { guide, mode, lang }, players }) =>
-  newGame({ players, guide, mode, lang, words: WORDS[lang] });
+export const roles = (options, count) => [
+  { id: 'guide', name: 'Guide', text: 'Sees the secret map and gives the clues.', picture: './landmarks/art/role-guide.webp', max: 1, min: 1 },
+  { id: 'explorer', name: 'Explorer', text: 'Guesses together where the word belongs.', picture: './landmarks/art/role-explorer.webp', max: count - 1 },
+];
+export const create = ({ options: { roles: picks, mode, lang }, players }) =>
+  newGame({ players, guide: holder(picks, 'guide'), mode, lang, words: WORDS[lang] });
 
 // Same settings. The next online player is the guide.
 export function nextOptions(game, before, players) {
@@ -33,7 +37,7 @@ export function nextOptions(game, before, players) {
     i = (i + 1) % players.length;
     if (players[i].online) break;
   }
-  return { ...before, guide: players[i].id };
+  return { ...before, roles: { [players[i].id]: 'guide' } };
 }
 export const nextLabel = () => 'Next guide';
 

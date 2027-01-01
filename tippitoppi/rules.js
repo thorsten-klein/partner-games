@@ -86,16 +86,17 @@ export function newGame({ players, tasks = 16, random = Math.random }) {
   return state;
 }
 
-// Clears tasks that are done and opens new ones. Returns the texts.
+// Clears tasks that are done. A new one takes the same place, so the others do not move.
+// At the end a place stays null. Returns the texts.
 function refill(state) {
   const texts = [];
   for (;;) {
-    while (state.tasks.length < 4 && state.pool.length) state.tasks.push(state.pool.pop());
-    const ready = state.tasks.filter((task) => isDone(task, state.piles));
+    for (let i = 0; i < 4; i++) state.tasks[i] ??= state.pool.pop() ?? null;
+    const ready = state.tasks.filter((task) => task && isDone(task, state.piles));
     if (!ready.length) break;
     texts.push(...ready.map(taskText));
     state.done += ready.length;
-    state.tasks = state.tasks.filter((task) => !ready.includes(task));
+    state.tasks = state.tasks.map((task) => (ready.includes(task) ? null : task));
   }
   if (state.done === state.total) {
     state.over = true;
@@ -137,5 +138,5 @@ export function act(state, player, action) {
 
 export function viewFor(state, player) {
   const { hands, deck, pool, ...open } = state;
-  return { ...open, deck: deck.length, hand: hands[player] ?? null, tasks: state.tasks.map(taskText), jobs: state.tasks };
+  return { ...open, deck: deck.length, hand: hands[player] ?? null, tasks: state.tasks.map((task) => task && taskText(task)), jobs: state.tasks };
 }

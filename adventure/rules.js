@@ -74,14 +74,13 @@ export function newGame({ players, goal = 5, heroes = 'first', sides = {}, speci
   const mixed = shuffle(cards, random);
   const third = mixed.length / 3;
   const middle = shuffle([...mixed.slice(third, 2 * third), { id: cards.length, kind: 'master' }], random);
-  const list = heroes === 'first' ? FIRST_HEROES : Object.keys(HEROES);
-  const drawn = shuffle(list, random);
+  const drawn = shuffle(heroes === 'first' ? FIRST_HEROES : Object.keys(HEROES), random);
   return {
     order,
     turn: 0,
     round: 1,
-    phase: heroes === 'choose' ? 'heroes' : 'start', // heroes, start, place, enemy, over
-    heroes: heroes === 'choose' ? {} : Object.fromEntries(order.map((id, i) => [id, drawn[i]])),
+    phase: 'start', // start, place, enemy, over
+    heroes: Object.fromEntries(order.map((id, i) => [id, heroes[id] ?? drawn[i]])), // player -> hero
     goal,
     stones: [], // the land of each stone
     sides: Object.fromEntries(LANDS.map((land) => [land, sides[land] === 'B' ? 'B' : 'A'])),
@@ -655,13 +654,6 @@ function answer(state, a, random) {
 export function act(state, player, a, random = Math.random) {
   if (state.phase === 'over') return 'The game is over.';
   if (!state.order.includes(player)) return 'You are not in this game.';
-  if (state.phase === 'heroes') {
-    if (a.t !== 'hero' || !HEROES[a.hero]) return 'Pick a hero.';
-    if (Object.entries(state.heroes).some(([id, hero]) => hero === a.hero && id !== player)) return 'This hero is taken.';
-    state.heroes[player] = a.hero;
-    if (state.order.every((id) => state.heroes[id])) state.phase = 'start';
-    return null;
-  }
   const me = turnOf(state);
   if (player !== me) return 'It is not your turn.';
   if (state.ask.length) return a.t === 'answer' ? answer(state, a, random) : 'First decide.';
@@ -708,8 +700,7 @@ export function removePlayer(state, id) {
   if (at < state.turn) state.turn -= 1;
   state.turn %= state.order.length;
   if (state.phase === 'over') return;
-  if (state.phase === 'heroes') { if (state.order.every((p) => state.heroes[p])) state.phase = 'start'; }
-  else if (mine) startTurn(state);
+  if (mine) startTurn(state);
 }
 
 export function viewFor(state) {

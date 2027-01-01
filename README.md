@@ -75,7 +75,7 @@ or export a game as a file and import it on another device.
   rules can only change before a new game.
 - **Show details:** in Dixit and Mysterium you can see each picture as big as
   the screen, and select it there.
-- **Language:** English or German, in the settings. Each player can choose.
+- **Language:** English at first. German is in the settings. Each player can choose.
 - **Zoom:** the buttons in the left bottom corner make the board bigger or
   smaller.
 - **No agreement?** In games where all pick one field, the host can name a

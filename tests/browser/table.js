@@ -6,6 +6,7 @@ import { PeerServer } from 'peer';
 
 // Firefox writes this when a spare link is not needed any more.
 const NORMAL = /WebRTC: ICE failed/;
+const HARMLESS = /ResizeObserver loop/; // the page got a new size twice in a row
 const ROOT = new URL('../../', import.meta.url).pathname;
 const TYPES = { html: 'text/html', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', woff2: 'font/woff2' };
 
@@ -33,6 +34,17 @@ export const inGame = (page) => page.waitForFunction(() => !document.querySelect
   && !document.body.classList.contains('offline') && document.querySelector('#table .felt, #board .cell'));
 export const isIn = (page) => page.waitForFunction(() => /You are in/.test(document.querySelector('#join-title').textContent)
   || !document.querySelector('#game').hidden);
+
+// Starts the game from the page of its rules. Some games ask for the roles first:
+// there the host takes one, normally the first, like the pilot or the ghost.
+export async function begin(host, role = 0) {
+  await host.click('#start');
+  await host.waitForSelector('#start-roles:visible, #game:not([hidden])');
+  if (!await host.locator('#start-roles').isVisible()) return;
+  await host.locator('.role').nth(role).click();
+  await expect(host.locator('.role.chosen')).toHaveCount(1);
+  await host.click('#start-roles');
+}
 
 export const test = base.extend({
   // Each worker has its own servers on free ports.
@@ -73,7 +85,7 @@ export const test = base.extend({
         });
       }, { port: servers.peerPort, start: { 'join-way': way, lang } });
       const page = await context.newPage();
-      page.on('pageerror', (error) => errors.push(`${name}: ${error.message}`));
+      page.on('pageerror', (error) => { if (!HARMLESS.test(error.message)) errors.push(`${name}: ${error.message}`); });
       page.on('console', (message) => { if (message.type() === 'error' && !NORMAL.test(message.text())) errors.push(`${name}: ${message.text()}`); });
       page.on('dialog', (dialog) => { errors.push(`${name}: native dialog`); dialog.accept(); });
       return page;
@@ -114,7 +126,7 @@ export const test = base.extend({
         await host.click(`.game-card.${id}`);
         await host.waitForSelector('#setup:not([hidden]) #start:not([disabled])');
         for (const [name, value] of Object.entries(options)) await host.locator(`#options label:has(input[name="${name}"][value="${value}"])`).click();
-        await host.click('#start');
+        await begin(host);
         await inGame(host);
       },
     };
