@@ -8,7 +8,7 @@ import { createZoom } from './shared/zoom.js';
 import { joinRoom, roomFromUrl } from './shared/room.js';
 import { createExtras, extraData, isOn, switches, waits } from './shared/extras.js';
 import { askFirst, bigPictures, setting, signal } from './shared/device.js';
-import { getAllFresh } from './shared/fresh.js';
+import { getAllFresh, keepPictures } from './shared/fresh.js';
 import { doneLevels, keepLevels } from './shared/levels.js';
 import { createLookUp } from './shared/lookup.js';
 import { createNotes } from './shared/notes.js';
@@ -342,6 +342,8 @@ addEventListener('hashchange', () => location.reload());
 addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
 
 // ---- Loading and showing a game, same for host and guests ----
+
+void keepPictures();
 
 const loaded = new Map(); // game id -> promise of its module
 

@@ -3,7 +3,7 @@ import { DREAMS, dream, inDream } from '../../shared/dreams.js';
 import { ownPicture } from '../../shared/pack.js';
 import { seeDrawing, seeCard } from '../../shared/dream-bot.js';
 import { makeTheme } from '../../shared/themes.js';
-import dreamland from './dreamland/cards.js';
+import dreamland, { marks as dreamlandMarks } from './dreamland/cards.js';
 
 const painted = (theme) => ({
   label: theme.label, count: theme.cards.card.length,
@@ -11,7 +11,7 @@ const painted = (theme) => ({
 });
 // `drawn` is only for older saved games.
 const THEMES = {
-  dreamland: painted(makeTheme('Painted dreams', 'dixit/themes/dreamland', dreamland)),
+  dreamland: painted(makeTheme('Painted dreams', 'dixit/themes/dreamland', dreamland, dreamlandMarks)),
   drawn: { count: DREAMS, picture: dream, eye: (n) => seeDrawing(inDream(n)) },
 };
 export const choices = [...Object.entries(THEMES).filter(([, { label }]) => label).map(([id, { label }]) => [id, label]), ['own', 'My own pictures']];
