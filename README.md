@@ -26,6 +26,9 @@ Browser games for players in the same room. No game server, no account.
 | Belratti | 3–7 |
 | Paleo | 2–4 |
 | Roll for Adventure | 2–4 |
+| Bandido | 2–4 |
+| Bandida | 2–4 |
+| The Crew: Mission Deep Sea | 2–5 |
 | Kompromat (against each other) | 2 |
 | Targi (against each other) | 2 |
 | Dark Cards (against each other, for adults) | 3–8 |

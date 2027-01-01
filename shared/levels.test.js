@@ -6,7 +6,7 @@ const store = new Map();
 globalThis.localStorage = { getItem: (key) => store.get(key) ?? null, setItem: (key, value) => store.set(key, String(value)) };
 
 test('a won level is done, a lost or open one is not', async () => {
-  const setups = { crew: { mission: 3 }, bombbusters: { mission: 3 }, skyteam: { airport: 3 }, tippitoppi: { tasks: '18' }, paleo: { packs: 'valley,nextstep' }, adventure: { goal: 6 } };
+  const setups = { crew: { mission: 3 }, deepsea: { mission: 3 }, bandido: { exits: 6 }, bandida: { mode: 'escape' }, bombbusters: { mission: 3 }, skyteam: { airport: 3 }, tippitoppi: { tasks: '18' }, paleo: { packs: 'valley,nextstep' }, adventure: { goal: 6 } };
   for (const [gameId, rules] of Object.entries(setups)) {
     const module = await import(`../${gameId}/game.js`);
     const option = module.options.find((o) => o.finished);

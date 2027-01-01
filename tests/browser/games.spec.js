@@ -6,7 +6,7 @@ import { expect, inGame, test } from './table.js';
 const NAMES = ['Thea', 'Ben', 'Ida', 'Kim', 'Leo', 'Mia'];
 const TIME = 15000; // of play for each game
 // Harder variants, played with computer players.
-const VARIANTS = { hanabi: { rainbow: 1 }, mind: { blind: 1 }, crew: { mission: 16 }, bombbusters: { mission: 12 }, skyteam: { airport: 5 }, gang: { challenges: 1 }, belratti: { mode: 'master' }, adventure: { desert: 'B', fortress: 'B', forest: 'B', cave: 'B', heroes: 'choose', specials: 'dragon,phantom,giant' } };
+const VARIANTS = { hanabi: { rainbow: 1 }, mind: { blind: 1 }, crew: { mission: 16 }, bombbusters: { mission: 12 }, skyteam: { airport: 5 }, gang: { challenges: 1 }, belratti: { mode: 'master' }, adventure: { desert: 'B', fortress: 'B', forest: 'B', cave: 'B', heroes: 'choose', specials: 'dragon,phantom,giant' }, bandido: { exits: 6 }, bandida: { mode: 'lovers' }, deepsea: { mission: 17 } };
 
 // Draws some curves with one finger.
 async function draw(page) {
@@ -790,7 +790,7 @@ test('Bomb Busters: my yellow and red wires show their exact numbers', async ({ 
   await host.screenshot({ path: `.local/farm/v-bomb-${test.info().project.name}.png`, fullPage: true });
 });
 
-for (const ids of [['landmarks', 'mind', 'bombbusters', 'hanabi', 'duet', 'kompromat'], ['sokleever', 'thegame', 'tippitoppi', 'skyteam', 'targi', 'paleo'], ['crew', 'gang', 'justone', 'ultraviolet', 'darkcards', 'adventure']]) {
+for (const ids of [['landmarks', 'mind', 'bombbusters', 'hanabi', 'duet', 'kompromat'], ['sokleever', 'thegame', 'tippitoppi', 'skyteam', 'targi', 'paleo'], ['crew', 'gang', 'justone', 'ultraviolet', 'darkcards', 'adventure', 'bandido', 'bandida', 'deepsea']]) {
   test(`the picture buttons change only the cards: ${ids.join(', ')}`, async ({ table }, info) => {
     test.slow();
     const host = await table.host('Thea');
@@ -800,7 +800,7 @@ for (const ids of [['landmarks', 'mind', 'bombbusters', 'hanabi', 'duet', 'kompr
       await table.start(host, id);
       await host.waitForTimeout(600);
       const look = () => host.evaluate(() => {
-        const cards = [...document.querySelectorAll('#table :is(.card, .wire, .chip-face, .word-card, .clover, .tg-pile, .kp-mission, .ta-board, #board, .pa-back, .pa-avatar, .answer, .prompt, .sky, .uv-frame, .ad-board)')].filter((n) => n.offsetWidth || n.getBoundingClientRect().width);
+        const cards = [...document.querySelectorAll('#table :is(.card, .wire, .chip-face, .word-card, .clover, .tg-pile, .kp-mission, .ta-board, #board, .pa-back, .pa-avatar, .answer, .prompt, .sky, .uv-frame, .ad-board, .bd-board)')].filter((n) => n.offsetWidth || n.getBoundingClientRect().width);
         const t = document.querySelector('#table');
         return { card: Math.max(0, ...cards.map((n) => n.getBoundingClientRect().height)), text: parseFloat(getComputedStyle(document.querySelector('#table :is(.stat, .stats, #steps)')).fontSize), zoom: t.style.zoom, wide: t.scrollWidth - t.clientWidth };
       });

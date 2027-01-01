@@ -21,7 +21,7 @@ export function watch(view, me, memory) {
 }
 
 // One possible deal of all cards that I do not see.
-function deal(view, me, memory, random) {
+export function deal(view, me, memory, random) {
   const robot = view.robot?.map((c) => c.up).filter(Boolean) ?? [];
   const known = new Set([...memory.gone, ...view.hand, ...robot]);
   const hands = { [me]: [...view.hand] };

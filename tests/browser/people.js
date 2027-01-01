@@ -88,6 +88,15 @@ export function step(id) {
       const dice = open('.own .die-button');
       return tap(main[0] ?? any(fresh(dice)), main[0] ? 'go on' : 'die');
     },
+    bandido() {
+      const taking = open('button.bd-card:not(.gone)');
+      if (taking.length && !main.length) return tap(any(chance(0.2) ? open('button.bd-card') : taking), 'take');
+      const turn = open('.own .cta button:not(.primary)').find((button) => /Turn it/.test(button.textContent));
+      if (main.length) return tap(turn && chance(0.4) ? turn : main[0], 'place');
+      const exits = open('.bd-exit.can');
+      return tap(any(exits.length ? exits : fresh(open('.bd-hand'))), exits.length ? 'exit' : 'card');
+    },
+    bandida() { return games.bandido(); },
     duet() {
       const [form] = open('form');
       if (form) return type(form, word());
@@ -110,6 +119,7 @@ export function step(id) {
       const tasks = open('button.task');
       return tasks.length ? tap(any(tasks), 'task') : tap(any(open('.mine .hand .card, .robot .card')), 'card');
     },
+    deepsea() { return games.crew(); },
     gang() {
       if (main.length) return tap(main[0], 'done');
       return document.querySelector('.mine .chip-button') ? null : tap(any(open('.pool .chip-button')), 'chip');

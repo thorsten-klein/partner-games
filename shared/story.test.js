@@ -16,7 +16,7 @@ const three = IDS.slice(0, 3);
 const words = WORDS.en;
 export const SETUP = {
   hanabi: [two], bombbusters: [two, { mission: 5 }], duet: [two, { words }], thegame: [three], tippitoppi: [three], gang: [three],
-  skyteam: [two, { pilot: IDS[0], copilot: IDS[1], airport: 1 }], targi: [two], kompromat: [two], paleo: [two], adventure: [two],
+  skyteam: [two, { pilot: IDS[0], copilot: IDS[1], airport: 1 }], targi: [two], kompromat: [two], paleo: [two], adventure: [two], bandido: [two], bandida: [three, { mode: 'escape' }],
   justone: [three, { words }], sokleever: [three, { words }],
   dixit: [three, { theme: 'dreamland', pictures: dixit({ theme: 'dreamland' }).count }],
   mysterium: [three, { ghost: IDS[0], theme: 'manor', sizes: mysterium({ theme: 'manor' }).sizes, pictures: mysterium({ theme: 'manor' }).visions, extra: 2 }],

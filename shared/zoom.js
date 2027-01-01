@@ -11,7 +11,7 @@ const PICTURE_LIMITS = [0.6, 4];
 const GROUPS = { hand: '.hand-strip .dream-card', dream: '.dreams .dream-card', vision: '.vision', big: '.dream-big', part: '.part:not(:has(.upright))', item: '.part:has(.upright)', row: '.my-row button', card: '.be-hand > *, .be-table > *', mine: '.be-mine .be-card', themes: '.be-themes', meme: '.meme' };
 
 // What grows in the other games.
-const CARDS = ['.card', '.wire', '.chip-face', '.word-card', '.kcard', '.clover', '.tg-pile', '.kp-mission', '.kp-card', '.ta-board', '#board', '.pa-back', '.pa-banner', '.pa-avatar', '.note', '.answer', '.prompt', '.die', '.sky', '.uv-frame', '.uv-sheet', '.ad-board'].join();
+const CARDS = ['.card', '.wire', '.chip-face', '.word-card', '.kcard', '.clover', '.tg-pile', '.kp-mission', '.kp-card', '.ta-board', '#board', '.pa-back', '.pa-banner', '.pa-avatar', '.note', '.answer', '.prompt', '.die', '.sky', '.uv-frame', '.uv-sheet', '.ad-board', '.bd-board'].join();
 
 export function createZoom({ stage, table, buttons, pictures }) {
   let fitted = 1; // the size that fills the screen
