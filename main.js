@@ -33,6 +33,20 @@ const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slic
 
 const cleanName = (name) => (typeof name === 'string' ? name.trim().slice(0, MAX_NAME) : '') || randomName();
 
+// Puts a button next to a name field. Each tap writes another random name into it.
+function withGenerate(input) {
+  const button = el('button', { type: 'button', className: 'generate', textContent: 'Generate', title: tr('Another random name') });
+  const row = el('span', { className: 'name-row' });
+  input.replaceWith(row); // does nothing if the field is not on the page yet
+  row.append(input, button);
+  button.addEventListener('click', () => {
+    const before = input.value;
+    while (input.value === before) input.value = randomName();
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  return row;
+}
+
 // The fixed texts of index.html.
 if (lang !== 'en') {
   document.documentElement.lang = lang;
@@ -227,7 +241,7 @@ async function showSettings() {
     title: 'Settings',
     body: el('div', {},
       ...gameRules(),
-      el('label', { className: 'field' }, 'Your name', name),
+      el('label', { className: 'field' }, 'Your name', withGenerate(name)),
       el('div', { className: 'field' }, el('span', { textContent: 'Language' }), language),
       el('div', { className: 'field' }, el('span', { textContent: 'Look' }), look),
       el('div', { className: 'field' }, el('span', { textContent: 'Signal when it is your turn' }), bell),
@@ -254,7 +268,10 @@ function drawFull() {
   $('fullscreen').innerHTML = iconSvg(inFull() ? 'small' : 'full');
 }
 
-for (const id of ['host-name', 'guest-name']) $(id).addEventListener('focus', (e) => e.target.select());
+for (const id of ['host-name', 'guest-name']) {
+  $(id).addEventListener('focus', (e) => e.target.select());
+  withGenerate($(id));
+}
 $('back').innerHTML = iconSvg('back');
 $('show-players').innerHTML = iconSvg('players');
 $('help').innerHTML = iconSvg('help');
@@ -626,7 +643,7 @@ function runHost() {
   // The host gives a player another name. The device of the player keeps it.
   async function askName(player) {
     const input = el('input', { value: player.name, maxLength: MAX_NAME, autocomplete: 'off', enterKeyHint: 'done' });
-    const form = el('form', { className: 'rename-form' }, el('label', { textContent: 'New name' }, input));
+    const form = el('form', { className: 'rename-form' }, el('label', {}, tr('New name'), withGenerate(input)));
     const done = modal({ title: `Rename ${player.name}`, body: form, className: 'rename',
       actions: [{ label: 'Cancel', value: false }, { label: 'Save', value: true, primary: true }] });
     form.addEventListener('submit', (e) => { e.preventDefault(); form.closest('dialog').querySelector('.primary').click(); });

@@ -88,7 +88,7 @@ test('two people scan the same code', async ({ table }) => {
     const guest = await table.device(name);
     await guest.goto(link);
     await guest.fill('#guest-name', name);
-    await guest.click('#join-form button');
+    await guest.click('#join-form .primary');
     await guest.locator('#join-pairing .qr svg').waitFor();
     guests.push({ guest, code: await copied(guest, 'Copy response') });
   }
@@ -262,4 +262,26 @@ test('the host renames players, and the name stays after a refresh', async ({ ta
   await guest.locator('dialog').getByLabel('Your name').fill('Benjamin');
   await guest.keyboard.press('Escape');
   await expect(host.locator('#lobby .player-list')).toContainText('Benjamin');
+});
+
+test('a button writes another random name', async ({ table }) => {
+  const host = await table.host('Thea');
+  const generate = (page) => page.getByRole('button', { name: 'Generate' });
+  await generate(host).click();
+  const name = await host.inputValue('#host-name');
+  expect(name).toMatch(/^\S+ \S+$/);
+  await expect(host.locator('#lobby .player-list')).toContainText(name);
+  await host.screenshot({ path: '.local/farm/generate.png' });
+  // Somebody who joins has it, too, and later also in the settings.
+  const guest = await table.device('Ben');
+  await host.locator('.pairing:not([hidden]) .qr svg').first().waitFor();
+  await guest.goto(await copied(host, 'Copy link'));
+  const first = await guest.inputValue('#guest-name');
+  await generate(guest).click();
+  await expect(guest.locator('#guest-name')).not.toHaveValue(first);
+  await guest.click('#settings');
+  const field = guest.locator('dialog').getByLabel('Your name');
+  const before = await field.inputValue();
+  await generate(guest.locator('dialog')).click();
+  await expect(field).not.toHaveValue(before);
 });

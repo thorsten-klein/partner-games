@@ -70,6 +70,7 @@ select, input:not([type=radio], [type=checkbox]) { width: 100%; min-height: 48px
 .choice label > span { display: flex; align-items: center; justify-content: center; gap: .5rem; min-height: 48px; padding: .4rem .9rem; border: 2px solid var(--line); border-radius: 14px; background: var(--panel); }
 .choice :checked + span { border-color: var(--main); background: color-mix(in srgb, var(--main) 18%, var(--panel)); }
 .choice.many :checked + span::before { content: ''; width: .35em; height: .7em; border: solid; border-width: 0 .16em .16em 0; transform: translateY(-.1em) rotate(45deg); } /* a tick */
+.name-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; } .name-row input { width: 100%; }
 .field > .hint { display: block; margin-top: .4rem; }
 .choice :focus-visible + span { outline: 3px solid var(--focus); outline-offset: 2px; }
 
