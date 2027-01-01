@@ -686,7 +686,7 @@ function runHost() {
     const fits = (info) => players.length >= info.min && players.length <= info.max;
     const list = el('div', { id: 'games' });
     const place = (info, ...content) => el('button', { type: 'button', className: `game-card ${info.id}`, disabled: !fits(info), onclick: () => openSetup(info.id) }, ...content);
-    $('shelf').replaceChildren(shelf(list, GAMES, place, (info) => (fits(info) ? playersText(info) : `Needs ${playersText(info)}`)));
+    $('shelf').replaceChildren(shelf(list, GAMES, place, playersText));
     show('menu');
   }
 

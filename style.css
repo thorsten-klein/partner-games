@@ -143,28 +143,31 @@ button.qr { display: block; width: min(100%, 340px); min-height: 0; padding: 0; 
   .pairing button.qr { width: min(100%, 340px, 70dvh); }
 }
 
-/* The games stand in a shelf. Each place has a box, the board below it, and a paper tag. */
+#menu { max-width: 1320px; }
+/* The games stand in a shelf. Each place has the cover, a wider box with the text, and the board below. */
 .shelf-case { --wood: url(shared/shelf/wood.webp) center / 420px; }
 .shelf-top { display: flex; justify-content: space-between; align-items: end; gap: .5rem; height: 74px; padding: 0 6%; overflow: hidden; }
 .shelf-top img { width: auto; max-width: 84px; height: 62px; object-fit: contain; object-position: bottom; margin-bottom: -2px; } .shelf-top img:nth-child(3n + 2) { height: 46px; } .shelf-top img:nth-child(4) { height: 42px; }
-.shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(46%, 158px), 1fr)); margin: 0; padding: 0; list-style: none; border: 14px solid transparent; border-radius: 10px;
-  background: url(shared/shelf/back.webp) center / 420px padding-box, var(--wood) border-box; box-shadow: 0 18px 34px -18px #000a, inset 0 0 0 1px #0003; }
-.shelf > * { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 0; border-radius: 0; background: linear-gradient(#1a0d0699, #1a0d0626 30%, #1a0d0600 60%), url(shared/shelf/back.webp) center / 420px; box-shadow: none; color: #3a2414; text-align: center; font-weight: 400; }
-.shelf-room { display: flex; justify-content: center; align-items: end; height: 148px; padding-right: 14px; }
-.game-box { position: relative; display: block; width: 104px; height: 104px; filter: drop-shadow(6px 3px 6px #000a); transition: translate .18s, scale .18s; transform-origin: bottom; }
-.shelf > :nth-child(4n + 2) .game-box { width: 114px; height: 114px; } .shelf > :nth-child(5n + 3) .game-box { width: 96px; height: 96px; }
-.game-box img { display: block; width: 100%; height: 100%; border-radius: 2px; object-fit: cover; box-shadow: inset 0 0 0 1px #fff3; }
-.game-box i { position: absolute; background-size: cover; } .game-box .side { left: 100%; bottom: 0; width: 15px; height: 100%; background-position: right; filter: brightness(.5); transform: skewY(-30deg); transform-origin: left; }
-.game-box .lid { left: 0; bottom: 100%; width: 100%; height: 8.66px; background-position: top; filter: brightness(1.15) saturate(.9); transform: skewX(-60deg); transform-origin: bottom; }
-.shelf-tag { position: relative; z-index: 1; flex: 1; display: flex; flex-direction: column; gap: .15rem; padding: 24px .55rem .7rem; line-height: 1.25;
-  background: linear-gradient(#fff5 0 2px, #0000 2px 13px, #0006 13px 15px, #0000 15px) top / 100% 16px no-repeat, linear-gradient(#0005, #0000) 0 14px / 100% 14px no-repeat, var(--wood); background-size: 100% 16px, 100% 14px, 420px; }
-.shelf-tag b { font-size: 1.05rem; line-height: 1.15; letter-spacing: -.01em; } .shelf-tag span { font-size: .84rem; } .shelf-tag small { margin-top: auto; padding-top: .2rem; font-weight: 700; }
-.shelf > :disabled { opacity: 1; cursor: default; } .shelf > :disabled .game-box { filter: grayscale(.85) brightness(.6); } .shelf > :disabled .shelf-tag > :not(small) { opacity: .78; }
-@media (hover: hover) { .game-card:hover:not(:disabled) .game-box { translate: 0 -5px; scale: 1.05; } } .game-card:active:not(:disabled) .game-box { translate: 0 -3px; }
+.shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); margin: 0; padding: 0; list-style: none; border: 14px solid transparent; border-radius: 10px;
+  background: linear-gradient(#e2b47c 0 2px, #cb9a60 2px 14px, #8d683d) bottom / 100% 20px no-repeat padding-box, url(shared/shelf/back.webp) center / 420px padding-box, var(--wood) border-box; box-shadow: 0 18px 34px -18px #000a, inset 0 0 0 1px #0003; }
+.shelf > * { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 0; border-radius: 0; background: linear-gradient(#1a0d0699, #1a0d0626 30%, #1a0d0600 60%), url(shared/shelf/back.webp) center / 420px; box-shadow: none; color: #3a2414; text-align: left; font-weight: 400; }
+.shelf-room { flex: 1; display: flex; align-items: end; gap: 22px; min-height: 142px; padding: 24px 28px 0 14px; }
+.shelf-box { position: relative; flex: none; display: block; filter: drop-shadow(6px 3px 6px #000a); transition: translate .18s, scale .18s; transform-origin: bottom; }
+.shelf-box.cover { width: 104px; height: 104px; } .shelf > :nth-child(4n + 2) .cover { width: 112px; height: 112px; } .shelf > :nth-child(5n + 3) .cover { width: 98px; height: 98px; }
+.shelf-box img { display: block; width: 100%; height: 100%; border-radius: 2px; object-fit: cover; }
+.shelf-box i { position: absolute; background-size: cover; } .shelf-box .side { left: 100%; bottom: 0; width: 15px; height: 100%; background-position: right; filter: brightness(.5); transform: skewY(-30deg); transform-origin: left; }
+.shelf-box .lid { left: 0; bottom: 100%; width: 100%; height: 8.66px; background-position: top; filter: brightness(1.15) saturate(.9); transform: skewX(-60deg); transform-origin: bottom; }
+.shelf-box.info { flex: 1; min-width: 0; }
+.shelf-text { display: flex; flex-direction: column; gap: .15rem; min-height: 92px; padding: .5rem .65rem; border-radius: 2px; background: linear-gradient(#fffaf0, #f3e3c3); line-height: 1.22; overflow-wrap: break-word; }
+.shelf-text b { font-size: 1.05rem; line-height: 1.12; letter-spacing: -.01em; } .shelf-text span { font-size: .84rem; } .shelf-text small { margin-top: auto; font-weight: 700; }
+.shelf-board { flex: none; height: 20px; background: linear-gradient(#fff6 0 2px, #0000 2px 14px, #0005) , var(--wood); box-shadow: 0 1px 0 #0006; }
+.shelf > :disabled { opacity: 1; cursor: default; } .shelf > :disabled .shelf-box { filter: grayscale(.85) brightness(.62); } .shelf > :disabled .info { filter: grayscale(.6) brightness(.78); }
+@media (hover: hover) { .game-card:hover:not(:disabled) .cover { translate: 0 -5px; scale: 1.05; } } .game-card:active:not(:disabled) .cover { translate: 0 -3px; }
 .game-card:focus-visible { outline-offset: -4px; }
 [data-look=dark] .shelf-case { filter: brightness(.82); }
 @media (max-width: 480px) { .shelf { border-width: 9px; } .shelf-top { height: 58px; } .shelf-top img { height: 48px; } .shelf-top img:nth-child(3n) { display: none; } }
-@media (prefers-reduced-motion: reduce) { .game-box { transition: none; } }
+@media (max-width: 360px) { .shelf-room { gap: 19px; padding-inline: 8px 20px; } .shelf > * .shelf-box.cover.cover { width: 78px; height: 78px; } }
+@media (prefers-reduced-motion: reduce) { .shelf-box { transition: none; } }
 #setup-head { text-align: center; }
 #setup-head img { width: 130px; height: 130px; border-radius: 30px; object-fit: cover; box-shadow: 0 8px 22px -6px #0d2b3355; }
 #setup-head p { margin: .4rem auto 0; max-width: 30ch; color: var(--dim); }

@@ -185,15 +185,18 @@ test('the games stand in a shelf, and each box can be opened', async ({ table },
   const cards = host.locator('#games .game-card');
   await expect(cards).toHaveCount(count);
   await expect(host.locator('.game-card.dixit')).toBeDisabled(); // needs 3 players
+  await expect(host.locator('.game-card.dixit small')).toHaveText('3–8 players');
   await host.waitForLoadState('networkidle');
   for (const [width, height] of [[390, 760], [320, 600], [844, 390], [820, 1180], [1600, 900]]) {
     await host.setViewportSize({ width, height });
     await host.screenshot({ path: `.local/farm/shelf-${width}.png`, fullPage: true });
     // Nothing is cut off or wider than the screen, and all covers are there.
-    const bad = await host.evaluate(() => [...document.querySelectorAll('#games .game-card')].filter((card) => {
-      const tag = card.querySelector('.shelf-tag');
-      return card.getBoundingClientRect().right > innerWidth || tag.scrollWidth > tag.clientWidth + 1 || !card.querySelector('img').naturalWidth;
-    }).map((card) => card.className));
+    const bad = await host.evaluate((width) => [...document.querySelectorAll('#games .game-card')].filter((card) => {
+      const text = card.querySelector('.shelf-text');
+      const [cover, info] = ['.cover', '.info'].map((s) => card.querySelector(s).getBoundingClientRect());
+      if (info.left < cover.right || info.width <= cover.width * (width < 360 ? 1 : 1.3)) return true; // a wider box, next to the cover
+      return card.getBoundingClientRect().right > innerWidth || text.scrollWidth > text.clientWidth + 1 || !card.querySelector('img').naturalWidth;
+    }).map((card) => card.className), width);
     expect(bad, `${width} wide`).toEqual([]);
     expect(await host.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   }
