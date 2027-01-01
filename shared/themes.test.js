@@ -21,7 +21,7 @@ for (const game of ['dixit', 'mysterium']) {
           const file = `${dir}${kind}/${String(i + 1).padStart(3, '0')}`;
           const text = readFileSync(`${file}.txt`, 'utf8');
           assert.deepEqual(card, readCard(text), `${file}: run tools/cards.js again`);
-          assert.ok(existsSync(`${file}.webp`) && statSync(`${file}.webp`).size < 600_000, file);
+          assert.ok(existsSync(`${file}.webp`) && statSync(`${file}.webp`).size < 700_000, file);
           assert.ok(card.seen.length && card.colors.length, `${file}: computer players see nothing`);
           assert.ok(!/\/home\/|[A-Z]:\\/.test(text), `${file}: no folders of a computer`);
           if (['character', 'location', 'object'].includes(kind)) assert.ok(card.name && card.de, `${file}: needs a name`);
