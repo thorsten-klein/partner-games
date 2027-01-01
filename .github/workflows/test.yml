@@ -26,30 +26,56 @@ jobs:
           node-version: 24
       - run: npm test
 
+  # Chrome runs all tests, in portrait and landscape. Firefox and Safari run the tests for connecting.
   browser:
-    name: Browser ${{ matrix.shard }}/8
+    name: ${{ matrix.name }} ${{ matrix.shard }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        name: [Chrome]
+        shard: [1/13, 2/13, 3/13, 4/13, 5/13, 6/13, 7/13, 8/13, 9/13, 10/13, 11/13, 12/13, 13/13]
+        browsers: [chromium]
+        projects: [--project=portrait --project=landscape]
+        include:
+          - { name: Firefox, shard: 1/2, browsers: firefox, projects: --project=firefox }
+          - { name: Firefox, shard: 2/2, browsers: firefox, projects: --project=firefox }
+          - { name: Safari, shard: 1/2, browsers: webkit, projects: --project=webkit }
+          - { name: Safari, shard: 2/2, browsers: webkit, projects: --project=webkit }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: npm ci --ignore-scripts
+      - run: node_modules/.bin/playwright install --with-deps ${{ matrix.browsers }}
       # WebKit finds the other devices with Avahi.
-      - run: sudo apt-get install -y avahi-daemon libnss-mdns && sudo systemctl start avahi-daemon
-      - run: npx playwright test --shard=${{ matrix.shard }}/8
+      - if: matrix.browsers == 'webkit'
+        run: sudo apt-get install -y avahi-daemon libnss-mdns && sudo systemctl start avahi-daemon
+      - run: node_modules/.bin/playwright test ${{ matrix.projects }} --shard=${{ matrix.shard }}
         env:
           NO_NETWORK: 1
+      - id: part
+        if: failure()
+        run: echo "name=${{ matrix.name }}-${{ strategy.job-index }}" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: traces-${{ matrix.shard }}
+          name: traces-${{ steps.part.outputs.name }}
           path: test-results/
           retention-days: 7
+
+  # The one check that main needs. So the number of parts can change.
+  all:
+    name: All tests
+    needs: [unit, browser]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - run: test "$UNIT" = success && test "$BROWSER" = success
+        env:
+          UNIT: ${{ needs.unit.result }}
+          BROWSER: ${{ needs.browser.result }}
