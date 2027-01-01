@@ -10,7 +10,7 @@ export const touches = (card, kind, value) => card[kind] === value || (kind === 
 export const narrow = (card, kind, value, hit) =>
   card[`${kind}s`].filter((v) => (v === value || (kind === 'color' && v === 'rainbow')) === hit);
 
-export function newGame({ players, fuses = MAX_FUSES, rainbow = false, memory = 'full', notes = 'text', random = Math.random }) {
+export function newGame({ players, fuses = MAX_FUSES, rainbow = false, memory = 'clues', notes = 'text', random = Math.random }) {
   const all = rainbow ? [...COLORS, 'rainbow'] : COLORS;
   const cards = all.flatMap((color) => Object.entries(COPIES)
     .flatMap(([number, copies]) => Array.from({ length: copies }, () => ({ color, number: Number(number) }))));
@@ -21,7 +21,7 @@ export function newGame({ players, fuses = MAX_FUSES, rainbow = false, memory = 
   return {
     players,
     colors: all,
-    memory, // full or clues: how much the screen shows
+    memory, // clues or all: how much the screen shows
     notes, // text, color or none
     hands: Object.fromEntries(players.map((id) => [id, deck.splice(0, size)])),
     deck,

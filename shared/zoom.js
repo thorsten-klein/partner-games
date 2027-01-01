@@ -11,7 +11,7 @@ const CALM = 500; // ms without a new size, then it may try again
 const BY_WIDTH = new Set(['dixit', 'mysterium', 'belratti']);
 const PICTURE_LIMITS = [0.6, 4];
 // In these games the cards grow by themselves into the free room. In the others a board fills it.
-const GROWS = new Set(['bombbusters', 'crew', 'deepsea', 'gang', 'hanabi', 'justone', 'mind', 'thegame', 'tippitoppi']);
+const GROWS = new Set(['bombbusters', 'crew', 'deepsea', 'gang', 'justone', 'mind', 'thegame', 'tippitoppi']);
 // In these games the cards never change their size while you play. More to show? Then the page scrolls.
 const STEADY = new Set(['hanabi']);
 const SPARE = 0.88; // the part of the screen for the start, so most later things fit, too

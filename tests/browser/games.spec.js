@@ -294,7 +294,7 @@ test('Hanabi: private notes stay after a refresh, the history opens', async ({ t
   const host = await table.host('Thea');
   await host.click('#add-bot');
   await table.start(host, 'hanabi');
-  await expect(host.locator('.memory').first()).toBeVisible();
+  await expect(host.locator('.held-own').first()).toBeVisible();
   await host.click('#notes');
   await host.locator('.held-own .card').nth(1).click({ force: true }); // the card itself does not take taps now
   await host.click('dialog [data-color=blue]');
@@ -356,6 +356,9 @@ test('Hanabi: the cards never change their size by themselves', async ({ table }
   await host.setViewportSize({ width: 1280, height: 740 }); // like the bar of a phone
   await host.waitForTimeout(300);
   expect(await host.evaluate(() => [...window.sizes])).toHaveLength(1);
+  // All cards on the table have the same size.
+  const widths = await host.evaluate(() => [...document.querySelectorAll('.held-own .card, .held .card, .fire .card')].map((node) => Math.round(node.getBoundingClientRect().width)));
+  expect(new Set(widths).size, widths.join(' ')).toBe(1);
   // More fireworks do not move the cards.
   const places = () => host.evaluate(() => [...document.querySelectorAll('.fire .card')].map((node) => { const { x, y } = node.getBoundingClientRect(); return [Math.round(x), Math.round(y)]; }));
   const before = await places();
@@ -399,10 +402,10 @@ test('a rule that is fixed in a running game is grey', async ({ table }) => {
   await host.click('#settings');
   await expect(host.locator('dialog [data-rule=fuses]')).toHaveClass(/locked/);
   await expect(host.locator('dialog [data-rule=fuses] input').first()).toBeDisabled();
-  await expect(host.locator('.memory').first()).toBeVisible();
+  await expect(host.locator('.memory')).toHaveCount(0); // at first only what the clues said
   await host.locator('dialog [data-rule=memory] label').nth(1).click();
   await host.click('dialog footer .primary');
-  await expect(host.locator('.memory')).toHaveCount(0);
+  await expect(host.locator('.memory').first()).toBeVisible();
 });
 
 test('Mysterium: look at the pictures in full size and select them there', async ({ table }) => {
