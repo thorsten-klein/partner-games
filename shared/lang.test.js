@@ -9,7 +9,7 @@ import { textsOf } from './texts.js';
 
 const root = new URL('..', import.meta.url).pathname;
 // Not for people: code, styles, addresses, names of games.
-const CODE = /^(\.\/|\.[a-z-]+( [.>]|\[)|[MmLl]\d|data-|grid-|be-to|chip away|key-|clue\{|rocket-|axis-|flip-|ice-|any bar |lane |goods \{|tribe \{|engine-|modal|zoom-|options-|bot-|img\[|src=|moved-|game-card|\[data|o=|m=|c=|a=|\{0\}(::|\{|px|Deck|Pile|From|-\{1\}\.json|\.local)|[a-z]+( [a-z]+){9,}$)/;
+const CODE = /^(\.\/|\.[a-z-]+( [.>]|\[)|[MmLl]\d|data-|grid-|be-to|chip away|key-|clue\{|rocket-|(icon|foe|hero|goal)-|axis-|flip-|ice-|any bar |lane |goods \{|tribe \{|engine-|modal|zoom-|options-|bot-|img\[|src=|moved-|game-card|\[data|o=|m=|c=|a=|\{0\}(::|\{|px|Deck|Pile|From|-\{1\}\.json|\.local)|[a-z]+( [a-z]+){9,}$)/;
 const NAMES = new Set([...GAMES.map((g) => g.name), 'PeerJS did not load', 'Bad address in code', 'Bad code', 'Bad ticket', 'ECDSA', 'AbortError', 'NFD', 'AB', 'Unknown game', 'localhost:8000', 'Partner Games</strong>', ':hand: {0}', ':thumb:', ':coffee:', '{0} :cross:', ':tick:</b>', '<b>&nbsp;</b>', '(free place)', 'count {0}', 'body > :not(script)']);
 
 const files = ['index.html', 'main.js', 'games.js', ...GAMES.flatMap(({ id }) => readdirSync(root + id).filter((f) => /^(game|rules|bot|extras)\.js$/.test(f)).map((f) => `${id}/${f}`)),
@@ -26,7 +26,7 @@ test('German texts have the same gaps', () => {
 });
 test('no English text is there twice with different words', () => {
   const seen = new Map();
-  for (const file of ['page', 'games-a', 'games-b', 'games-c']) {
+  for (const file of ['page', 'games-a', 'games-b', 'games-c', 'games-d']) {
     for (const line of readFileSync(`${root}shared/de/${file}.js`, 'utf8').split('\n').filter((l) => l.includes(' => '))) {
       const [en, de] = line.split(' => ').map((p) => p.trim());
       assert.ok(!seen.has(en) || seen.get(en) === de, line);

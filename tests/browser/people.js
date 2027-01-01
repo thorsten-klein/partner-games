@@ -80,6 +80,14 @@ export function step(id) {
       const best = fields.filter((field) => /axis|engine|gear|flap/.test(field.getAttribute('aria-label')));
       return fields.length ? tap(any(best.length ? best : fields), 'field') : tap(any(fresh(open('.die-button'))), 'die');
     },
+    adventure() {
+      const heroes = open('.ad-pick button');
+      if (heroes.length) return document.querySelector('.ad-pick .chosen') ? null : tap(any(heroes), 'hero');
+      const places = open('.ad-here, .target:not(.picked)');
+      if (places.length) return tap(any(places), 'place');
+      const dice = open('.own .die-button');
+      return tap(main[0] ?? any(fresh(dice)), main[0] ? 'go on' : 'die');
+    },
     duet() {
       const [form] = open('form');
       if (form) return type(form, word());

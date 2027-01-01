@@ -25,6 +25,7 @@ Browser games for players in the same room. No game server, no account.
 | Dixit (against each other) | 3–8 |
 | Belratti | 3–7 |
 | Paleo | 2–4 |
+| Roll for Adventure | 2–4 |
 | Kompromat (against each other) | 2 |
 | Targi (against each other) | 2 |
 | Dark Cards (against each other, for adults) | 3–8 |

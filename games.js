@@ -19,6 +19,7 @@ export const GAMES = [
   game('ultraviolet', 'Ultraviolet', 'Draw silly sentences without seeing your lines.', 2, 6),
   game('belratti', 'Belratti', 'Find the real paintings among the fakes.', 3, 7),
   game('paleo', 'Paleo', 'Lead a tribe through the Stone Age. Hunt, craft, survive.', 2, 4),
+  game('adventure', 'Roll for Adventure', 'Roll dice, win power stones, and hold off the Lord of Shadows.', 2, 4),
   game('kompromat', 'Kompromat', 'Two agents, four missions, 21 points. Push your luck.', 2, 2),
   game('targi', 'Targi', 'Trade in the desert and grow your tribe.', 2, 2),
   game('darkcards', 'Dark Cards', 'Fill the gap with the worst answer. For adults.', 3, 8),
