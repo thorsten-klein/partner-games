@@ -47,7 +47,7 @@ async function play(id, pages) {
         await page.keyboard.press('Escape');
         await expect(chat).toHaveCount(0);
       }
-      expect(await page.locator('dialog.modal:not(.viewer)').allInnerTexts()).toEqual([]); // no complaint after a normal step
+      expect(await page.locator('dialog.modal:not(.viewer, .night-result)').allInnerTexts()).toEqual([]); // no complaint after a normal step
       expect(await page.evaluate(() => document.documentElement.scrollWidth), 'the page is too wide').toBeLessThanOrEqual(page.viewportSize().width);
     }
     if (steps > 12 && !refreshed) {
@@ -685,9 +685,12 @@ test('Sky Team: each part has a short help, and flaps show their order', async (
   const titles = host.locator('.cockpit .tip, .flight-plan .tip');
   expect(await titles.count()).toBeGreaterThanOrEqual(9);
   for (const title of await titles.all()) {
-    await title.scrollIntoViewIfNeeded();
-    await title.click();
-    await expect(box).toBeVisible();
+    // The page may be drawn again when the computer player acts. Then people tap once more.
+    await expect(async () => {
+      await title.scrollIntoViewIfNeeded({ timeout: 1500 });
+      await title.click({ timeout: 1500 });
+      await expect(box).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 12000 });
     await host.evaluate(() => dispatchEvent(new Event('scroll'))); // a late one does no harm
     await expect(box).toBeVisible();
     await expect(box).toHaveText(/\w.{20}/);
@@ -1082,7 +1085,15 @@ test('Mysterium: the ghost sees all cards, and a wrong guess is crossed out', as
     await mine.locator(i ? '.my-row button' : `[data-note="${wrong}"]`).first().click();
     await mine.getByRole('button', { name: 'Take this card' }).click();
   }
-  await seer.getByRole('button', { name: 'Next hour' }).click();
+  // A window shows the result to both, and the seer goes on there. Then it closes for the ghost, too.
+  const result = (page) => page.locator('dialog.night-result');
+  await expect(result(seer).locator('.crossed').first()).toBeInViewport();
+  await expect(result(seer).locator('.result').first()).toHaveText('Wrong');
+  await expect(result(host).locator('section')).toHaveCount(2);
+  await expect(result(seer).getByRole('button', { name: 'Next hour' })).toBeInViewport({ ratio: 1 }); // without scrolling
+  await seer.screenshot({ path: `.local/farm/result-${info.project.name}.png` });
+  await result(seer).getByRole('button', { name: 'Next hour' }).click();
+  for (const page of [host, seer]) await expect(result(page)).toHaveCount(0);
   for (const page of [host, seer]) {
     await expect(row(page).locator('.crossed')).toHaveCount(1);
     await expect(row(page).locator('.crossed')).toHaveAttribute('data-note', wrong);

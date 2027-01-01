@@ -146,7 +146,7 @@ export function step(id) {
     },
     mysterium() {
       if (document.querySelector('#table.waits')) return null; // the last tap still waits
-      const next = main.find((button) => /Next hour|Go on/.test(button.textContent));
+      const next = document.querySelector('dialog.night-result .primary') ?? main.find((button) => /Next hour|Go on/.test(button.textContent));
       if (next) return tap(next, 'next');
       if (open('.dreams .dream-card').length) {
         const last = document.querySelector('.mini.primary'); // the last vision needs three pictures

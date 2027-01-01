@@ -2,6 +2,12 @@
 export const GAMES_B = `
 Rounds => Runden
 You see all cards that the seers can pick. The green one is right. => Du siehst alle Karten, die die Seher wählen können. Die grüne ist richtig.
+You found the person. => Du hast die Person gefunden.
+You found the place. => Du hast den Ort gefunden.
+You found the item. => Du hast den Gegenstand gefunden.
+This is not the person. => Das ist nicht die Person.
+This is not the place. => Das ist nicht der Ort.
+This is not the item. => Das ist nicht der Gegenstand.
 This card was wrong. => Diese Karte war falsch.
 3 rounds, very short => 3 Runden, sehr kurz
 {0} rounds, short => {0} Runden, kurz

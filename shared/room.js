@@ -89,7 +89,7 @@ export function openRoom(code, { onPeer, onstate }) {
     const again = () => {
       if (own !== server) return;
       retry(() => {
-        if (own.destroyed) void void start();
+        if (own.destroyed) void start();
         else if (own.disconnected) own.reconnect();
       });
     };

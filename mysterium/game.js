@@ -1,6 +1,7 @@
 import { html, json, mountScreen, nameOf, stat, steps, who } from '../shared/screen.js';
 import { choices, lookOf } from './themes/index.js';
 import { details } from '../shared/viewer.js';
+import { el, modal } from '../shared/ui.js';
 import { HOURS, KINDS, LEVELS, newGame, wrongOf } from './rules.js';
 
 export { act, viewFor } from './rules.js';
@@ -111,4 +112,45 @@ function render({ me, players, game }, local) {
     ${!['over', 'final', 'vote'].includes(phase) && steps(['The ghost sends pictures', 'Guess', 'Result'], phase === 'morning' ? 2 : cases.some((c) => c.step < 3 && !c.given) ? 0 : 1)}</div>${body}</div>`;
 }
 
-export const mount = (root, { send }) => mountScreen(root, { send, render, keyOf: (g) => `${g.hour}${g.phase}` });
+// What a window says to a seer about the own card: the person, the place or the item.
+const FOUND = ['You found the person.', 'You found the place.', 'You found the item.'];
+const MISSED = ['This is not the person.', 'This is not the place.', 'This is not the item.'];
+
+// The result of the night for this player. The ghost sees all cases.
+function resultOf({ me, players, game }) {
+  const { face } = lookOf(game);
+  const ghost = me === game.ghost;
+  const list = game.cases.map((c, i) => ({ c, right: game.right.includes(i) })).filter(({ c }) => c.step < 3 && (ghost || c.by === me));
+  const body = el('div', { className: 'night-cards' });
+  body.innerHTML = html`${list.map(({ c, right }) => {
+    const mine = right ? FOUND[c.step] : MISSED[c.step];
+    return html`<section><div class="my-row"><span class="${right ? 'answer-card' : 'crossed'}">${face(c.step, c.guess)}</span></div>
+      <p class="result ${right ? 'good' : 'bad'}">${right ? 'Right!' : 'Wrong'}</p><p>${ghost ? nameOf(players, c.by) : mine}</p></section>`;
+  })}`.text;
+  return { body, size: list.length };
+}
+
+export function mount(root, { send }) {
+  const screen = mountScreen(root, { send, render, keyOf: (g) => `${g.hour}${g.phase}` });
+  let shown = 0; // the hour of the last result window
+  const close = () => document.querySelector('dialog.night-result')?.close();
+  async function showResult(view) {
+    shown = view.game.hour;
+    const { body, size } = resultOf(view);
+    if (!size) return;
+    const label = view.game.hour === HOURS ? 'Go on' : 'Next hour';
+    if (await modal({ title: 'Result', body, actions: [{ label, value: true, primary: true }], className: 'night-result' })) send({ t: 'next' });
+  }
+  return {
+    ...screen,
+    update(view) {
+      screen.update(view);
+      if (view.game.phase !== 'morning') close(); // somebody else went on
+      else if (shown !== view.game.hour) void showResult(view);
+    },
+    unmount() {
+      close();
+      screen.unmount();
+    },
+  };
+}
