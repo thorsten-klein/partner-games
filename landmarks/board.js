@@ -56,6 +56,13 @@ const shore = make('g', { class: 'shore' }, ...['reef', 'surf', 'sand', 'beach-r
     return make('polygon', { points: hexPoints(SIZE), transform: `translate(${x} ${y.toFixed(1)})` });
   }))));
 
+// 25 parts of the jungle picture. As patterns they are never bigger than their space.
+const jungle = make('defs', {}, ...Array.from({ length: 25 }, (_, n) => {
+  const [x, y] = [n % 5, Math.floor(n / 5)].map((i) => -SIZE - i * 20);
+  const size = SIZE * 3.8;
+  return make('pattern', { id: `jungle-${n}`, x, y, width: size, height: size, patternUnits: 'userSpaceOnUse' }, make('image', { href: picture('jungle'), width: size, height: size }));
+}));
+
 // Subtle organic jungle leaf tufts for unexplored / open tiles so the island feels alive.
 function terrainDetail(key, explored, hasIcon) {
   if (hasIcon) return null;
@@ -64,8 +71,8 @@ function terrainDetail(key, explored, hasIcon) {
   }
   // Jungle from above. Each space shows another part of the picture.
   const [q, r] = key.split(',').map(Number);
-  const [x, y] = [Math.abs(q * 7 + r * 3) % 5, Math.abs(r * 5 + q) % 5].map((n) => -SIZE - n * 20);
-  return make('image', { class: 'foliage', href: picture('jungle'), x, y, width: SIZE * 3.8, height: SIZE * 3.8, 'clip-path': 'url(#hex-clip)' });
+  const part = Math.abs(q * 7 + r * 3) % 5 + Math.abs(r * 5 + q) % 5 * 5;
+  return make('polygon', { class: 'foliage', points: hexPoints(SIZE - 4), fill: `url(#jungle-${part})` });
 }
 
 function drawMarks(cell, ids, players) {
@@ -121,8 +128,7 @@ export function drawBoard(svg, view, { players, canPick, myKey, marks, isNew, on
     }
     return cell;
   });
-  const clip = make('clipPath', { id: 'hex-clip' }, make('polygon', { points: hexPoints(SIZE - 4) }));
-  svg.replaceChildren(clip, shore, ...cells);
+  svg.replaceChildren(jungle, shore, ...cells);
   if (focused) svg.querySelector(`[data-key="${focused}"][tabindex]`)?.focus();
 }
 

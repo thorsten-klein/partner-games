@@ -164,7 +164,7 @@ test('back in a game opens the page of this game first, then the list', async ({
   // Play it again from here.
   await host.click('#start');
   await Promise.all([inGame(host), inGame(ben)]);
-  await host.goBack(); // the button of the phone does the same
+  await host.evaluate(() => { history.back(); }); // the button of the phone does the same
   await button(host, 'End game').click();
   await expect(host.locator('#setup-head')).toContainText('Landmarks');
   await host.click('#back');
