@@ -267,7 +267,7 @@ async function showSettings() {
       el('div', { className: 'field' }, el('span', { textContent: 'Signal when it is your turn' }), bell),
       ...(app?.setRule ? [botSlider()] : []),
       deviceSwitch('awake', 'Keep the screen on', 'yes', keepAwake),
-      deviceSwitch('ask', 'Ask me before I play', 'no'),
+      deviceSwitch('ask', 'Confirm each turn explicitly', 'no'),
       ...(table?.gameId === 'belratti' ? [deviceSwitch('big', 'Press long on a picture to see it big', 'no')] : []),
       deviceSwitch('show-story', 'Button for the history', 'yes', redraw),
       deviceSwitch('show-notes', 'Button for private notes', 'yes', redraw),
