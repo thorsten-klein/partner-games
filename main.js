@@ -22,6 +22,7 @@ import { createBots } from './shared/bots.js';
 import { MAX_LIST, MAX_TEXT, createChat, switchLabel } from './shared/chat.js';
 import { HOST } from './shared/agree.js';
 import { GAMES, playersText } from './games.js';
+import { shelf } from './shared/shelf.js';
 
 const $ = (id) => document.getElementById(id);
 const HOST_SESSION = 'host-session';
@@ -240,9 +241,7 @@ document.addEventListener('fullscreenchange', drawFull);
 document.addEventListener('webkitfullscreenchange', drawFull);
 $('all-games').addEventListener('click', () => modal({
   title: `${GAMES.length} games`,
-  body: el('ul', { className: 'covers' }, ...GAMES.map((info) => el('li', {},
-    el('img', { src: info.logo, alt: '' }), el('b', { textContent: info.name }),
-    el('span', { textContent: info.text }), el('small', { textContent: playersText(info) })))),
+  body: shelf(el('ul', { className: 'covers' }), GAMES, (info, ...content) => el('li', {}, ...content), playersText),
   actions: [],
   className: 'wide-modal',
 }));
@@ -684,15 +683,10 @@ function runHost() {
   }
 
   function drawMenu() {
-    $('games').replaceChildren(...GAMES.map((info) => {
-      const fits = players.length >= info.min && players.length <= info.max;
-      const card = el('button', { type: 'button', className: `game-card ${info.id}`, disabled: !fits },
-        el('img', { src: info.logo, alt: '' }),
-        el('span', {}, el('b', { textContent: info.name }), el('span', { textContent: info.text }),
-          el('small', { textContent: fits ? playersText(info) : `Needs ${playersText(info)}` })));
-      card.addEventListener('click', () => openSetup(info.id));
-      return card;
-    }));
+    const fits = (info) => players.length >= info.min && players.length <= info.max;
+    const list = el('div', { id: 'games' });
+    const place = (info, ...content) => el('button', { type: 'button', className: `game-card ${info.id}`, disabled: !fits(info), onclick: () => openSetup(info.id) }, ...content);
+    $('shelf').replaceChildren(shelf(list, GAMES, place, (info) => (fits(info) ? playersText(info) : `Needs ${playersText(info)}`)));
     show('menu');
   }
 

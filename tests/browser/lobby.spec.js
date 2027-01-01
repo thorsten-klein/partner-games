@@ -170,3 +170,33 @@ test('back in a game opens the page of this game first, then the list', async ({
   await host.click('#back');
   await expect(host.locator('#menu')).toBeVisible();
 });
+
+test('the games stand in a shelf, and each box can be opened', async ({ table }, info) => {
+  const host = await table.host('Thea');
+  await host.click('#all-games');
+  const covers = host.locator('dialog .covers li');
+  const count = await covers.count();
+  expect(count).toBeGreaterThan(20);
+  await host.waitForTimeout(500);
+  await host.screenshot({ path: `.local/farm/shelf-list-${info.project.name}.png` });
+  await host.keyboard.press('Escape');
+  await host.click('#add-bot');
+  await host.click('#to-menu');
+  const cards = host.locator('#games .game-card');
+  await expect(cards).toHaveCount(count);
+  await expect(host.locator('.game-card.dixit')).toBeDisabled(); // needs 3 players
+  await host.waitForLoadState('networkidle');
+  for (const [width, height] of [[390, 760], [320, 600], [844, 390], [820, 1180], [1600, 900]]) {
+    await host.setViewportSize({ width, height });
+    await host.screenshot({ path: `.local/farm/shelf-${width}.png`, fullPage: true });
+    // Nothing is cut off or wider than the screen, and all covers are there.
+    const bad = await host.evaluate(() => [...document.querySelectorAll('#games .game-card')].filter((card) => {
+      const tag = card.querySelector('.shelf-tag');
+      return card.getBoundingClientRect().right > innerWidth || tag.scrollWidth > tag.clientWidth + 1 || !card.querySelector('img').naturalWidth;
+    }).map((card) => card.className));
+    expect(bad, `${width} wide`).toEqual([]);
+    expect(await host.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  }
+  await host.click('.game-card.hanabi');
+  await expect(host.locator('#setup')).toBeVisible();
+});
