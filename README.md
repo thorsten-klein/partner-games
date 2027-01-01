@@ -111,6 +111,7 @@ for trying it out. To play with phones, use a host with https.
 - `shared/screen.js`: draws game screens and sends actions
 - `shared/room.js`: “Via Internet”, with PeerJS
 - `shared/dreams.js`: draws the pictures for Dixit and Mysterium
+- `dixit/themes/`, `mysterium/themes/`: painted picture sets, see below
 - `shared/judge.js`: rules for Dark Cards and Meme Cards
 - `shared/bots.js`: runs the computer players
 - `shared/chat.js`: the chat
@@ -135,13 +136,29 @@ The host's device runs the game. Each player only gets what they may see.
 
 The tests include test players. They play whole games and only use their own view.
 
+## New pictures for Mysterium or Dixit
+
+Each theme has its own folder, like `mysterium/themes/manor/`. Each card has a
+picture and a text with its prompt: `vision/001.webp` and `vision/001.txt`.
+Mysterium has the folders `character`, `location`, `object` and `vision`. A theme
+may leave some out. Dixit only has `card`.
+
+1. Put pictures like `vision-001.jpg` in one folder, and the texts in another.
+2. Run `node tools/cards.js mysterium/themes/<name> <pictures> <texts>`. It needs
+   ImageMagick.
+3. Persons, places and items need a `Name:` and a `German:` line in their text.
+   Then run `node tools/cards.js mysterium/themes/<name>` again.
+4. Add the theme to `mysterium/themes/index.js`.
+
+Computer players use the texts to know what is on a picture.
+
 ## Notes
 
 These are free fan versions with our own look, words and missions. If you like a
 game, buy the real one. The big German word list comes from
 [Bloombine](https://github.com/thorsten-klein/bloombine). The Crew has all 50 missions, Bomb Busters has 1 to 42.
 Not included: team mode in Landmarks, missions 43 to 66 of Bomb Busters, and the
-original cards of Dixit and Mysterium.
+original cards of Dixit and Mysterium. The painted pictures are made with AI.
 
 ## License
 
