@@ -173,7 +173,7 @@ button.task { box-shadow: 0 0 0 3px var(--main); }
 
 /* So Kleever */
 .clover { position: relative; isolation: isolate; display: grid; width: 100%; max-width: 500px; margin: 0 auto; }
-.flower { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; overflow: visible; } .flower { filter: drop-shadow(0 2px 3px #12361f66); }
+.flower { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 2px 3px #12361f66); }
 .leaf { display: grid; place-items: center; min-width: 0; min-height: 0; padding: 4px; color: #0d4a22; text-align: center; }
 .leaf.top { align-items: end; } .leaf.bottom { align-items: start; } .leaf:is(.left, .right) { align-items: end; }
 .leaf b { padding-block: .14em; padding-inline: .5em; border-radius: .8em; background: #fffdf0ee; box-shadow: 0 1px 3px #12361f77; font-size: 1.05rem; line-height: 1.05; overflow-wrap: anywhere; } .leaf.long b { font-size: .82rem; } .size-6 .leaf:is(.left, .right) { padding-block: 0; } .size-6 .leaf:is(.left, .right) b { font-size: .95rem; } .size-6 .leaf.long:is(.left, .right) b { font-size: .72rem; }
@@ -186,7 +186,7 @@ button.task { box-shadow: 0 0 0 3px var(--main); }
 .clover .kcard:not(.empty) { box-shadow: 0 2px 6px #12361f66; }
 .kcard:not(.empty)::after { content: ''; grid-area: 2 / 2; place-self: center; width: 14px; height: 14px; border-radius: 4px; background: #24824822; box-shadow: inset 0 1px 2px #0003; pointer-events: none; }
 .kcard:disabled { opacity: 1; }
-.kcard.empty { place-items: center; border: 2px dashed #0d4a2299; background: #fff8; color: #fff; display: grid; grid-template: 1fr / 1fr; }
+.kcard.empty { place-items: center; border: 2px dashed #0d4a2299; background: #fff8; color: #0d4a22; display: grid; grid-template: 1fr / 1fr; }
 .kcard.locked { background: #dff5d3; border-color: #0c7a57; }
 .kcard.chosen { border-color: var(--main); box-shadow: 0 0 0 3px var(--main); }
 .kw { display: grid; place-items: center; white-space: nowrap; }
@@ -319,7 +319,6 @@ button.task { box-shadow: 0 0 0 3px var(--main); }
 .my-cases { display: grid; gap: .8rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); align-items: start; }
 
 .thegame .own .row { gap: .3rem; }
-.thegame .own .card { width: 42px; height: 64px; font-size: 1.4rem; }
 
 /* Phones on their side: the own cards sit next to the table */
 @media (orientation: landscape) and (max-height: 500px), (orientation: landscape) and (min-width: 900px) {
@@ -449,9 +448,8 @@ button.task { box-shadow: 0 0 0 3px var(--main); }
 .pa-about h3 { margin: .6rem 0 .3rem; } .pa-about ul { display: grid; gap: .5rem; margin: 0 0 .6rem; padding: 0; list-style: none; } .pa-about p { margin: 0 0 .5rem; }
 .pa-about li small { display: block; color: var(--dim); font-weight: 500; } .pa-about li.short > b { color: var(--bad); }
 .pa-option:disabled { opacity: .85; }
-.pa-option.no { border-radius: 12px; font-weight: 600; text-align: center; border: 2px dashed var(--line); background: none; color: var(--dim); box-shadow: none; opacity: 1; } .pa-option.no > :is(span, b) { filter: grayscale(1); opacity: .45; }
+.pa-option.no { border-radius: 12px; font-weight: 600; text-align: center; border: 2px dashed var(--line); background: none; color: var(--dim); box-shadow: none; opacity: 1; gap: .35rem .3rem; padding: .35rem; } .pa-option.no > :is(span, b) { filter: grayscale(1); opacity: .45; }
 .pa-no { flex: 0 1 auto; max-width: 100%; color: var(--bad); font-size: .76rem; font-weight: 600; line-height: 1.2; } .pa-no i { margin-right: .25rem; } .pa-no i > * { width: 13px; height: 13px; vertical-align: -2px; }
-.pa-option.no { gap: .35rem .3rem; padding: .35rem; }
 .pa-option > span { display: flex; flex-wrap: wrap; justify-content: center; gap: .3rem; }
 .pa-chip { display: inline-block; padding: .1rem .45rem; border-radius: 9px; background: color-mix(in srgb, var(--ink) 9%, transparent); white-space: nowrap; }
 .pa-have { display: flex; justify-content: center; gap: .9rem; margin: .1rem 0 .5rem; font-size: .95rem; }
@@ -1019,6 +1017,7 @@ img.art { object-fit: contain; }
 .board-box { min-width: 0; }
 #table.cards-zoom .board-box { overflow: auto; border-radius: 18px; } /* a big board moves inside its box */
 #table.cards-zoom :is(.card, .wire, .chip-face, .kp-card, .note, .pa-avatar, .pa-tool-img, .gear-thumb, .be-joker-art, .prompt, .die-button, .tr-thumb, .burst .art, .pa-camp .art) { zoom: var(--pics); }
+#table.cards-zoom .tt-cards .card { zoom: 1; } /* the small cards only explain the tasks */
 #table.cards-zoom :is(.row, .hand, .stand, .fires, .robot, .pa-camp, .kp-cards) { flex-wrap: wrap; }
 #table.cards-zoom :is(.card, .wire, .chip-face) { flex-shrink: 0; }
 #table.cards-zoom .fire { flex: none; max-width: none; }
@@ -1117,7 +1116,7 @@ button.bd-card { z-index: 1; outline: 2px dashed #ffe27a; outline-offset: -3px; 
   .bd-table { --tall: calc(72dvh / var(--zoom, 1)); } }
 /* A phone held sideways: two buttons and three cards fit below each other. */
 @media (orientation: landscape) and (max-height: 500px) { .bd-hand { width: calc(108px * var(--hand)); } .bd-cards { gap: .25rem; } .bd-table .own .cta { margin: 0; } .bd-table .own .cta button { min-height: 34px; padding-block: 0; } .bd-table > .own { padding: .4rem; } }
-#table.cards-zoom .bd-board { width: calc(var(--fit) * var(--pics)); } #table.cards-zoom .bd-hand { flex-basis: calc(118px * min(1.6, var(--pics)) * var(--hand)); } @media (orientation: landscape) { #table.cards-zoom .bd-hand { flex-basis: auto; width: min(100%, calc(124px * min(1.35, var(--pics)) * var(--hand))); } }
+#table.cards-zoom .bd-board { width: calc(var(--fit) * var(--pics)); } #table.cards-zoom .bd-hand { flex-basis: calc(132px * min(1.6, var(--pics)) * var(--hand)); } @media (orientation: landscape) { #table.cards-zoom .bd-hand { flex-basis: auto; width: min(100%, calc(124px * min(1.35, var(--pics)) * var(--hand))); } }
 
 /* ---- The Crew: Mission Deep Sea ---- it uses the styles of The Crew */
 .sea .card.pink { background-image: url(../deepsea/art/card-pink.webp); } .sea .card.blue { background-image: url(../deepsea/art/card-blue.webp); }
@@ -1177,9 +1176,9 @@ button.bd-card { z-index: 1; outline: 2px dashed #ffe27a; outline-offset: -3px; 
 /* Below each pile: a sign for the others. */
 .tg-stack { display: grid; justify-items: center; align-content: start; gap: 5px; }
 .tg-signs { display: grid; gap: 4px; width: var(--cw); }
-.tg-sign { min-height: 32px; padding: .1rem .15rem; border-radius: 10px; background: var(--panel); font-size: .58rem; line-height: 1.1; }
+.tg-sign { min-height: 32px; padding: .1rem .15rem; border-radius: 10px; background: var(--panel); font-size: .58rem; line-height: 1.1; color: #06231a; box-shadow: none; }
 /* Green for "I can save!", yellow for "Please stop here!". Pale when off, strong when on. */
-.tg-sign { color: #06231a; box-shadow: none; } .tg-sign.save { --sign: #2ba774; background: #bfe8d5; } .tg-sign.stop { --sign: #ffc400; background: #fff0b0; }
+.tg-sign.save { --sign: #2ba774; background: #bfe8d5; } .tg-sign.stop { --sign: #ffc400; background: #fff0b0; }
 .tg-sign.on { background: var(--sign); box-shadow: 0 0 0 2px #06231a; }
 /* On wide screens both buttons are side by side. */
 @media (orientation: landscape) { .tg-signs { grid-template-columns: 1fr 1fr; width: calc(var(--cw) * 1.9); } #table.thegame .tg-piles { gap: 5px 14px; } }
@@ -1197,11 +1196,10 @@ button.bd-card { z-index: 1; outline: 2px dashed #ffe27a; outline-offset: -3px; 
 
 /* ---- Text and buttons keep their size when the page grows, see zoom.js. So the cards get the room. ---- */
 #table :is(.felt, .sheet, .seat, .side-bar, .own) > :is(.stats, .hint, .news, .result, .cta, .send, .row-name, header, p, h2, h3) { zoom: var(--text, 1); }
-#table .felt > .people { zoom: var(--text, 1); }
 .people .stat, .people .mind-seat { gap: .3rem; padding: .05rem .6rem .05rem .25rem; font-size: .85rem; } .people .row-name { font-size: .85rem; } .people .badge { zoom: .85; }
 .felt { gap: .7rem; } .sheet { padding: .75rem .9rem; } .seat { padding: .6rem .75rem; } .seat > header { margin-bottom: .4rem; }
 /* The box around the row of players. */
-#table .felt > .people { align-self: center; align-items: center; justify-self: center; width: fit-content; max-width: 100%; padding: .3rem .6rem; border: 1px solid var(--line); border-radius: 14px; background: var(--box); }
+#table .felt > .people { zoom: var(--text, 1); align-self: center; align-items: center; justify-self: center; width: fit-content; max-width: 100%; padding: .3rem .6rem; border: 1px solid var(--line); border-radius: 14px; background: var(--box); }
 .people :is(.stat, .mind-seat):not(.active) { background: var(--page); }
 @media (orientation: portrait) { #table .felt > .people { padding: .2rem .4rem; } .thegame .felt { gap: .5rem; } }
 /* Boxes that float over other parts stay solid, or two texts would mix. */

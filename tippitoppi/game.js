@@ -71,11 +71,13 @@ function smallCard(card) {
   return html`<i class="card small">${card}</i>`;
 }
 
+const limitNote = (sign, n) => html`<b>${sign}${n}</b>`;
+
 function taskBox(job, text, piles) {
   if (!job) return html`<div class="tt-task done">:tick:<p>Done</p></div>`; // no new task is left
   const limit = LIMITS[job[0]];
   const now = progress(job, piles);
-  return html`<div class="tt-task"><span class="tt-cards" aria-hidden="true">${taskCards(job).map(smallCard)}${limit && html`<b>${limit}${job.at(-1)}</b>`}</span><p>${text}</p>${now !== null && nowNote(now)}</div>`;
+  return html`<div class="tt-task"><span class="tt-cards" aria-hidden="true">${taskCards(job).map(smallCard)}${limit && limitNote(limit, job.at(-1))}</span><p>${text}</p>${now !== null && nowNote(now)}</div>`;
 }
 
 function pileClass(ok, card, mine) {

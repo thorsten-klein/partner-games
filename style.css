@@ -138,7 +138,7 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 #to-menu::before { background-image: url(shared/lobby/box.webp); }
 #lobby-hint { margin: 0; text-align: center; font-weight: 600; }
 #lobby-hint:empty { display: none; }
-#lobby > .cta:has(:enabled) { position: sticky; bottom: .8rem; }
+:is(#lobby > .cta:has(:enabled), #setup-form > .cta, #roles > .cta) { position: sticky; bottom: .8rem; z-index: 2; }
 @media (min-width: 820px) {
   #lobby { max-width: 1080px; grid-template-columns: 1.3fr 1fr; align-items: start; }
   .lobby-scene, #lobby-hint, #lobby > .tools, #lobby > .cta { grid-column: 1 / -1; }
@@ -246,9 +246,10 @@ dialog.qr-modal { width: 90vmin; max-width: none; height: 90vmin; max-height: no
 
 /* Chat */
 .modal h2:has(+ .chat-power) { flex: none; } .chat-power { margin-right: auto; }
-input.chat-power { appearance: none; flex: none; position: relative; width: 52px; height: 30px; border-radius: 99px; background: var(--dim); cursor: pointer; transition: background .15s; }
-input.chat-power::before { content: ''; position: absolute; inset: 3px auto 3px 3px; width: 24px; border-radius: 50%; background: #fff; transition: translate .15s; }
+input.chat-power { appearance: none; flex: none; position: relative; width: 52px; height: 30px; border-radius: 99px; background: var(--dim); cursor: pointer; }
+input.chat-power::before { content: ''; position: absolute; inset: 3px auto 3px 3px; width: 24px; border-radius: 50%; background: #fff; }
 input.chat-power::after { content: ''; position: absolute; inset: -7px; } /* more room for a finger */
+@media (prefers-reduced-motion: no-preference) { input.chat-power { transition: background .15s; } input.chat-power::before { transition: translate .15s; } }
 input.chat-power:checked { background: var(--main); } input.chat-power:checked::before { translate: 22px 0; }
  .chat-is-off { display: none; margin: 0; text-align: center; font-weight: 700; } .chat.off .chat-is-off { display: block; } .chat.off :is(.send, .phrases) { display: none; }
 .add-bot { width: 100%; margin-top: .7rem; }

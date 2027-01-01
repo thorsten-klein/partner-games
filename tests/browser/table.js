@@ -6,6 +6,7 @@ import { PeerServer } from 'peer';
 
 // Firefox writes this when a spare link is not needed any more.
 const NORMAL = /WebRTC: ICE failed/;
+const HARMLESS = /ResizeObserver loop/; // the page got a new size twice in a row
 const ROOT = new URL('../../', import.meta.url).pathname;
 const TYPES = { html: 'text/html', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', woff2: 'font/woff2' };
 
@@ -84,7 +85,7 @@ export const test = base.extend({
         });
       }, { port: servers.peerPort, start: { 'join-way': way, lang } });
       const page = await context.newPage();
-      page.on('pageerror', (error) => errors.push(`${name}: ${error.message}`));
+      page.on('pageerror', (error) => { if (!HARMLESS.test(error.message)) errors.push(`${name}: ${error.message}`); });
       page.on('console', (message) => { if (message.type() === 'error' && !NORMAL.test(message.text())) errors.push(`${name}: ${message.text()}`); });
       page.on('dialog', (dialog) => { errors.push(`${name}: native dialog`); dialog.accept(); });
       return page;

@@ -71,7 +71,7 @@ const checkWritten = (state) => {
 export function checkWord(cards, text) {
   if (/\s/.test(text) || text.length > 24) return 'Use one single word per leaf.';
   const clue = plain(text);
-  const word = cards.flatMap((c) => c).find((w) => clue.includes(plain(w)) || (clue.length > 2 && plain(w).includes(clue)));
+  const word = cards.flat().find((w) => clue.includes(plain(w)) || (clue.length > 2 && plain(w).includes(clue)));
   return word ? `“${clue}” is too close to “${word}” on your cards.` : null;
 }
 

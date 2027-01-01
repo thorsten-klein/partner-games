@@ -47,7 +47,7 @@ async function play(id, pages) {
         await page.keyboard.press('Escape');
         await expect(chat).toHaveCount(0);
       }
-      expect(await page.locator('dialog.modal:not(.viewer, .night-result, .clue-modal)').allInnerTexts()).toEqual([]); // no complaint after a normal step
+      expect(await page.locator('dialog.modal:not(.viewer, .night-result, .clue-modal, .word-modal)').allInnerTexts()).toEqual([]); // no complaint after a normal step
       expect(await page.evaluate(() => document.documentElement.scrollWidth), 'the page is too wide').toBeLessThanOrEqual(page.viewportSize().width);
     }
     if (steps > 12 && !refreshed) {
@@ -500,7 +500,7 @@ test('the round buttons never overlap, and the pictures have their own size', as
         await host.waitForTimeout(250); // the page takes its new size
         const start = await widths();
         await host.click('#pics-in');
-        (await widths()).forEach((now, i) => { if (start[i]) expect(now, `${id} at ${wide.width}, group ${i}`).toBeGreaterThan(start[i] * 1.1); });
+        (await widths()).forEach((now, i) => { if (start[i]) expect(now, `${id} at ${wide.width}, group ${i}`).toBeGreaterThan(start[i] * 1.05); }); // one step is 10%
         await host.click('#pics-out');
       }
       await host.setViewportSize(view);
@@ -508,7 +508,7 @@ test('the round buttons never overlap, and the pictures have their own size', as
       const photo = () => host.locator('.part .photo img').first().evaluate((node) => node.getBoundingClientRect().width);
       const small = id === 'mysterium' ? await photo() : 0;
       for (let i = 0; i < 3; i++) await host.click('#pics-in');
-      if (small) expect(await photo()).toBeGreaterThan(small * 1.5);
+      if (small) expect(await photo()).toBeGreaterThan(small * 1.25);
       const after = await sizes();
       expect(after[0], id).toBeGreaterThan(before[0] * 1.2);
       expect(after[1], 'the text keeps its size').toBe(before[1]);

@@ -92,12 +92,14 @@ function signButtons(game, me, i) {
   })}</div>`;
 }
 
+const signCount = (n) => html` <b>${n}</b>`;
+
 // Small tags on the pile. A tap shows more.
 function signTags(game, me, i) {
   const tags = SIGNS.map(([t, , tag]) => {
     const others = givers(game, t, i).filter(([id]) => id !== me);
     const old = others.every(([, number]) => number !== game.piles[i]);
-    return others.length > 0 && html`<button class="tg-tag ${t} ${old ? 'old' : ''}" data-sign="${t}" data-pile="${i}">${tag}${others.length > 1 && html` <b>${others.length}</b>`}</button>`;
+    return others.length > 0 && html`<button class="tg-tag ${t} ${old ? 'old' : ''}" data-sign="${t}" data-pile="${i}">${tag}${others.length > 1 && signCount(others.length)}</button>`;
   });
   return html`<div class="tg-tags">${tags}</div>`;
 }
@@ -106,6 +108,8 @@ function giverLine(name, number) {
   return html`<li>${name} tapped this at number ${number}.</li>`;
 }
 
+const changedNote = (number) => html`<p class="hint">Somebody has played there since then. The pile shows ${number} now.</p>`;
+
 // The window about a sign on a pile.
 function showSign({ game, players }, t, i) {
   const [, title, , meaning] = SIGNS.find(([kind]) => kind === t);
@@ -113,7 +117,7 @@ function showSign({ game, players }, t, i) {
   const body = el('div', { className: 'tg-about' });
   body.innerHTML = html`<ul>${all.map(([id, number]) => giverLine(nameOf(players, id), number))}</ul>
     <p>${meaning}</p>
-    ${all.some(([, number]) => number !== game.piles[i]) && html`<p class="hint">Somebody has played there since then. The pile shows ${game.piles[i]} now.</p>`}`.text;
+    ${all.some(([, number]) => number !== game.piles[i]) && changedNote(game.piles[i])}`.text;
   void modal({ title: tr(title), body });
 }
 
@@ -122,11 +126,41 @@ function otherCard(up, game, i) {
 }
 
 function cardsText(game, id) {
-  return html`<small>${`${game.counts[id]} cards`}</small>`;
+  const text = `${game.counts[id]} cards`;
+  return html`<small>${text}</small>`;
 }
 
 function doneButton(wait) {
   return html`<div class="cta"><button class="primary" data-send='{"t":"end"}' ${wait ? 'disabled' : ''}>End turn</button></div>`;
+}
+
+const limitText = (up, number) => (up ? `over ${number}` : `under ${number}`);
+
+// The card that jumps back 10, if there can be one.
+function jumpNote(up, game, i) {
+  const some = up ? game.piles[i] > 11 : game.piles[i] < 90;
+  return some && html`<br>${otherCard(up, game, i)}`;
+}
+
+function signsOf(game, me, i) {
+  if (game.over) return null;
+  return [signTags(game, me, i), game.save && game.hand && signButtons(game, me, i)];
+}
+
+function pileView(game, me, i, card, mine) {
+  const { up } = PILES[i];
+  const number = game.piles[i];
+  const ok = mine && card !== null && fits(game.piles, i, card);
+  const dull = card !== null && mine && !ok;
+  const marks = [up ? 'up' : 'down', ok && 'target', dull && 'dull', game.last?.pile === i && 'fresh', isHot(game, number) && 'fire'].filter(Boolean).join(' ');
+  const back = ok && up === (card < number);
+  const action = pileAction(ok, card, i);
+  return html`<div class="tg-stack"><button class="tg-pile p${i} ${marks}" ${action}
+    aria-label="Pile going ${up ? 'up' : 'down'}, ${game.piles[i]}">
+    <small>${up ? ':up: up' : ':down: down'}</small><b>${game.piles[i]}</b>
+    <i class="tg-bar" aria-hidden="true"><i style="width:${up ? game.piles[i] : 100 - game.piles[i]}%"></i></i>
+    <em>${limitText(up, number)}${jumpNote(up, game, i)}</em>
+    <span class="tg-notes">${pileNote(pileHint(back, !game.over && game.due?.includes(i), isHot(game, game.piles[i])))}</span></button>${signsOf(game, me, i)}</div>`;
 }
 
 function render({ me, players, game }, local) {
@@ -134,24 +168,12 @@ function render({ me, players, game }, local) {
   const hand = game.hand;
   const card = hand?.includes(local.card) ? local.card : null;
   const missing = need(game) - game.played;
-  const pile = (i) => {
-    const { up } = PILES[i];
-    const ok = mine && card !== null && fits(game.piles, i, card);
-    const back = ok && (up ? card < game.piles[i] : card > game.piles[i]);
-    const action = pileAction(ok, card, i);
-    return html`<div class="tg-stack"><button class="tg-pile p${i} ${up ? 'up' : 'down'} ${ok ? 'target' : ''} ${card !== null && mine && !ok ? 'dull' : ''} ${game.last?.pile === i ? 'fresh' : ''} ${isHot(game, game.piles[i]) ? 'fire' : ''}" ${action}
-      aria-label="Pile going ${up ? 'up' : 'down'}, ${game.piles[i]}">
-      <small>${up ? ':up: up' : ':down: down'}</small><b>${game.piles[i]}</b>
-      <i class="tg-bar" aria-hidden="true"><i style="width:${up ? game.piles[i] : 100 - game.piles[i]}%"></i></i>
-      <em>${up ? `over ${game.piles[i]}` : `under ${game.piles[i]}`}${(up ? game.piles[i] > 11 : game.piles[i] < 90) && html`<br>${otherCard(up, game, i)}`}</em>
-      <span class="tg-notes">${pileNote(pileHint(back, !game.over && game.due?.includes(i), isHot(game, game.piles[i])))}</span></button>${!game.over && signTags(game, me, i)}${game.save && hand && !game.over && signButtons(game, me, i)}</div>`;
-  };
   const end = endText(game);
   return html`<div class="felt">
     <div class="stats">${rowName('Cards:')}${stat('Deck', game.deck)}${stat('Left', game.left)}<span class="stat-bar" aria-hidden="true"><i style="width:${100 - Math.round((game.left / 98) * 100)}%"></i></span></div>
     ${playerRow(players, game.players, { active: (id) => !game.over && game.players[game.turn] === id, note: (id) => cardsText(game, id) })}
     ${game.over && html`<div class="sheet center"><p class="result ${game.left < 10 ? 'good' : 'bad'}">${end}</p><p>${game.left} cards left.</p></div>`}
-    <div class="tg-piles">${[0, 1, 2, 3].map(pile)}</div>
+    <div class="tg-piles">${[0, 1, 2, 3].map((i) => pileView(game, me, i, card, mine))}</div>
     ${!game.over && html`<p class="hint center">A card with a difference of exactly 10 can be used to go the opposite direction.</p>`}
     ${game.last?.back && html`<p class="news good center">${nameOf(players, game.last.by)} jumped 10 back!</p>`}
     ${hand && html`<div class="sheet own ${mine ? 'my-turn' : ''}">

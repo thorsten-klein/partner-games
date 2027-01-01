@@ -137,8 +137,16 @@ function askButton(game, id, option, i, players) {
   const { ask } = game.table[id];
   const on = ask?.option === i;
   if (!on && !freeFor(game, id).length) return null;
-  return html`${on && html`<p class="pa-asked">${Object.entries(ask.to).map(([p, answer]) => answerChip(game, id, p, answer, players))}<button class="quiet mini" data-send="${json({ t: 'ask', option: null })}">Take it back</button></p>`}
-    ${freeFor(game, id).length > 0 && html`<button class="pa-ask" data-ask="${i}">:pahelp: <span>Request help</span></button>`}`;
+  return [on && askedNote(game, id, players), freeFor(game, id).length > 0 && requestButton(i)];
+}
+
+function askedNote(game, id, players) {
+  const answers = Object.entries(game.table[id].ask.to).map(([p, answer]) => answerChip(game, id, p, answer, players));
+  return html`<p class="pa-asked">${answers}<button class="quiet mini" data-send="${json({ t: 'ask', option: null })}">Take it back</button></p>`;
+}
+
+function requestButton(i) {
+  return html`<button class="pa-ask" data-ask="${i}">:pahelp: <span>Request help</span></button>`;
 }
 
 // What an asked player said so far.
@@ -339,11 +347,16 @@ const helpedText = (players, id) => `helped ${nameOf(players, id)}`;
 function voteBar(game, id, me, players) {
   const { plan } = game.table[id];
   if (!plan) return null;
-  const vote = (yes) => json({ t: 'vote', who: id, key: planKey(plan), yes });
   const other = { skip: 'Wants to do nothing', charm: 'Wants to use the talisman' }[plan.t];
-  return html`<div class="pa-vote">${other && html`<p><b>${other}</b></p>`}${toVote(game, me).includes(id)
-    ? html`<div class="cta"><button data-send="${vote(false)}">Decline</button><button class="primary" data-send="${vote(true)}">Accept</button></div>`
-    : html`<p>${stillText(game, id, players)}</p>`}</div>`;
+  return html`<div class="pa-vote">${other && planTitle(other)}${toVote(game, me).includes(id) ? voteButtons(id, plan) : stillNote(game, id, players)}</div>`;
+}
+
+const planTitle = (text) => html`<p><b>${text}</b></p>`;
+const stillNote = (game, id, players) => html`<p>${stillText(game, id, players)}</p>`;
+
+function voteButtons(id, plan) {
+  const vote = (yes) => json({ t: 'vote', who: id, key: planKey(plan), yes });
+  return html`<div class="cta"><button data-send="${vote(false)}">Decline</button><button class="primary" data-send="${vote(true)}">Accept</button></div>`;
 }
 const stillText = (game, id, players) => `Waiting for: ${votesLeft(game, id).map((p) => nameOf(players, p)).join(', ')}`;
 
@@ -444,6 +457,11 @@ function gainLines(option) {
     ...(wounds ? [infoLine(wounds, ['Wound', ':pawound:'], 'You choose who gets hurt. Too many wounds, and the person dies. That brings a skull.', true)] : [])];
 }
 
+const linesOr = (lines, empty) => (lines.length ? html`<ul>${lines}</ul>` : empty);
+const NO_NEED = html`<p>Nothing. This is free.</p>`;
+const NO_GAIN = html`<p>Nothing bad happens. You are safe.</p>`;
+const notNow = (no) => html`<p class="bad">Not possible now: ${no}</p>`;
+
 function showOption({ game }, id, i) {
   const card = CARDS[game.table[id].card];
   const option = card.options[i];
@@ -451,10 +469,10 @@ function showOption({ game }, id, i) {
   const gain = gainLines(option);
   const no = blocked(game, id, option);
   const body = el('div', { className: 'pa-about' });
-  body.innerHTML = html`<h3>You need</h3>${need.length ? html`<ul>${need}</ul>` : html`<p>Nothing. This is free.</p>`}
-    <h3>What happens</h3>${gain.length ? html`<ul>${gain}</ul>` : html`<p>Nothing bad happens. You are safe.</p>`}
+  body.innerHTML = html`<h3>You need</h3>${linesOr(need, NO_NEED)}
+    <h3>What happens</h3>${linesOr(gain, NO_GAIN)}
     <p class="hint">${card.out && !option.stay ? 'After this the card leaves the game.' : 'The card comes back on another day.'}</p>
-    ${no && html`<p class="bad">Not possible now: ${no}</p>`}`.text;
+    ${no && notNow(no)}`.text;
   void modal({ title: tr(card.name), body });
 }
 
@@ -472,7 +490,9 @@ function packRules(game, { setup = {} }) {
     ...(mood ? [plainLine(MOODS[game.mood], 'This is the mood of the jungle tribe now. Some lines need a friendly tribe.')] : [])];
 }
 
-const packCard = (name, lines) => html`<li class="pa-pack-card">${thumb(name)}<div><b>${name}</b>${lines.map((o) => html`<div class="pa-did">${costsOf(o)} <b>:arrow:</b> ${gainsOf(o)}</div>`)}</div></li>`;
+const packLine = (o) => html`<div class="pa-did">${costsOf(o)} <b>:arrow:</b> ${gainsOf(o)}</div>`;
+const packCard = (name, lines) => html`<li class="pa-pack-card">${thumb(name)}<div><b>${name}</b>${lines.map(packLine)}</div></li>`;
+const dangerList = (cards) => html`<h3>Dangers</h3><ul>${cards.map((c) => packCard(c.name, c.options))}</ul>`;
 
 function showPack({ game }, id) {
   const pack = MODULES[id];
@@ -487,8 +507,12 @@ function showPack({ game }, id) {
     ${game.modules.length > tonight(game).length && html`<p class="hint">${tonight(game).includes(id) ? 'With many packs they take turns. This one wants something tonight.' : 'With many packs they take turns. This one wants nothing tonight.'}</p>`}
     ${special.length > 0 && html`<h3>Special rule</h3><ul>${special}</ul>`}
     ${goals.length > 0 && html`<h3>Here you reach your goal</h3><ul>${goals.map(([name, lines]) => packCard(name, lines))}</ul>`}
-    ${dangers.length > 0 && html`<h3>Dangers</h3><ul>${dangers.map((c) => packCard(c.name, c.options))}</ul>`}`.text;
+    ${dangers.length > 0 && dangerList(dangers)}`.text;
   void modal({ title: tr(pack.name), body });
+}
+
+function doButton(inside, i, active) {
+  return html`<button class="pa-option" ${active ? '' : 'disabled'} data-send="${json({ t: 'do', option: i })}">${inside}</button>`;
 }
 
 function render({ me, players, game }, local) {
@@ -506,8 +530,8 @@ function render({ me, players, game }, local) {
     const past = did || wanted ? 'did' : 'gone';
     const inside = html`<span>${costsOf(option)}</span><b>:arrow:</b><span>${gainsOf(option)}${did && ' :tick:'}</span>`;
     // A line that does not work is no button. So the button to request help fits into it.
-    const line = active && no ? html`<div class="pa-option no">${inside}<div class="pa-why">${noNote(no)}${askButton(game, id, option, i, players)}</div></div>`
-      : html`<button class="pa-option" ${active ? '' : 'disabled'} data-send="${json({ t: 'do', option: i })}">${inside}</button>`;
+    const closed = () => html`<div class="pa-option no">${inside}<div class="pa-why">${noNote(no)}${askButton(game, id, option, i, players)}</div></div>`;
+    const line = active && no ? closed() : doButton(inside, i, active);
     return html`<div class="pa-line ${done || plan || (help && !active) ? past : ''}">${line}<button class="pa-info" data-info="${id}" data-option="${i}" aria-label="Info" title="Info">i</button></div>`;
   };
 
@@ -586,7 +610,7 @@ function render({ me, players, game }, local) {
     const state = playerState(game, id, s, phase, players);
     return html`<div class="seat"><header>${who(players, id)}<small>${state ? stateText(state) : ''}${game.decks[id]} cards</small></header>
       <p class="pa-have">${skillSums(skillsOf(game, id))}</p>${group(id)}<div class="pa-tools">${tools(id)}</div>
-      ${cardStays(game, id, me) && html`${big(id, false)}${voteBar(game, id, me, players)}`}</div>`;
+      ${cardStays(game, id, me) && [big(id, false), voteBar(game, id, me, players)]}</div>`;
   };
 
   return html`<div class="felt wide-felt">

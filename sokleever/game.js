@@ -79,8 +79,8 @@ function clover(size, edge) {
   }
   const upright = edge.side % 2 === 0;
   const far = (upright ? high : WIDTH) / 2;
-  const alone = size === 4 || (size === 6 && upright); // the only leaf on its side
-  const broad = alone ? WIDTH * 0.77 : (upright ? card : row) * 1.4;
+  const alone = size === 4 || upright; // the only leaf on its side
+  const broad = alone ? WIDTH * 0.77 : row * 1.4;
   const x = upright ? rim + (c + 1) * card : WIDTH / 2;
   const y = upright ? high / 2 : rim + (r + 1) * row;
   return piece('leaf', x, y, edge.side * 90, far, broad, WIDTH / 2);
@@ -169,13 +169,18 @@ function writerStat(players, id) {
   return html`<span class="stat">${who(players, id)}</span>`;
 }
 
+function clueButton(pair, i, word) {
+  const shown = word ? html`<strong>${plain(word)}</strong>` : html`<span class="todo">Write a word</span>`;
+  return html`<button data-clue="${i}" class="${word ? 'chosen' : 'empty'}"><b>${i + 1}</b><span>${pair[0]} + ${pair[1]}</span>${shown}</button>`;
+}
+
 // One button for each pair. The word is typed in a window, so the keyboard does not move the table.
 function clueList(cards, drafts) {
   const pairs = pairsOf(cards);
   const ready = pairs.every((_, i) => drafts[i]);
   const action = { t: 'clues', ...Object.fromEntries(pairs.map((_, i) => [`clue${i}`, drafts[i]])) };
   return html`<div class="sheet clue-list"><p>One word for each pair:</p>
-          ${pairs.map((pair, i) => html`<button data-clue="${i}" class="${drafts[i] ? 'chosen' : 'empty'}"><b>${i + 1}</b><span>${pair[0]} + ${pair[1]}</span>${drafts[i] ? html`<strong>${plain(drafts[i])}</strong>` : html`<span class="todo">Write a word</span>`}</button>`)}
+          ${pairs.map((pair, i) => clueButton(pair, i, drafts[i]))}
           <div class="cta"><button class="primary" ${ready ? '' : 'disabled'} data-send="${json(action)}">Done</button></div></div>`;
 }
 

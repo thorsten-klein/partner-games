@@ -51,6 +51,11 @@ function roleCard(role, { picks, players }, seat) {
     <span class="role-holders">${holders.map((id) => who(players, id))}</span></button>`;
 }
 
+function startButton(fits) {
+  return html`<button type="button" id="start-roles" class="primary" data-send='{"t":"start-roles"}' ${fits ? '' : 'disabled'}>Start game</button>`;
+}
+const WAIT = html`<p>The host starts the game.</p>`;
+
 function render(view, local) {
   const { me, players, picks, list, host, fits } = view;
   const bots = host ? players.filter((p) => p.bot).map((p) => p.id) : [];
@@ -61,7 +66,7 @@ function render(view, local) {
     ${bots.length > 0 && html`<div class="role-seats"><span>You pick for:</span>${[me, ...bots].map((id) => seatButton(players, id, seat))}</div>`}
     <div class="role-list">${list.map((role) => roleCard(role, view, seat))}</div>
     <p class="role-open center">${open.length > 0 ? html`Still without a role: ${open.map((p) => nameOf(players, p.id)).join(', ')}. They get a free one by chance.` : 'Everybody has a role.'}</p>
-    <div class="cta">${host ? html`<button type="button" id="start-roles" class="primary" data-send='{"t":"start-roles"}' ${fits ? '' : 'disabled'}>Start game</button>` : html`<p>The host starts the game.</p>`}</div>`;
+    <div class="cta">${host ? startButton(fits) : WAIT}</div>`;
 }
 
 export const mountRoles = (root, { send }) => mountScreen(root, { send, render });

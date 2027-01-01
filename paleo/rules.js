@@ -226,7 +226,7 @@ function check(state) {
 // ---- All accept or decline ----
 
 // These end a card. With `confirm` they are only a plan, until all others accept it.
-const PLANS = ['do', 'skip', 'charm'];
+const PLANS = new Set(['do', 'skip', 'charm']);
 export const planKey = ({ t, option }) => (t === 'do' ? t + option : t);
 
 // Whose plans does this player still have to answer?
@@ -274,7 +274,7 @@ function faceAction(state, id, action) {
   if (!seat) return 'Your group sleeps.';
   if (action.t === 'unplan') { seat.plan = null; return null; }
   if (!Object.hasOwn(FACE, action.t)) return 'This does not work now.';
-  if (state.confirm && PLANS.includes(action.t) && state.players.length > 1) return plan(state, id, action);
+  if (state.confirm && PLANS.has(action.t) && state.players.length > 1) return plan(state, id, action);
   const error = FACE[action.t](state, id, action);
   if (!error && action.t !== 'decline') seat.plan = null; // something else now
   return error;

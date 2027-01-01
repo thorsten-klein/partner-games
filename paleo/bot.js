@@ -61,94 +61,136 @@ function waitForPeople(view, me, { memory, now, bots }) {
   return memory.patientUntil > now ? { wait: memory.patientUntil - now } : null;
 }
 
-export function think(view, me, tools) {
-  const { memory, nameOf, now } = tools;
-  if (!view.players.includes(me)) return null;
-  if (view.phase === 'pick') {
-    if (view.table[me] || !view.backs.length) return null;
-    if (view.river && view.tools[me].raft) return { action: { t: 'river' } };
-    const rate = { dream: 6, camp: 4, mountain: 4.5, forest: view.camp.food < people(view) ? 5 : 3.5, river: view.camp.food < people(view) ? 5 : 3, danger: 1 };
-    // Many different cards at once help more.
-    const taken = Object.values(view.table).map((s) => s.back);
-    const value = (back) => rate[back] - taken.filter((t) => t === back).length * 0.7;
-    const i = view.backs.map((b, k) => [value(b), k]).sort((a, b) => b[0] - a[0])[0][1];
-    return { action: { t: 'pick', i } };
-  }
-  if (view.phase !== 'face') return null; // the night is for people
-  // Friends decide for themselves, so their plans are fine.
-  const [friend] = toVote(view, me);
-  if (friend) return { action: { t: 'vote', who: friend, key: planKey(view.table[friend].plan), yes: true }, quick: true };
+// Where does my group go?
+function pick(view, me) {
+  if (view.table[me] || !view.backs.length) return null;
+  if (view.river && view.tools[me].raft) return { action: { t: 'river' } };
+  const poor = view.camp.food < people(view);
+  const rate = { dream: 6, camp: 4, mountain: 4.5, forest: poor ? 5 : 3.5, river: poor ? 5 : 3, danger: 1 };
+  // Many different cards at once help more.
+  const taken = Object.values(view.table).map((s) => s.back);
+  const value = (back) => rate[back] - taken.filter((t) => t === back).length * 0.7;
+  const i = view.backs.map((b, k) => [value(b), k]).sort((a, b) => b[0] - a[0])[0][1];
+  return { action: { t: 'pick', i } };
+}
+
+const hearts = (p) => PEOPLE[p.kind].hearts - p.wounds;
+// The person with the highest value.
+const bestPerson = (group, value) => group.map((p, i) => [value(p), i]).sort((a, b) => b[0] - a[0])[0][1];
+
+function makeTool(view, me) {
+  const canMake = (x) => view.recipes.includes(x) && !(x === 'raft' && view.tools[me].raft)
+    && Object.entries(TOOLS[x].cost).every(([s, k]) => (view.camp[s] ?? 0) >= k);
+  const tool = TOOL_ORDER.find(canMake);
+  return { action: tool ? { t: 'craft', tool } : { t: 'enough' } };
+}
+
+// Wounds, healing and tools come first.
+function duty(view, me) {
   const seat = view.table[me];
-  if (!seat) return null;
   const group = view.groups[me];
-  const left = (p) => PEOPLE[p.kind].hearts - p.wounds;
   if (seat.hurt && view.guards) return { action: { t: 'guard' } };
-  if (seat.hurt) return { action: { t: 'hurt', person: group.map((p, i) => [left(p), i]).sort((a, b) => b[0] - a[0])[0][1] } };
-  if (seat.heal) return { action: { t: 'heal', person: group.map((p, i) => [p.wounds ? left(p) : 99, i]).sort((a, b) => a[0] - b[0])[0][1] } };
-  if (seat.craft) {
-    const tool = TOOL_ORDER.find((x) => view.recipes.includes(x) && !(x === 'raft' && view.tools[me].raft) && Object.entries(TOOLS[x].cost).every(([s, k]) => (view.camp[s] ?? 0) >= k));
-    return { action: tool ? { t: 'craft', tool } : { t: 'enough' } };
-  }
-  if (seat.done) return null;
-  if (seat.help) {
-    // Add a tool, if the friend asked and my people are not enough.
-    const option = asked(view, seat.help);
-    const tool = option && toolFor(view, me, missing(view, seat.help, option));
-    return tool ? { action: { t: 'tool', tool } } : null;
-  }
+  if (seat.hurt) return { action: { t: 'hurt', person: bestPerson(group, hearts) } };
+  if (seat.heal) return { action: { t: 'heal', person: bestPerson(group, (p) => (p.wounds ? -hearts(p) : -99)) } };
+  return seat.craft ? makeTool(view, me) : null;
+}
 
-  const { options, danger, name } = CARDS[seat.card];
-  // A tool that closes the gap for something important.
-  const tooled = (option) => {
-    if (blocked(view, me, option) !== SKILL) return null;
-    const have = strength(view, me);
-    const gaps = Object.entries(option.need).filter(([s, k]) => have[s] < k);
-    const mine = Object.keys(view.tools[me]).filter((x) => view.tools[me][x] > (seat.used[x] ?? 0));
-    const reach = gaps.every(([s, k]) => have[s] + mine.reduce((n, x) => n + (TOOLS[x].adds[s] ?? 0) * (view.tools[me][x] - (seat.used[x] ?? 0)), 0) >= k);
-    return reach ? mine.find((x) => TOOLS[x].adds[gaps[0][0]]) : null;
+// Add a tool, if the friend asked and my people are not enough.
+function toolForFriend(view, me) {
+  const { help } = view.table[me];
+  const option = asked(view, help);
+  const tool = option && toolFor(view, me, missing(view, help, option));
+  return tool ? { action: { t: 'tool', tool } } : null;
+}
+
+// A tool that closes the gap for something important.
+function toolForMe(view, me, option) {
+  if (!option || blocked(view, me, option) !== SKILL) return null;
+  const { used } = view.table[me];
+  const have = strength(view, me);
+  const gaps = Object.entries(option.need).filter(([s, k]) => have[s] < k);
+  const unused = (x) => view.tools[me][x] - (used[x] ?? 0);
+  const mine = Object.keys(view.tools[me]).filter((x) => unused(x) > 0);
+  const reach = gaps.every(([s, k]) => have[s] + mine.reduce((n, x) => n + (TOOLS[x].adds[s] ?? 0) * unused(x), 0) >= k);
+  const tool = reach && mine.find((x) => TOOLS[x].adds[gaps[0][0]]);
+  return tool ? { action: { t: 'tool', tool } } : null;
+}
+
+// Help where my people really add something.
+function goHelping(view, me, big, nameOf) {
+  const own = strength(view, me);
+  const cardOf = (p) => CARDS[view.table[p].card];
+  const wants = (p) => cardOf(p).options.find((o) => (paints(o) || cardOf(p).danger) && blocked(view, p, o) === SKILL);
+  const useful = (p) => {
+    const o = wants(p);
+    if (!o || (big && paints(big) && paints(o) && me < p)) return false;
+    const have = strength(view, p);
+    return Object.entries(o.need).some(([s, k]) => have[s] < k && own[s]);
   };
-  const big = options.find(paints) ?? (danger ? options.find((o) => o.need) : null);
-  const ready = Boolean(big && !blocked(view, me, big));
-  const free = !danger && !helpersOf(view, me).length && !(ready && paints(big));
-  const reply = answer(view, me, tools, free);
-  if (reply) return reply;
-  if (seat.plan) return null; // the others still think about it
-  if (big && tooled(big)) return { action: { t: 'tool', tool: tooled(big) } };
+  const friend = Object.keys(view.table).filter((p) => p !== me && !view.table[p].done && !view.table[p].help).find(useful);
+  return friend ? { action: { t: 'help', who: friend }, say: ['I help {0} with “{1}”.', nameOf(friend), cardOf(friend).name] } : null;
+}
 
-  const others = Object.keys(view.table).filter((p) => p !== me && !view.table[p].done && !view.table[p].help);
-  const wants = (p) => CARDS[view.table[p].card].options.find((o) => (paints(o) || CARDS[view.table[p].card].danger) && blocked(view, p, o) === SKILL);
-  if (!danger && !helpersOf(view, me).length && !(big && !blocked(view, me, big))) {
-    // Help where my people really add something.
-    const own = strength(view, me);
-    const useful = others.filter((p) => {
-      const o = wants(p);
-      const have = o && strength(view, p);
-      return o && Object.entries(o.need).some(([s, k]) => have[s] < k && own[s]) && !(big && paints(big) && paints(o) && me < p);
-    });
-    if (useful.length) return { action: { t: 'help', who: useful[0] }, say: ['I help {0} with “{1}”.', nameOf(useful[0]), CARDS[view.table[useful[0]].card].name] };
+// Ask for help, if that can bring a picture, or if somebody offers it. Then wait a moment.
+function askFriends(view, me, big, { memory, now }) {
+  if (!big || blocked(view, me, big) !== SKILL) return null;
+  const friends = freeFor(view, me).filter((p) => paints(big) || offers(view, p));
+  if (!friends.length) return null;
+  const { card } = view.table[me];
+  const { options, name } = CARDS[card];
+  const key = `${view.day}/${card}/${view.decks[me]}`;
+  if (memory.key !== key) {
+    Object.assign(memory, { key, until: now + 15000 });
+    const say = paints(big) ? ['Can somebody help me with “{0}”? It brings a picture.', name] : ['Can somebody help me with “{0}”?', name];
+    return { action: { t: 'ask', option: options.indexOf(big), to: friends }, say };
   }
-  // Ask for help, if that can bring a picture, or if somebody offers it. Then wait a moment.
-  const friends = big && blocked(view, me, big) === SKILL ? freeFor(view, me).filter((p) => paints(big) || offers(view, p)) : [];
-  if (friends.length) {
-    const key = `${view.day}/${seat.card}/${view.decks[me]}`;
-    if (memory.key !== key) {
-      Object.assign(memory, { key, until: now + 15000 });
-      const say = paints(big) ? ['Can somebody help me with “{0}”? It brings a picture.', name] : ['Can somebody help me with “{0}”?', name];
-      return { action: { t: 'ask', option: options.indexOf(big), to: friends }, say };
-    }
-    if (memory.until > now && friends.some((p) => asksMe(view, me, p))) return { wait: memory.until - now };
-  }
-  const patience = free && waitForPeople(view, me, tools);
-  if (patience) return patience;
+  return memory.until > now && friends.some((p) => asksMe(view, me, p)) ? { wait: memory.until - now } : null;
+}
+
+// The best line of the own card.
+function bestLine(view, me) {
+  const seat = view.table[me];
+  const { options, danger, name } = CARDS[seat.card];
   const rated = options.map((o, i) => [blocked(view, me, o) ? -99 : worth(view, o), i]).sort((a, b) => b[0] - a[0]);
   // Nothing again that somebody declined, if there is another way.
   const fine = (action) => !seat.no?.includes(planKey(action));
   const open = rated.filter(([v, i]) => v > -99 && fine({ t: 'do', option: i }));
   const [value, option] = open[0] ?? rated[0];
   if (danger && view.tools[me].charm && value < 0 && fine({ t: 'charm' })) return { action: { t: 'charm' }, say: ['My talisman keeps us safe.'] };
-  if (!danger && (value === -99 || ((value < 0 || !open.length) && fine({ t: 'skip' })))) return { action: { t: 'skip' } };
-  return {
-    action: { t: 'do', option },
-    say: open[1] && value - open[1][0] < 0.8 ? ['Both choices at “{0}” were almost equally good.', name] : null,
-  };
+  const bad = value < 0 || !open.length;
+  if (!danger && (value === -99 || (bad && fine({ t: 'skip' })))) return { action: { t: 'skip' } };
+  const close = open[1] && value - open[1][0] < 0.8;
+  return { action: { t: 'do', option }, say: close ? ['Both choices at “{0}” were almost equally good.', name] : null };
+}
+
+// The own card is open. What now?
+function play(view, me, tools) {
+  const { options, danger } = CARDS[view.table[me].card];
+  const big = options.find(paints) ?? (danger ? options.find((o) => o.need) : null);
+  const ready = Boolean(big && !blocked(view, me, big));
+  const alone = !danger && !helpersOf(view, me).length;
+  const free = alone && !(ready && paints(big));
+  const reply = answer(view, me, tools, free);
+  if (reply) return reply;
+  if (view.table[me].plan) return null; // the others still think about it
+  return toolForMe(view, me, big)
+    ?? (alone && !ready ? goHelping(view, me, big, tools.nameOf) : null)
+    ?? askFriends(view, me, big, tools)
+    ?? (free ? waitForPeople(view, me, tools) : null)
+    ?? bestLine(view, me);
+}
+
+export function think(view, me, tools) {
+  if (!view.players.includes(me)) return null;
+  if (view.phase === 'pick') return pick(view, me);
+  if (view.phase !== 'face') return null; // the night is for people
+  // Friends decide for themselves, so their plans are fine.
+  const [friend] = toVote(view, me);
+  if (friend) return { action: { t: 'vote', who: friend, key: planKey(view.table[friend].plan), yes: true }, quick: true };
+  const seat = view.table[me];
+  if (!seat) return null;
+  const first = duty(view, me);
+  if (first) return first;
+  if (seat.done) return null;
+  return seat.help ? toolForFriend(view, me) : play(view, me, tools);
 }
