@@ -52,6 +52,15 @@ export const TASKS = [
 export const taskText = ([kind, ...args]) => KINDS[kind].text(...args);
 export const isDone = ([kind, ...args], piles) => KINDS[kind].test(piles, ...args);
 
+// How far is a task? A number to compare, or null if the piles say it all.
+export function progress([kind, ...args], piles) {
+  if (['sum', 'below', 'above'].includes(kind)) return sum(piles);
+  if (kind === 'colorSum') return sum(piles.filter((x) => x.color === args[0]));
+  if (kind === 'colorCount') return count(piles, (x) => x.color === args[1]);
+  if (kind === 'number') return count(piles, (x) => x.number === args[1]);
+  return null;
+}
+
 export const fits = (card, top) => card.color === top.color || card.number === top.number;
 
 export function newGame({ players, tasks = 16, random = Math.random }) {

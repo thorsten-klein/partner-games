@@ -48,6 +48,8 @@ export function html(parts, ...values) {
 }
 // Text of players and cards. It is never translated.
 export const plain = (text) => new Html(escape(text ?? ''));
+// Ready html, like a drawing. Never for words of players.
+export const raw = (text) => new Html(text);
 export const picture = (name) => new Html(art(name));
 export const pictureAt = (...args) => new Html(artAt(...args));
 
@@ -131,5 +133,17 @@ export const who = (players, id) => html`<span class="who" data-who="${id}"><spa
 export const dots = (label, on, all, color = 'var(--main)') => html`<span class="stat" role="img"
   aria-label="${label}: ${on} of ${all}">${label}<span class="dots" style="--dot:${color}">${
   Array.from({ length: all }, (_, i) => html`<i class="${i < on ? 'on' : ''}"></i>`)}</span></span>`;
+
+// The same with small pictures, like hearts. Lost ones are pale.
+export const icons = (label, icon, on, all) => html`<span class="stat" role="img"
+  aria-label="${label}: ${on} of ${all}"><span class="stat-name">${label}</span><span class="icons">${
+  Array.from({ length: Math.max(on, all) }, (_, i) => html`<i class="${i < on ? 'on' : ''}">${icon}</i>`)}</span></span>`;
+
+// The steps of a round. The step of now is marked.
+export const steps = (names, now) => html`<ol class="steps" aria-label="Steps of a round">${names.map((name, i) =>
+  html`<li class="${i === now ? 'now' : i < now ? 'past' : ''}" aria-current="${i === now ? 'step' : 'false'}">${name}</li>`)}</ol>`;
+
+// A goal with a tick if it is reached.
+export const goal = (done, text) => html`<li class="${done ? 'done' : ''}">${done ? ':tick:' : html`<i></i>`}<span>${text}</span></li>`;
 
 export const stat = (label, value) => html`<span class="stat">${label} <b>${value}</b></span>`;

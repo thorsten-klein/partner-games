@@ -1,5 +1,5 @@
 import { countdown, withClock } from '../shared/clock.js';
-import { dots, html, json, mountScreen, nameOf, stat } from '../shared/screen.js';
+import { goal, html, icons, json, mountScreen, nameOf, plain, stat, steps } from '../shared/screen.js';
 import { AIRPORTS, MAX_COFFEE, ROUNDS, SKILLS, SLOTS, act, canPlace, has, newGame, toAct, viewFor, windOf } from './rules.js';
 
 export { act, viewFor };
@@ -18,13 +18,17 @@ export const nextOptions = (game, before) =>
   ({ ...before, airport: Math.min(AIRPORTS.length, game.airport + (game.won ? 1 : 0)) });
 export const nextLabel = (game) => (game.won && game.airport < AIRPORTS.length ? 'Next airport' : 'Fly again');
 
+export { extras } from './extras.js';
+export const risky = ['place', 'extra']; // moves that cannot be changed later
+export const waits = (game, id) => game.phase === 'dice' && Boolean(game.roles[id]) && toAct(game) === game.roles[id];
+
 export const rules = `
   <p>You land a plane together. There are 7 rounds. Talk before each roll. Then be silent.</p>
   <ol>
     <li>Both roll four dice in secret. You take turns and place one die each time.</li>
     <li><b>Each round</b> both must place one die on the axis and one on the engines.</li>
     <li><b>Axis:</b> the difference tilts the plane to the higher die. At 3 you crash. It stays tilted for the next round.</li>
-    <li><b>Engines:</b> the sum is your speed. Up to the blue mark you stay. Up to the orange mark you fly 1 space. Above it 2 spaces.</li>
+    <li><b>Engines:</b> the sum is your speed. Gray: you stay. Blue: you fly 1 space. Orange: 2 spaces.</li>
     <li><b>Radio:</b> removes one plane. A 1 means your space, a 2 the next one, and so on. Never fly out of a space that still has a plane.</li>
     <li><b>Gear</b> (pilot) and <b>flaps</b> (copilot) must all be open to land. Each one moves a speed mark.</li>
     <li><b>Brakes</b> (pilot): 2, 4, 6, in this order.</li>
@@ -67,6 +71,8 @@ const NEWS = {
   'moved-0': 'The plane stays.', 'moved-1': 'You fly 1 space.', 'moved-2': 'You fly 2 spaces.',
   'radio-hit': 'Radio: one plane is gone.', 'radio-miss': 'Radio: no plane there.',
 };
+export const story = (game) => game.news.length > 0 && { news: game.news[0], round: game.round, n: Object.keys(game.placed).length };
+export const tell = ({ news, round }) => html`<small>${`Round ${round}`}</small> ${NEWS[news]}`;
 const PIPS = { 1: [5], 2: [1, 9], 3: [1, 5, 9], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] };
 const die = (value, role) => html`<span class="die ${role}">${value
   ? Array.from({ length: 9 }, (_, i) => html`<i class="${PIPS[value].includes(i + 1) ? 'on' : ''}"></i>`) : '?'}</span>`;
@@ -95,15 +101,41 @@ function render({ me, players, game }, local) {
       data-send="${json(action)}" data-set='{"die":null,"change":null}'
       aria-label="${id} ${placed ? placed.value : label}">${placed ? die(placed.value, placed.role) : open ? ':tick:' : label}</button>`;
   };
-  const box = (title, ids, extra = '', note) => html`<section class="gauge"><h3>${title}</h3><div class="slots">${ids.map((id) => slot(id, note))}</div>${extra}</section>`;
+  const box = (title, ids, extra = '', note, look = '', hint = '') => html`<section class="gauge ${look}"><h3>${title}${hint && html`<small>${hint}</small>`}</h3><div class="slots">${ids.map((id) => slot(id, note))}</div>${extra}</section>`;
+  // Both must place a die here in each round. The picture is between the two dice.
+  const duty = (title, name, middle) => {
+    const open = phase === 'dice' && [`${name}-p`, `${name}-c`].filter((id) => !game.placed[id]).length;
+    return html`<section class="gauge duty">${slot(`${name}-p`)}<div class="middle"><h3>${title}<small class="${open ? 'must' : ''}">${phase === 'dice' && !open ? ':tick:' : 'both, each round'}</small></h3>${middle}</div>${slot(`${name}-c`)}</section>`;
+  };
   const { low, high, brake } = game.marks;
   const wind = windOf(game);
   const sign = (n) => (n > 0 ? `+${n}` : `${n}`).replace('-', '−');
   const speeds = Array.from({ length: 11 + (game.wind === null ? 0 : 2) }, (_, i) => i + 2);
   const speed = html`<div class="speed" role="img" aria-label="Speed ${game.speed ?? 'open'}, marks at ${low} and ${high}">${speeds.map((n) =>
-    html`<i class="${n <= low ? 'stay' : n <= high ? 'one' : 'two'} ${n === game.speed || (n === speeds.at(-1) && game.speed > n) || (n === 2 && game.speed !== null && game.speed < 2) ? 'now' : ''}">${n}</i>`)}</div>`;
-  const axis = html`<div class="tilt" role="img" aria-label="Axis ${game.axis}"><i style="rotate:${-game.axis * 14}deg"></i>
-    <small>${game.axis === 0 ? 'level' : `${Math.abs(game.axis)} to ${game.axis > 0 ? 'pilot' : 'copilot'}`}</small></div>`;
+    html`<i class="${n <= low ? 'stay' : n <= high ? 'one' : 'two'} ${n === game.speed || (n === speeds.at(-1) && game.speed > n) || (n === 2 && game.speed !== null && game.speed < 2) ? 'now' : ''}">${n}</i>`)}</div>
+    <p class="speed-key"><span class="stay">stay</span><span class="one">1 space</span><span class="two">2 spaces</span></p>`;
+  // The plane from behind. It leans to the side with the higher dice.
+  const axis = html`<div class="tilt" role="img" aria-label="Axis ${game.axis}"><svg viewBox="0 0 120 44" aria-hidden="true">
+      ${[-3, -2, -1, 0, 1, 2, 3].map((n) => html`<line x1="60" y1="2" x2="60" y2="${n ? 7 : 10}" class="${Math.abs(n) === 3 ? 'crash' : ''}" transform="rotate(${n * 24} 60 30)"/>`)}
+      <g transform="rotate(${-game.axis * 24} 60 30)"><path d="M14 31 L52 27 L68 27 L106 31 L68 34 L52 34Z"/><circle cx="60" cy="30" r="8"/><path d="M58 24 L60 8 L62 24Z"/></g></svg>
+    <small class="${Math.abs(game.axis) === 2 ? 'bad' : ''}">${game.axis === 0 ? 'level' : `${Math.abs(game.axis)} to ${game.axis > 0 ? 'pilot' : 'copilot'}`}</small></div>`;
+
+  // The way from the side: each round the plane is lower. At the end it must be at the airport.
+  const at = (space, round) => [((space + 0.5) / game.planes.length) * 100, 20 + ((round - 1) / (ROUNDS - 1)) * 56];
+  const [x, y] = at(game.position, game.round);
+  const sky = html`<div class="sky" role="img" aria-label="Your plane: space ${game.position + 1} of ${game.planes.length}, round ${game.round} of ${ROUNDS}">
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${Array.from({ length: ROUNDS }, (_, i) => html`<line x1="0" x2="100" y1="${at(0, i + 1)[1]}" y2="${at(0, i + 1)[1]}"/>`)}
+      <path d="M${x} ${y} L${at(last, ROUNDS).join(' ')}"/></svg>
+    <i class="runway" style="left:${at(last, 1)[0]}%"></i>
+    <b class="me" style="left:${x}%;top:${y}%;translate:-50% -${y}%">:plane:<small>You</small></b></div>`;
+  const busy = game.planes.reduce((a, b) => a + b, 0);
+  const count = (group) => SLOTS.filter((s) => s.group === group && game.switches[s.id]).length;
+  const way = last - game.position;
+  const goals = html`<ul class="goals" aria-label="To land you need">
+    ${goal(!way, way ? `Airport: ${way} more` : 'At the airport')}${goal(!busy, busy ? `Planes: ${busy}` : 'The way is free')}
+    ${goal(count('gear') === 3, `Gear ${count('gear')}/3`)}${goal(count('flaps') === 4, `Flaps ${count('flaps')}/4`)}
+    ${goal(game.axis === 0, 'Axis level')}${has(game, 'ice') ? goal(count('ice') === 8, `Ice brakes ${count('ice') / 2}/4`) : goal(brake > 0, brake ? `Landing speed up to ${brake}` : 'No brakes yet')}
+    ${has(game, 'trainee') && goal(!game.tokens.length, `Tokens left: ${game.tokens.length}`)}</ul>`;
 
   const canUse = (id) => game.skills.includes(id) && (id === 'first' ? !game.used.includes(id) && !Object.keys(game.placed).length
     : id === 'flip' ? !game.spent.includes(`flip-${role}`) : !game.used.includes(id) && game.dice[other].some((d) => !d.used));
@@ -149,25 +181,30 @@ function render({ me, players, game }, local) {
       ${picked && ACTIVE.filter(canUse).map((id) => html`<button class="mini" data-send="${json({ t: 'skill', id, die: picked.id })}">${SKILL[id][0]}</button>`)}</div>`;
   }
   const final = game.round === ROUNDS;
+  const left = (r) => Array.from({ length: game.dice[r].filter((d) => !d.used).length }, () => html`<i></i>`);
   return html`<div class="felt wide-felt">
-    <div class="stats">${stat('Round', `${game.round} of ${ROUNDS}`)}${dots('Coffee', game.coffee, MAX_COFFEE, '#a5673a')}
-      ${stat(`${game.dice[other].filter((d) => !d.used).length} dice`, nameOf(players, idOf(other)))}${countdown(game.left)}</div>
-    <ol class="route" aria-label="Way to ${AIRPORTS[game.airport - 1].name}">${game.planes.map((n, i) => html`<li class="${i === game.position ? 'here' : ''} ${i < game.position ? 'past' : ''}">
-      <span>${i === game.position ? ':plane:' : i === last ? ':landing:' : ''}</span><b>${n ? ':plane:'.repeat(n) : '·'}</b>
-      ${game.turns[i] && html`<small class="turn-sign">${leaning(game.turns[i])}</small>`}${game.traffic[i] > 0 && html`<small aria-label="New planes: ${game.traffic[i]}">${':dice:'.repeat(game.traffic[i])}</small>`}</li>`)}</ol>
+    <div class="stats">${stat('Round', `${game.round} of ${ROUNDS}`)}${icons('Coffee', ':coffee:', game.coffee, MAX_COFFEE)}${countdown(game.left)}
+      ${phase !== 'over' && steps(['Talk', 'Place dice in silence'], phase === 'talk' ? 0 : 1)}</div>
+    <section class="flight">${sky}
+    <ol class="route" aria-label="Way to ${AIRPORTS[game.airport - 1].name}">${game.planes.map((n, i) => html`<li class="${i === game.position ? 'here' : ''} ${i < game.position ? 'past' : n ? 'busy' : 'free'}">
+      <small class="radio-number">${i < game.position ? '' : i - game.position < 6 ? html`:radio:${i - game.position + 1}` : '–'}</small>
+      <b aria-label="Planes: ${n}">${n > 2 ? html`${n}:plane:` : n ? ':plane:'.repeat(n) : i < game.position ? '' : ':tick:'}</b>
+      ${game.turns[i] && html`<small class="turn-sign">${leaning(game.turns[i])}</small>`}${game.traffic[i] > 0 && html`<small aria-label="New planes: ${game.traffic[i]}">+${':dice:'.repeat(game.traffic[i])}</small>`}</li>`)}</ol>
+    ${goals}</section>
     ${game.news.length > 0 && html`<p class="news center">${NEWS[game.news[0]]}</p>`}
     ${game.arrivals.length > 0 && phase === 'talk' && html`<p class="news center">New planes: ${game.arrivals.length}</p>`}
     ${final && phase !== 'over' && html`<p class="news center">Final round: speed must be ${brake} or less. No planes, all green, level.</p>`}
     ${choosing && skills}
     <div class="cockpit">
-      ${box('Axis', ['axis-p', 'axis-c'], axis)}
-      ${box('Engines', ['engine-p', 'engine-c'], speed)}
-      ${box('Radio', ['radio-p', 'radio-c1', 'radio-c2'], '', ':radio:')}
-      ${box('Gear', ['gear-1', 'gear-2', 'gear-3'])}
-      ${box('Flaps', ['flap-1', 'flap-2', 'flap-3', 'flap-4'])}
-      ${has(game, 'ice') ? box('Ice brakes', [1, 2, 3, 4].map((n) => `ice-p${n}`), html`<div class="slots">${[1, 2, 3, 4].map((n) => slot(`ice-c${n}`))}</div>`)
-    : box('Brakes', ['brake-1', 'brake-2', 'brake-3'])}
-      ${box('Coffee', ['coffee-1', 'coffee-2', 'coffee-3'], '', ':coffee:')}
+      <header class="seats"><b class="pilot">Pilot<small>${plain(nameOf(players, idOf('pilot')))}</small><em>${left('pilot')}</em></b><b class="copilot">Copilot<small>${plain(nameOf(players, idOf('copilot')))}</small><em>${left('copilot')}</em></b></header>
+      ${duty('Axis', 'axis', axis)}
+      ${duty('Engines', 'engine', speed)}
+      <section class="gauge duty antennas">${slot('radio-p', ':radio:')}<div class="middle"><h3>Radio</h3><small>1 clears a plane on your space, 2 on the next</small></div>${slot('radio-c1', ':radio:')}${slot('radio-c2', ':radio:')}</section>
+      ${box('Gear', ['gear-1', 'gear-2', 'gear-3'], '', '', 'of-pilot', 'any order')}
+      ${box('Flaps', ['flap-1', 'flap-2', 'flap-3', 'flap-4'], '', '', 'of-copilot', ':arrow:')}
+      ${has(game, 'ice') ? box('Ice brakes', [1, 2, 3, 4].map((n) => `ice-p${n}`), html`<div class="slots">${[1, 2, 3, 4].map((n) => slot(`ice-c${n}`))}</div>`, '', '', ':arrow:')
+    : box('Brakes', ['brake-1', 'brake-2', 'brake-3'], '', '', 'of-pilot', ':arrow:')}
+      ${box('Coffee', ['coffee-1', 'coffee-2', 'coffee-3'], '', ':coffee:', '', 'for both')}
       ${has(game, 'fuel') && box(`Fuel: ${game.fuel}`, ['fuel-1'])}
       ${has(game, 'leak') && html`<section class="gauge"><h3>${`Fuel: ${game.fuel}`}</h3><small>Leak: play equal engine dice.</small></section>`}
       ${game.wind !== null && html`<section class="gauge"><h3>Wind</h3><b class="wind">${sign(wind)}</b>${windOf({ wind: (game.wind + 1) % 20 }) !== windOf({ wind: (game.wind + 19) % 20 }) && html`<small>${`Lean 1 changes it to ${sign(windOf({ wind: (game.wind + 1) % 20 }))} or ${sign(windOf({ wind: (game.wind + 19) % 20 }))}.`}</small>`}</section>`}

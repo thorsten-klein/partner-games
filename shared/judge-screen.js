@@ -1,5 +1,6 @@
 // The screen for games with one judge: Dark Cards and Meme Cards.
-import { html, json, mountScreen, nameOf, plain, stat, who } from './screen.js';
+import { ranking } from './extras.js';
+import { html, json, mountScreen, nameOf, plain, stat, steps, who } from './screen.js';
 
 export const judgeRules = (what) => `
   <ol>
@@ -10,8 +11,18 @@ export const judgeRules = (what) => `
   </ol>
   <p>Once per game you can swap your whole hand. The first with enough points wins.</p>`;
 
+// The best card of each round.
+export const judgeStory = (game) => game.phase === 'show' && { id: game.round, prompt: game.prompt, by: game.entries[game.winner].by, cards: game.entries[game.winner].cards };
+export const judgeTell = (drawPrompt) => ({ prompt, by, cards }, players) => html`${drawPrompt(prompt, cards)}<small class="good">${nameOf(players, by)} +1</small>`;
+
+// Extra help: who leads.
+export const judgeExtras = [{
+  name: 'points', label: 'Show points so far', button: 'Points so far',
+  draw: ({ players, game }) => ranking(game.points, players, game.goal),
+}];
+
 export const judgeOptions = [
-  { name: 'goal', label: 'Points to win', choices: [[5, '5'], [3, '3, short'], [8, '8, long']] },
+  { name: 'goal', live: (game, value) => { game.goal = Number(value); }, label: 'Points to win', choices: [[5, '5'], [3, '3, short'], [8, '8, long']] },
   { name: 'size', label: 'Cards in your hand', choices: [[7, '7'], [5, '5'], [10, '10']] },
 ];
 
@@ -24,8 +35,7 @@ export function mountJudge(root, { send, drawPrompt }) {
     const picks = (local.picks ?? []).filter((c) => game.hand?.includes(c));
     const need = prompt.pick;
     const toggled = (card) => (picks.includes(card) ? picks.filter((c) => c !== card) : [...picks.slice(0, need - 1), card]);
-    const points = html`<div class="row center">${game.players.map((id) => html`<span class="stat">${who(players, id)} <b>${game.points[id]}</b>${
-      phase === 'play' && id !== game.judge ? '' : ''}${id === game.judge && phase !== 'over' ? ' :scales:' : ''}</span>`)}</div>`;
+    const points = html`<div class="row center">${game.players.map((id) => html`<span class="stat">${who(players, id)} <b>${game.points[id]}</b>${id === game.judge && phase !== 'over' ? html`<small class="job">:scales: Judge</small>` : ''}</span>`)}</div>`;
     if (phase === 'over') {
       const best = Math.max(...Object.values(game.points));
       const winners = game.players.filter((id) => game.points[id] === best);
@@ -53,7 +63,7 @@ export function mountJudge(root, { send, drawPrompt }) {
         ${show && game.players.includes(me) && html`<div class="dock cta"><button class="primary" data-send='{"t":"next"}'>Next round</button></div>`}`;
     }
     const filled = phase === 'show' ? game.entries[game.winner].cards : phase === 'play' ? picks : [];
-    return html`<div class="felt wide-felt"><div class="stats">${stat('Round', game.round)}${stat('Points to win', game.goal)}</div>
+    return html`<div class="felt wide-felt"><div class="stats">${stat('Round', game.round)}${stat('Points to win', game.goal)}${steps(['Play a card', 'The judge picks', 'Point'], { play: 0, judge: 1 }[phase] ?? 2)}</div>
       <div class="split judge"><div class="prompt">${drawPrompt(prompt, filled)}</div><div class="side-bar">${body}</div></div>${points}</div>`;
   }
   return mountScreen(root, { send, render, keyOf: (g) => `${g.round}${g.phase}` });

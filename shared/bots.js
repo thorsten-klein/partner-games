@@ -3,6 +3,7 @@
 //
 //   think(view, me, { memory, random, nameOf, lang, now })  returns { action, say }, { wait: ms } or null
 // `quick: true` makes the next move come sooner.
+//   early(view, me)                                     optional, true: this player may act before the others
 //   watch(view, me, memory, now)                       optional, sees every change
 //
 // `say` is for the chat: [text, ...values], see chat.js.
@@ -22,7 +23,8 @@ export function createBots({ seats, viewOf, nameOf, move, talk, pause = PAUSE })
   function step() {
     timer = 0;
     let wait = Infinity;
-    for (const id of shuffle(seats(), Math.random)) {
+    const early = (id) => Number(Boolean(bot.early?.(viewOf(id), id)));
+    for (const id of shuffle(seats(), Math.random).sort((a, b) => early(b) - early(a))) {
       memories[id] ??= {};
       let idea = null;
       try {

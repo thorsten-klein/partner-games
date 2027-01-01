@@ -31,6 +31,13 @@ export function keepNames(players) {
   }
 }
 
+// German names that come with a set of cards: [English, German]
+export function addWords(list) {
+  if (lang !== 'de') return;
+  for (const [en, de] of list) if (!words.has(en)) words.set(en, de);
+  known.clear();
+}
+
 // Returns undefined if there is no German text.
 const known = new Map();
 function find(key) {

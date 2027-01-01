@@ -18,6 +18,7 @@ export function newGame({ players, least = 2, random = Math.random }) {
     turn: 0,
     played: 0, // cards in this turn
     hints: {}, // player -> pile that others should leave alone
+    jumps: {}, // player -> piles where they say: I can jump 10 back
     last: null, // { by, pile, card, back }
     over: false,
   };
@@ -31,6 +32,9 @@ export function fits(piles, i, card) {
   const top = piles[i];
   return up ? card > top || card === top - 10 : card < top || card === top + 10;
 }
+
+// Can this hand go exactly ten back on this pile?
+export const jumps = (piles, i, hand) => hand.includes(piles[i] + (PILES[i].up ? -10 : 10));
 
 const canPlay = (state, id) => state.hands[id].some((card) => PILES.some((_, i) => fits(state.piles, i, card)));
 export const cardsLeft = (state) =>
@@ -64,6 +68,13 @@ export function act(state, player, action) {
     else state.hints[player] = action.pile;
     return null;
   }
+  if (action.t === 'jump') {
+    if (!PILES[action.pile]) return 'Pick a pile.';
+    if (!jumps(state.piles, action.pile, state.hands[player])) return 'You cannot jump 10 back there.';
+    const said = state.jumps?.[player] ?? [];
+    state.jumps = { ...state.jumps, [player]: said.includes(action.pile) ? said.filter((i) => i !== action.pile) : [...said, action.pile] };
+    return null;
+  }
   if (state.players[state.turn] !== player) return 'It is not your turn.';
   if (action.t === 'play') {
     const { card, pile } = action;
@@ -73,6 +84,9 @@ export function act(state, player, action) {
     state.last = { by: player, pile, card, back };
     state.piles[pile] = card;
     state.hands[player] = state.hands[player].filter((c) => c !== card);
+    // The pile has a new top card, and this player has one card less. Old signs are wrong now.
+    state.jumps = Object.fromEntries(Object.entries(state.jumps ?? {}).filter(([id]) => id !== player)
+      .map(([id, said]) => [id, said.filter((i) => i !== pile)]));
     state.played += 1;
     if (!state.hands[player].length && cardsLeft(state)) nextTurn(state);
     else check(state);
@@ -90,6 +104,7 @@ export function viewFor(state, player) {
   const { hands, deck, ...open } = state;
   return {
     ...open,
+    jumps: state.jumps ?? {},
     deck: deck.length,
     left: cardsLeft(state),
     hand: hands[player] ?? null,

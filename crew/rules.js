@@ -67,7 +67,7 @@ export const MISSIONS = [
   { ask: 'start' },
 ];
 
-const DECK = [
+export const DECK = [
   ...SUITS.flatMap((suit) => Array.from({ length: 9 }, (_, i) => `${suit}-${i + 1}`)),
   ...[1, 2, 3, 4].map((n) => `rocket-${n}`),
 ];

@@ -1,14 +1,24 @@
-import { dots, html, json, mountScreen, nameOf, who } from '../shared/screen.js';
+import { html, icons, json, mountScreen, nameOf, steps, who } from '../shared/screen.js';
 import { act, newGame, viewFor } from './rules.js';
 
 export { act, viewFor };
 export const options = [
-  { name: 'alarms', label: 'Alarms until you lose', choices: [[3, '3'], [5, '5, relaxed'], [2, '2, hard']] },
+  { name: 'alarms', live: (game, value) => { if (value <= game.alarms) return false; game.maxAlarms = Number(value); }, label: 'Alarms until you lose', choices: [[3, '3'], [5, '5, relaxed'], [2, '2, hard']] },
   { name: 'challenges', label: 'Challenges', choices: [[0, 'None'], [1, 'After each open vault']] }];
 export const create = ({ options: { alarms, challenges }, players }) => newGame({ players, challenges: Number(challenges ?? 0) === 1, maxAlarms: Number(alarms ?? 3) });
 export const isOver = (game) => game.phase === 'over';
 export const decided = (game, id) => (game.phase === 'chips' && game.players.includes(id) ? game.ready.includes(id) : null);
 export const plays = (game, id) => game.players.includes(id);
+
+export const notes = (game) => (game.phase === 'chips' ? 'text' : null);
+export const story = (game) => game.phase !== 'chips' && { id: game.heist, success: game.result.success, order: game.result.order.map(({ player, chip, name, ok }) => ({ player, chip, name, ok })) };
+export const tell = ({ id, success, order }, players) => html`<b class="${success ? 'good' : 'bad'}">${success ? 'The vault is open!' : 'Alarm! The order was wrong.'}</b>
+  ${order.map((e) => html`<div class="${e.ok ? '' : 'bad'}">${e.chip}. ${nameOf(players, e.player)}: ${e.name}</div>`)}`;
+const HANDS = [['Straight flush', '5 in a row, one sign'], ['Four of a kind', '4 equal'], ['Full house', '3 equal and 2 equal'], ['Flush', '5 of one sign'],
+  ['Straight', '5 in a row'], ['Three of a kind', '3 equal'], ['Two pairs', '2 and 2 equal'], ['Pair', '2 equal'], ['High card', 'nothing of this']];
+
+export { extras } from './extras.js';
+export const risky = ['ready']; // moves that cannot be changed later
 
 export const rules = `
   <p>You are one team. Together you must know who has the best poker hand.</p>
@@ -49,8 +59,9 @@ function render({ me, players, game }) {
         <div class="row center">${Array.from({ length: 5 }, (_, i) => (game.table[i] ? face(game.table[i]) : html`<span class="card back"></span>`))}</div></div>
       <div class="row center pool">${all.filter((n) => !owned.includes(n)).map((n) => chipButton(n, null))}
         ${everyone && html`<p>All chips are taken. You can still swap.</p>`}</div>
+      <p class="chip-key"><span>1 = weakest hand</span><i></i><span>${`${all.length} = strongest hand`}</span></p>
     </div>
-    <div class="gang-seats">${game.players.filter((id) => id !== me).map((id) => html`<div class="seat">
+    <div class="gang-seats">${game.players.filter((id) => id !== me).map((id) => html`<div class="seat" data-note="s${id}">
       <header>${who(players, id)}${game.ready.includes(id) && html`<small class="good">Done</small>`}</header>
       <div class="row">${game.chips[id] ? chipButton(game.chips[id], id) : html`<span class="chip-face none"></span>`}${history(id)}</div></div>`)}</div>
     ${inGame && html`<div class="seat mine own">
@@ -59,6 +70,7 @@ function render({ me, players, game }) {
         ${game.chips[me] ? chipButton(game.chips[me], me) : html`<span class="chip-face none"></span>`}</div>
       <div class="cta"><button class="primary" data-send="${json({ t: 'ready' })}" ${everyone && !game.ready.includes(me) ? '' : 'disabled'}>
         ${game.ready.includes(me) ? 'Wait for the others…' : everyone ? 'Done' : game.chips[me] ? 'Not all have a chip' : 'Take a chip'}</button></div>
+      <details class="poker"><summary>Poker hands, best first</summary><ol>${HANDS.map(([name, text]) => html`<li class="${name === game.mine ? 'now' : ''}"><b>${name}</b> ${text}</li>`)}</ol></details>
     </div>`}`;
   } else {
     const { success, order } = game.result;
@@ -71,7 +83,8 @@ function render({ me, players, game }) {
     ${phase === 'reveal' && inGame && html`<div class="cta"><button class="primary" data-send="${json({ t: 'next' })}">${final ? 'See the result' : 'Next vault'}</button></div>`}`;
   }
   return html`<div class="felt">
-    <div class="stats">${dots('Vaults', game.vaults, 3, 'var(--mint)')}${dots('Alarms', game.alarms, game.maxAlarms, '#e5484d')}</div>
+    <div class="stats">${icons('Vaults', ':lock:', game.vaults, 3)}${icons('Alarms', ':bell:', game.alarms, game.maxAlarms)}
+      ${phase !== 'over' && steps(['Own cards', '3 cards', '4th card', '5th card', 'Show'], phase === 'chips' ? round : 4)}</div>
     ${phase === 'chips' && game.challenge && html`<p class="news center">${CHALLENGE[game.challenge]}</p>`}
     ${bottom}</div>`;
 }

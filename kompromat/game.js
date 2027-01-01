@@ -1,12 +1,20 @@
-import { html, json, mountScreen, nameOf, stat, who } from '../shared/screen.js';
+import { html, json, mountScreen, nameOf, stat, steps, who } from '../shared/screen.js';
 import { MISSIONS, TOO_FAMOUS, act, isBust, newGame, other, points, total, viewFor } from './rules.js';
 
 export { act, viewFor };
-export const options = [{ name: 'rounds', label: 'Rounds', choices: [[6, '6 rounds'], [4, '4 rounds, short'], [3, '3 rounds, very short']] }];
+export const options = [{ name: 'rounds', live: (game, value) => { if (value < game.round) return false; game.rounds = Number(value); }, label: 'Rounds', choices: [[6, '6 rounds'], [4, '4 rounds, short'], [3, '3 rounds, very short']] }];
 export const create = ({ options: { rounds }, players }) => newGame({ players, rounds: Number(rounds ?? 6) });
 export const isOver = (game) => game.phase === 'over';
 export const plays = (game, id) => game.players.includes(id);
 export const tag = (game, id) => (game.turn?.id === id ? 'Turn' : '');
+
+export const story = (game) => game.phase === 'reveal' && { id: `${game.round}-${game.reveal.mission}`, round: game.round, card: game.row[game.reveal.mission].card, winner: game.reveal.winner,
+  sums: game.players.map((id) => [id, total(game.tries[id][game.reveal.mission])]) };
+export const tell = ({ round, card, winner, sums }, players) => html`<small>${`Round ${round}`}</small> <b>${MISSIONS[card].icon} ${MISSIONS[card].name}</b>: ${winner ? nameOf(players, winner) : 'Nobody'}
+  <div><small>${sums.map(([id, n], i) => html`${i > 0 && ' · '}${nameOf(players, id)} ${n}`)}</small></div>`;
+
+export { extras } from './extras.js';
+export const risky = ['draw', 'stop']; // moves that cannot be changed later
 
 export const rules = `
   <p>Two agents want the same secrets. Get close to 21 at each mission, but not over it.</p>
@@ -43,11 +51,11 @@ function render({ me, players, game }, local) {
     const go = picks && !down.length ? { t: 'go', mission: m } : tap && up.length ? { t: 'item', card: local.item, mission: m } : null;
     const sum = (cards) => (cards.length && !cards.includes(null) ? html`<b class="${isBust(cards) ? 'bad' : ''}">${total(cards)}</b>` : html`<b>&nbsp;</b>`);
     return html`<div class="kp-column ${now ? 'now' : ''} ${turn?.mission === m ? 'busy' : ''}">
-      <div class="kp-cards top">${small(up)}</div>${sum(up)}
+      <div class="kp-cards top">${up.length ? small(up) : html`<u class="kp-empty"></u>`}</div>${sum(up)}
       <button class="kp-mission ${go ? 'target' : ''}" ${go ? html`data-send="${json(go)}" data-set='{"item":null}'` : 'disabled'} aria-label="${mission.name}, ${worth(mission)}">
         <span>${mission.icon}</span><small>${mission.name}</small><em>${worth(mission)}</em>
         ${trap !== null && html`<u>${':bang:'.repeat(MISSIONS[trap].marks)}</u>`}</button>
-      ${sum(down)}<div class="kp-cards">${small(down, turn?.mission === m && mine)}</div></div>`;
+      ${sum(down)}<div class="kp-cards">${down.length ? small(down, turn?.mission === m && mine) : html`<u class="kp-empty"></u>`}</div></div>`;
   };
 
   const agent = (id) => {
@@ -72,18 +80,20 @@ function render({ me, players, game }, local) {
   } else if (mine) {
     const cards = game.tries[me][turn.mission];
     const over = isBust(cards);
-    text = html`<p class="center">${over ? html`<b class="bad">${total(cards)}. Too much! Keep a straight face.</b>` : html`You have <b>${total(cards)}</b>. ${game.decks[me]} cards left for today.`}</p>`;
+    text = html`<p class="center">${over ? html`<b class="bad">${total(cards)}. Too much! Keep a straight face.</b>` : html`You have <b>${total(cards)}</b>. ${game.decks[me]} cards left for today.`}</p>
+      <div class="to-21 ${over ? 'over' : ''}" role="img" aria-label="${total(cards)} of 21"><i style="width:${Math.min(100, (total(cards) / 21) * 100)}%"></i><small>21</small></div>`;
     buttons = html`<button data-send='{"t":"stop"}' class="${over ? 'primary' : ''}">Stop</button>
       ${!over && game.decks[me] > 0 && html`<button class="primary" data-send='{"t":"draw"}'>Draw a card</button>`}`;
   } else if (turn) text = html`<p class="center">${nameOf(players, turn.id)} ${turn.mission === null ? 'picks a mission.' : 'draws cards.'}</p>`;
 
   const items = plays && phase !== 'over' ? game.won[me].filter((c) => MISSIONS[c].kind === 'item' && !game.used.includes(c)) : [];
   return html`<div class="felt">
-    <div class="stats">${stat('Round', `${game.round} of ${game.rounds}`)}</div>
+    <div class="stats">${stat('Round', `${game.round} of ${game.rounds}`)}${phase !== 'over' && steps(['Pick a mission', 'Draw or stop', 'Compare'], phase === 'reveal' ? 2 : turn?.mission === null ? 0 : 1)}</div>
     ${phase === 'over' && html`<div class="sheet center"><p class="result ${game.winner === self ? 'good' : ''}">${game.winner ? `${nameOf(players, game.winner)} wins!` : 'A draw!'}</p>
       <p>${game.reason === 'fame' ? `${nameOf(players, other(game, game.winner))} is too well known now.` : `${points(game.won[self], game.fame[self])} to ${points(game.won[rival], game.fame[rival])} points.`}</p></div>`}
     ${agent(rival)}
     <div class="kp-table">${game.row.map(column)}</div>
+    ${phase !== 'over' && html`<p class="hint center">Closest to 21 wins a mission. Over 21 loses it.</p>`}
     ${agent(self)}
     ${phase !== 'over' && html`<div class="sheet own ${mine ? 'my-turn' : ''}">${text}<div class="cta">${buttons}</div>
       ${plays && game.peeked[0] !== undefined && html`<p class="center hint">Your next cards: ${game.peeked.map(face).join(', ')}</p>`}

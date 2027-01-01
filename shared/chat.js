@@ -13,6 +13,8 @@ export const fill = (say) => (Array.isArray(say)
 
 const safe = (text) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
+const PHRASES = ['Well done!', 'Oh no!', 'One moment, please.', 'Your turn!', 'I am ready.', 'One more game?'];
+
 export function createChat({ button, bubble, send }) {
   let messages = []; // { n, id, name, text }
   let players = [];
@@ -20,6 +22,7 @@ export function createChat({ button, bubble, send }) {
   let seen = null; // number of the last message that was read
   let list = null; // the open list
   let timer = 0;
+  let quick = false; // show buttons with short messages
 
   button.innerHTML = `${iconSvg('chat')}<b hidden></b>`;
   const count = button.querySelector('b');
@@ -55,9 +58,12 @@ export function createChat({ button, bubble, send }) {
       if (text) send({ t: 'chat', text });
       field.value = '';
     });
+    const phrases = el('div', { className: 'phrases' }, ...PHRASES.map((text) =>
+      el('button', { type: 'button', textContent: text, onclick: () => send({ t: 'chat', text: tr(text) }) })));
+    phrases.hidden = !quick;
     bubble.hidden = true;
     seen = last();
-    const closed = modal({ title: 'Chat', body: el('div', { className: 'chat' }, list, form), actions: [], className: 'chat-modal' });
+    const closed = modal({ title: 'Chat', body: el('div', { className: 'chat' }, list, phrases, form), actions: [], className: 'chat-modal' });
     draw();
     await closed;
     list = null;
@@ -82,6 +88,7 @@ export function createChat({ button, bubble, send }) {
       }
       draw();
     },
+    quick(on) { quick = on; },
     show(on) { button.hidden = !on; if (!on) bubble.hidden = true; },
   };
 }

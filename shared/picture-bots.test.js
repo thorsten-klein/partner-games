@@ -3,22 +3,41 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { IDS, mean, run, share } from './bots-helper.js';
 import { hasArt } from './art.js';
-import { DREAMS } from './dreams.js';
+import { lookOf as dixit } from '../dixit/themes/index.js';
+import { lookOf as mysterium } from '../mysterium/themes/index.js';
 
 const next = (phase) => (view, id) => (view.phase === phase && id === IDS[0] ? { action: { t: 'next' } } : null);
 
-test('Dixit', (t) => run(t, 'dixit', {
-  counts: [3, 5], games: 12, human: next('show'), create: (r, players, random) => r.newGame({ players, pictures: DREAMS, random }),
-  note: (list) => `${mean(list, (s) => s.round)} rounds, winner ${mean(list, (s) => Math.max(...Object.values(s.points)))} points`,
-}));
-test('Mysterium', async (t) => {
+for (const theme of ['drawn', 'dreamland']) {
+  test(`Dixit, ${theme}`, async (t) => {
+    let [found, votes] = [0, 0];
+    const human = (view, id) => {
+      if (view.phase === 'show' && id === IDS[0]) {
+        const right = view.table.findIndex((c) => c.by === view.teller);
+        for (const vote of Object.values(view.votes)) { votes += 1; found += vote === right; }
+      }
+      return next('show')(view, id);
+    };
+    await run(t, 'dixit', {
+      counts: [3, 5], games: 12, human, create: (r, players, random) => r.newGame({ players, theme, pictures: dixit({ theme }).count, random }),
+      note: (list) => `${theme}: ${mean(list, (s) => s.round)} rounds, winner ${mean(list, (s) => Math.max(...Object.values(s.points)))} points`,
+    });
+    t.diagnostic(`${theme}: ${found} of ${votes} votes are right`);
+    assert.ok(found / votes > 0.4, 'better than guessing');
+  });
+}
+for (const theme of ['drawn', 'manor']) {
   for (const extra of [1, 4]) {
-    await run(t, 'mysterium', {
-      counts: [2, 4], games: 12, human: next('morning'), create: (r, players, random) => r.newGame({ ghost: players[0], players, pictures: DREAMS, extra, random }),
-      note: (list) => `${extra} more cards: ${share(list, (s) => s.won)} won, ${share(list, (s) => s.reason === 'time')} out of time`,
+    test(`Mysterium, ${theme}, ${extra} more cards`, async (t) => {
+      const { sizes, visions } = mysterium({ theme });
+      const all = await run(t, 'mysterium', {
+        counts: [2, 4], games: 12, human: next('morning'), create: (r, players, random) => r.newGame({ ghost: players[0], players, theme, sizes, pictures: visions, extra, random }),
+        note: (list) => `${theme}, ${extra} more cards: ${share(list, (s) => s.won)} won, ${share(list, (s) => s.reason === 'time')} out of time`,
+      });
+      if (extra === 1) assert.ok(Object.values(all).every((list) => list.filter((s) => s.won).length >= 5), 'they win often enough');
     });
   }
-});
+}
 test('Ultraviolet', async (t) => {
   for (const lang of ['en', 'de']) {
     await run(t, 'ultraviolet', {

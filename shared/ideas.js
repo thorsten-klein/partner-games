@@ -111,6 +111,9 @@ export function languageOf(words) {
   return count('de') > count('en') ? 'de' : 'en';
 }
 
+// Is this word in one of the lists?
+export const knows = (word) => { const key = plain(word); return names.has(key) || names.has(key.replace(/(s|en|e|n)$/, '')) || LIST.some((idea) => [idea.en, idea.de].some((n) => n && plain(n) === key)); };
+
 // The best match between a free text and some words.
 export function fit(text, words) {
   const parts = String(text).split(/[^\p{L}]+/u).filter((w) => w.length > 2);

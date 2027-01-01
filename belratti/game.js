@@ -1,4 +1,4 @@
-import { dots, html, json, mountScreen, nameOf, stat, who } from '../shared/screen.js';
+import { dots, html, json, mountScreen, nameOf, stat, steps, who } from '../shared/screen.js';
 import { PAINTINGS, painting } from './paintings.js';
 import { ASK, JOKERS, act, newGame, removePlayer, viewFor } from './rules.js';
 
@@ -6,11 +6,18 @@ export { act, removePlayer, viewFor };
 export const options = [
   { name: 'mode', label: 'Game', choices: [['normal', 'Normal'], ['master', 'Masterpieces, 5 rounds, hard']] },
   { name: 'fakes', label: 'Fakes each round', choices: [[4, '4'], [3, '3, easier'], [5, '5, harder']] },
-  { name: 'limit', label: 'The game ends after', choices: [[6, '6 fakes in the museum'], [4, '4 fakes, short'], [8, '8 fakes, easier']] }];
+  { name: 'limit', live: (game, value) => { if (game.master || value <= game.belratti) return false; game.limit = Number(value); }, label: 'The game ends after', choices: [[6, '6 fakes in the museum'], [4, '4 fakes, short'], [8, '8 fakes, easier']] }];
 export const create = ({ options: { limit, mode, fakes }, players }) => newGame({ players, pictures: PAINTINGS, master: mode === 'master', fakes: Number(fakes ?? 4), limit: Number(limit ?? 6) });
 export const isOver = (game) => game.phase === 'over';
 export const plays = (game, id) => game.players.includes(id);
 export const tag = (game, id) => (game.phase === 'over' ? '' : { director: 'Museum', painter: 'Painter' }[game.roles[id]] ?? '');
+
+export const story = (game) => game.phase === 'show' && { id: game.round, count: game.count, good: game.result.good, fakes: game.result.fakes };
+export const tell = ({ id, count, good, fakes }) => html`<small>${`Round ${id}`}</small> <b class="${good === count ? 'good' : ''}">${good} of ${count} pictures are right.</b> ${fakes ? `Belratti sneaked in ${fakes}.` : 'No fakes!'}`;
+
+export { extras } from './extras.js';
+export const risky = ['give', 'decide']; // moves that cannot be changed later
+export const waits = (game, id) => (['ask', 'judge'].includes(game.phase) && game.roles[id] === 'director') || (game.phase === 'paint' && game.roles[id] === 'painter');
 
 export const rules = `
   <p>Together you fill a museum. But the forger Belratti sneaks in his fakes. Find them!</p>
@@ -41,8 +48,8 @@ function render({ me, players, game }, local) {
 
   const themes = html`<div class="be-themes">${game.themes.map((card, i) => html`<div class="be-theme t${i}"><b>${i ? 'Theme B' : 'Theme A'}</b>${painting(card)}</div>`)}</div>`;
 
-  const jokers = html`<div class="be-jokers">${Object.entries(JOKERS).map(([name, j]) => html`<button class="be-joker ${game.used.includes(name) ? 'used' : ''} ${playing === name ? 'chosen' : ''}" ${can(name) ? '' : 'disabled'}
-    data-set="${json({ joker: name })}" aria-label="${j.name}">${j.icon}<small>${j.number}</small></button>`)}</div>`;
+  const jokers = html`<p class="hint center">Jokers. Each one works once.</p><div class="be-jokers">${Object.entries(JOKERS).map(([name, j]) => html`<button class="be-joker ${game.used.includes(name) ? 'used' : ''} ${playing === name ? 'chosen' : ''}" ${can(name) ? '' : 'disabled'}
+    data-set="${json({ joker: name })}" aria-label="${j.name}">${j.icon}<em>${j.name}</em><small>${j.number}</small></button>`)}</div>`;
   const jokerBox = playing && html`<div class="be-play"><p class="center"><b>${JOKERS[playing].icon} ${JOKERS[playing].name}:</b> ${JOKERS[playing].text}</p>
     <div class="cta">${playing === 'themes' ? [[[0], 'Only A'], [[1], 'Only B'], [[0, 1], 'Both']].map(([which, label]) => send({ t: 'joker', name: 'themes', which }, label))
     : playing === 'count' ? [[-1, `Only ${count - 1}`], [1, `${count + 1} pictures`]].map(([by, label]) => send({ t: 'joker', name: 'count', by }, label))
@@ -100,10 +107,11 @@ function render({ me, players, game }, local) {
   }
 
   return html`<div class="felt wide-felt">
-    <div class="stats">${stat('Round', game.round)}${stat('Points', `${game.team} of ${game.goal}`)}${dots('Belratti', Math.min(game.belratti, game.limit), game.limit, '#e5484d')}</div>
-    <div class="own side-bar">${phase !== 'over' && html`${themes}<div class="sheet ${active ? 'my-turn' : ''}">${task}${jokerBox}</div>${jokers}`}${phase === 'over' && task}</div>
+    <div class="stats">${stat('Round', game.round)}${stat('Points', `${game.team} of ${game.goal}`)}${dots('Belratti', Math.min(game.belratti, game.limit), game.limit, '#e5484d')}
+      ${phase !== 'over' && steps(['Number', 'Paint', 'Real or fake?', 'Result'], ['ask', 'paint', 'judge', 'show'].indexOf(phase))}</div>
+    <div class="own side-bar ${phase === 'judge' && role === 'director' ? 'judging' : ''}">${phase !== 'over' && html`${themes}<div class="sheet ${active ? 'my-turn' : ''}">${task}${jokerBox}</div>${jokers}`}${phase === 'over' && task}</div>
     ${table}
-    <div class="row center">${game.players.map((id) => html`<span class="stat">${who(players, id)} ${game.roles[id] === 'painter' ? ':palette:' : ':bank:'}${phase === 'paint' && game.placed[id] ? ` ${game.placed[id]}` : ''}</span>`)}</div>
+    <div class="row center">${game.players.map((id) => html`<span class="stat">${who(players, id)} ${game.roles[id] === 'painter' ? ':palette: Painter' : ':bank: Museum'}${phase === 'paint' && game.placed[id] ? ` ${game.placed[id]}` : ''}</span>`)}</div>
   </div>`;
 }
 

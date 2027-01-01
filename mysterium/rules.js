@@ -16,16 +16,16 @@ export const CARDS = [
 // More cards on the table make it harder.
 export const LEVELS = [['1', 'Easy'], ['2', 'Normal'], ['4', 'Hard']];
 
-export function newGame({ ghost, players, pictures, own = false, extra = 2, random = Math.random }) {
+export function newGame({ ghost, players, pictures, own = false, theme = null, sizes = CARDS.map((list) => list.length), extra = 2, random = Math.random }) {
   const seers = players.filter((id) => id !== ghost);
   // A single seer plays two cases.
   const owners = seers.length === 1 ? [seers[0], seers[0]] : seers;
   const size = owners.length + extra;
-  const rows = CARDS.map((list) => shuffle(list.map((_, i) => i), random).slice(0, size));
+  const rows = sizes.map((count) => shuffle(Array.from({ length: count }, (_, i) => i), random).slice(0, size));
   const answers = rows.map((row) => shuffle(row, random));
   const deck = shuffle(Array.from({ length: pictures }, (_, i) => i), random);
   return {
-    ghost, own, rows, deck, trash: [],
+    ghost, own, theme, rows, deck, trash: [],
     hand: deck.splice(0, HAND),
     swaps: 3, // times the ghost can change the whole hand
     // `step` counts what is found: person, place, item.

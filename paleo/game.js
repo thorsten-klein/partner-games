@@ -1,4 +1,4 @@
-import { dots, html, json, mountScreen, nameOf, stat, who } from '../shared/screen.js';
+import { dots, html, json, mountScreen, nameOf, stat, steps, who } from '../shared/screen.js';
 import { BACKS, CARDS, MODULES, PEOPLE, SKILLS, STUFF, TOOLS } from './cards.js';
 import { GOAL, LEVELS, act, blocked, canPayBill, helpersOf, newGame, people, removePlayer, strength, viewFor } from './rules.js';
 
@@ -21,6 +21,9 @@ function leave(game, id, players) {
 export const nextOptions = (game, options) => (game.won ? { ...options, level: String(Math.min(4, Number(options.level ?? 1) + 1)) } : options);
 export const nextLabel = (game) => (game.won ? 'Next story' : 'Try again');
 
+export { extras } from './extras.js';
+export const risky = ['pick', 'sleep']; // moves that cannot be changed later
+
 export const rules = `
   <p>You are a tribe in the Stone Age. Collect five pictures :hand: for your cave. With five skulls :skull: you lose. Talk about everything!</p>
   <p><b>By day</b> all play at the same time.</p>
@@ -38,6 +41,20 @@ export const rules = `
 const list = (part, names) => Object.entries(part ?? {}).filter(([, n]) => n).map(([key, n]) => html`<span class="pa-chip">${n > 1 ? n : ''}${names[key][1]}</span>`);
 const GAIN = { ...STUFF, paint: ['Picture', ':hand:'], person: ['Person', ':person:'], dream: ['Dream', ':thought:'], idea: ['Idea', ':idea:'], heal: ['Heal', ':healed:'], craft: ['Make tools', ':tools:'] };
 const hearts = ({ kind, wounds }) => ':love:'.repeat(PEOPLE[kind].hearts - wounds) + ':wound:'.repeat(wounds);
+
+const newsLine = (n, players) => {
+  const card = CARDS[n.card];
+  const name = nameOf(players, n.id);
+  if (n.charm) return html`${name}: :amulet: ${card.name}`;
+  if (n.skip) return html`${name}: ${card.icon} ${card.name}, no action`;
+  const o = card.options[n.option];
+  const got = Object.entries(o.gain ?? {}).map(([k, c]) => `${c > 1 ? c : ''}${GAIN[k][1]}`).join(' ');
+  const wounds = n.wounds + (o.lose?.wound ?? 0);
+  const all = [got, ':wound:'.repeat(wounds), n.idea && TOOLS[n.idea].icon].filter(Boolean).join(' ');
+  return html`${name}: ${card.icon} ${card.name}${all && html` :arrow: ${all}`}`;
+};
+export const story = (game) => game.news.length > 0 && { day: game.day, what: game.news.at(-1) };
+export const tell = ({ day, what }, players) => html`<small>${`Day ${day}`}</small> ${newsLine(what, players)}`;
 
 function render({ me, players, game }, local) {
   const { phase, table } = game;
@@ -118,17 +135,6 @@ function render({ me, players, game }, local) {
       ${!open && plays && html`<div class="cta">${send({ t: 'morning' }, 'Next morning', 'primary')}</div>`}`;
   }
 
-  const newsLine = (n) => {
-    const card = CARDS[n.card];
-    const name = nameOf(players, n.id);
-    if (n.charm) return `${name}: :amulet: ${card.name}`;
-    if (n.skip) return `${name}: ${card.icon} ${card.name}, no action`;
-    const o = card.options[n.option];
-    const got = Object.entries(o.gain ?? {}).map(([k, c]) => `${c > 1 ? c : ''}${GAIN[k][1]}`).join(' ');
-    const wounds = n.wounds + (o.lose?.wound ?? 0);
-    return `${name}: ${card.icon} ${got}${wounds ? ` ${':wound:'.repeat(wounds)}` : ''}${n.idea ? ` ${TOOLS[n.idea].icon}` : ''}`;
-  };
-
   const friend = (id) => {
     const s = table[id];
     const state = !game.decks[id] && !s ? 'Sleeps :sleep:' : phase === 'pick' ? (s ? 'Ready' : 'Picks …') : s?.done ? 'Done' : s?.help ? `Helps ${nameOf(players, s.help)}` : '';
@@ -137,14 +143,16 @@ function render({ me, players, game }, local) {
   };
 
   return html`<div class="felt wide-felt">
-    <div class="stats">${stat('Day', game.day)}${dots(':hand:', game.paint, GOAL, '#e07b2e')}${dots(':skull:', game.skulls, GOAL, '#e5484d')}</div>
-    <div class="pa-camp">${Object.entries(game.camp).map(([s, n]) => html`<span aria-label="${STUFF[s][0]}">${STUFF[s][1]} <b>${n}</b></span>`)}<span aria-label="People">:person: <b>${people(game)}</b></span></div>
+    <div class="stats">${stat('Day', game.day)}${dots('Win :hand:', game.paint, GOAL, '#e07b2e')}${dots('Lose :skull:', game.skulls, GOAL, '#e5484d')}
+      ${phase !== 'over' && steps(['Pick a card', 'Act', 'Night'], ['pick', 'face', 'night'].indexOf(phase))}</div>
+    <div class="pa-camp">${Object.entries(game.camp).map(([s, n]) => html`<span>${STUFF[s][1]} <b>${n}</b><small>${STUFF[s][0]}</small></span>`)}<span>:person: <b>${people(game)}</b><small>People</small></span></div>
+    ${phase !== 'over' && html`<p class="hint center">${`Tonight each person eats 1 food: ${people(game)} needed.`}</p>`}
     ${phase === 'over' && html`<div class="sheet center"><p class="result ${game.won ? 'good' : 'bad'}">${game.won ? 'The cave tells your story!' : 'The tribe is lost.'}</p><p>${game.paint} pictures, ${game.skulls} skulls, ${game.day} days.</p></div>`}
     ${plays && html`<div class="own side-bar">${task && html`<div class="sheet ${phase === 'pick' && !seat ? 'my-turn' : ''}">${task}</div>`}
       <div class="seat"><header>Your group</header>${group(me, tap)}<div class="pa-tools">${tools(me)}</div></div></div>`}
-    ${game.news.length > 0 && html`<p class="news center">${game.news.slice(-3).map((n) => html`<span>${newsLine(n)}</span><br>`)}</p>`}
+    ${game.news.length > 0 && html`<p class="news center">${game.news.slice(-3).map((n) => html`<span>${newsLine(n, players)}</span><br>`)}</p>`}
     ${game.players.filter((id) => id !== me).map(friend)}
-    <p class="hint center">${game.modules.map((m) => html`${MODULES[m].icon} ${MODULES[m].name}: ${MODULES[m].text} `)}</p>
+    <ul class="pa-stories">${game.modules.map((m) => html`<li><span>${MODULES[m].icon}</span><p><b>${MODULES[m].name}</b><br>${MODULES[m].text}</p></li>`)}</ul>
   </div>`;
 }
 

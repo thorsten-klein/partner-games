@@ -1,18 +1,25 @@
-import { html, json, mountScreen, nameOf, plain, stat, who } from '../shared/screen.js';
-import { DREAMS, dream } from '../shared/dreams.js';
-import { ownPicture } from '../shared/pack.js';
+import { html, json, mountScreen, nameOf, plain, stat, steps, who } from '../shared/screen.js';
+import { choices, lookOf } from './themes/index.js';
 import { act, newGame, removePlayer, viewFor } from './rules.js';
 
 export { act, removePlayer, viewFor };
 export const pack = 'dixit'; // the host can load own pictures
-export const options = [{ name: 'pictures', label: 'Pictures', choices: [['ours', 'Our dreams'], ['own', 'My own pictures']] },
-  { name: 'goal', label: 'Points to win', choices: [[30, '30'], [15, '15, short'], [45, '45, long']] }];
+export const options = [{ name: 'pictures', label: 'Pictures', choices },
+  { name: 'goal', live: (game, value) => { game.goal = Number(value); }, label: 'Points to win', choices: [[30, '30'], [15, '15, short'], [45, '45, long']] }];
 export const create = ({ options: { goal, pictures }, players, packSize }) =>
-  newGame({ players, own: pictures === 'own', pictures: pictures === 'own' ? packSize : DREAMS, goal: Number(goal ?? 30) });
+  newGame({ players, own: pictures === 'own', theme: pictures, pictures: pictures === 'own' ? packSize : lookOf({ theme: pictures }).count, goal: Number(goal ?? 30) });
 export const isOver = (game) => game.phase === 'over';
 export const plays = (game, id) => game.players.includes(id);
 export const tag = (game, id) => (id === game.teller && game.phase !== 'over' ? 'Teller' : '');
 export const decided = (game, id) => (['hide', 'vote'].includes(game.phase) && game.players.includes(id) && id !== game.teller ? game.done.includes(id) : null);
+
+export const story = (game) => game.phase === 'show' && { id: game.round, clue: game.clue, teller: game.teller, own: game.own, theme: game.theme, card: game.table.find((c) => c.by === game.teller)?.card, gained: game.gained };
+export const tell = ({ clue, teller, card, own, theme, gained }, players) => html`<div class="told"><span class="tiny-dream">${lookOf({ own, theme }).picture(card)}</span><div><b>“${plain(clue)}”</b> ${nameOf(players, teller)}
+  ${Object.entries(gained).filter(([, n]) => n > 0).map(([id, n]) => html`<div class="good">${nameOf(players, id)} +${n}</div>`)}</div></div>`;
+
+export { extras } from './extras.js';
+export const risky = ['tell', 'hide', 'vote']; // moves that cannot be changed later
+export const waits = (game, id) => game.phase === 'tell' && id === game.teller;
 
 export const rules = `
   <p>Tell a tiny story to a dream picture. Not too clear, not too strange.</p>
@@ -22,16 +29,17 @@ export const rules = `
     <li>The pictures are mixed. All others vote: which one is from the teller?</li>
   </ol>
   <p><b>Points:</b> if some, but not all, find the picture, the teller and the finders get 3. If all or nobody find it, the teller gets nothing and all others get 2. Each vote for your own picture gives you 1.</p>
-  <p>The pictures are our own.</p>`;
+  <p>The pictures are our own. The painted ones are made with AI.</p>`;
 
 function render({ me, players, game }, local) {
   const { phase, hand } = game;
-  const picture = game.own ? ownPicture : dream;
+  const { picture } = lookOf(game);
   const teller = me === game.teller;
   const tellerName = nameOf(players, game.teller);
   const others = game.players.filter((id) => id !== game.teller);
-  const points = html`<div class="row center">${[...game.players].sort((a, b) => game.points[b] - game.points[a]).map((id) =>
-    html`<span class="stat">${who(players, id)} <b>${game.points[id]}</b>${game.gained[id] ? html` <span class="good">+${game.gained[id]}</span>` : ''}</span>`)}</div>`;
+  // A race to the goal.
+  const points = html`<div class="race">${[...game.players].sort((a, b) => game.points[b] - game.points[a]).map((id) =>
+    html`<div>${who(players, id)}<span class="track" aria-hidden="true"><i style="width:${Math.min(100, (game.points[id] / game.goal) * 100)}%"></i></span><b>${game.points[id]}</b>${game.gained[id] ? html`<span class="good">+${game.gained[id]}</span>` : html`<span></span>`}</div>`)}</div>`;
   const waiting = html`<div class="row center">${others.map((id) => html`<span class="stat">${who(players, id)}</span>`)}</div>`;
   const picked = hand?.includes(local.card) ? local.card : null;
   const cards = (active) => html`<div class="dreams">${hand?.map((card) => html`<button class="dream-card ${card === picked ? 'chosen' : ''}" ${active ? '' : 'disabled'}
@@ -70,7 +78,7 @@ function render({ me, players, game }, local) {
       ${voting ? html`<div class="dock cta"><button class="primary" ${choice === undefined ? 'disabled' : ''} data-send="${json({ t: 'vote', i: choice })}">${choice === undefined ? 'Tap a picture' : 'Vote'}</button></div>`
       : show ? hand && html`<div class="dock cta"><button class="primary" data-send='{"t":"next"}'>Next round</button></div>` : waiting}`;
   }
-  return html`<div class="felt wide-felt"><div class="stats">${stat('Round', game.round)}${stat('Points to win', game.goal)}</div>${body}${phase === 'show' || phase === 'tell' ? points : ''}</div>`;
+  return html`<div class="felt wide-felt"><div class="stats">${stat('Round', game.round)}${stat('Points to win', game.goal)}${phase !== 'over' && steps(['Story', 'Add pictures', 'Vote', 'Points'], ['tell', 'hide', 'vote', 'show'].indexOf(phase))}</div>${body}${phase === 'show' || phase === 'tell' ? points : ''}</div>`;
 }
 
 export const mount = (root, { send }) => mountScreen(root, { send, render, keyOf: (g) => `${g.round}${g.phase}${g.given}` });

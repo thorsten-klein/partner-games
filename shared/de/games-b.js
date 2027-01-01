@@ -621,7 +621,7 @@ Each hour the ghost sends every seer one or more pictures. A color, a shape or a
 Seers may talk about everything. Then each one picks a card. => Seher dürfen über alles reden. Dann wählt jeder eine Karte.
 Right? Then look for the next part. Wrong? You keep the pictures and get more in the next hour. => Richtig? Dann such den nächsten Teil. Falsch? Du behältst die Bilder und bekommst in der nächsten Stunde mehr.
 You have {0} hours to solve all cases. Then comes the last vision: the ghost picks the real case and sends three pictures to all. More than half of the seers must vote for it. => Ihr habt {0} Stunden für alle Fälle. Dann kommt die letzte Vision: Der Geist wählt den wahren Fall und schickt allen drei Bilder. Mehr als die Hälfte der Seher muss dafür stimmen.
-The ghost can change the whole hand three times. Pictures and cards are our own. => Der Geist kann dreimal die ganze Hand tauschen. Bilder und Karten sind unsere eigenen.
+The ghost can change the whole hand three times. Pictures and cards are our own. The painted ones are made with AI. => Der Geist kann dreimal die ganze Hand tauschen. Bilder und Karten sind unsere eigenen. Die gemalten sind mit KI gemacht.
 case {0} => Fall {0}
 Case {0} => Fall {0}
 New hand ({0} left) => Neue Hand (noch {0})
@@ -721,7 +721,7 @@ You land a plane together. There are 7 rounds. Talk before each roll. Then be si
 Both roll four dice in secret. You take turns and place one die each time. => Beide würfeln heimlich vier Würfel. Abwechselnd legt ihr je einen Würfel.
 <b>Each round</b> both must place one die on the axis and one on the engines. => <b>In jeder Runde</b> müssen beide einen Würfel auf die Achse und einen auf die Triebwerke legen.
 <b>Axis:</b> the difference tilts the plane to the higher die. At 3 you crash. It stays tilted for the next round. => <b>Achse:</b> Der Unterschied kippt das Flugzeug zum höheren Würfel. Bei 3 stürzt ihr ab. Es bleibt für die nächste Runde gekippt.
-<b>Engines:</b> the sum is your speed. Up to the blue mark you stay. Up to the orange mark you fly 1 space. Above it 2 spaces. => <b>Triebwerke:</b> Die Summe ist euer Tempo. Bis zur blauen Marke bleibt ihr stehen. Bis zur orangen fliegt ihr 1 Feld. Darüber 2 Felder.
+<b>Engines:</b> the sum is your speed. Gray: you stay. Blue: you fly 1 space. Orange: 2 spaces. => <b>Triebwerke:</b> Die Summe ist euer Tempo. Grau: Ihr bleibt stehen. Blau: Ihr fliegt 1 Feld. Orange: 2 Felder.
 <b>Radio:</b> removes one plane. A 1 means your space, a 2 the next one, and so on. Never fly out of a space that still has a plane. => <b>Funk:</b> Entfernt ein Flugzeug. Eine 1 meint euer Feld, eine 2 das nächste, und so weiter. Verlasst nie ein Feld, auf dem noch ein Flugzeug ist.
 <b>Gear</b> (pilot) and <b>flaps</b> (copilot) must all be open to land. Each one moves a speed mark. => <b>Fahrwerk</b> (Pilot) und <b>Klappen</b> (Copilot) müssen zur Landung alle offen sein. Jedes verschiebt eine Tempomarke.
 <b>Brakes</b> (pilot): 2, 4, 6, in this order. => <b>Bremsen</b> (Pilot): 2, 4, 6, in dieser Reihenfolge.

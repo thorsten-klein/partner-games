@@ -10,17 +10,19 @@ export const touches = (card, kind, value) => card[kind] === value || (kind === 
 export const narrow = (card, kind, value, hit) =>
   card[`${kind}s`].filter((v) => (v === value || (kind === 'color' && v === 'rainbow')) === hit);
 
-export function newGame({ players, fuses = MAX_FUSES, rainbow = false, random = Math.random }) {
+export function newGame({ players, fuses = MAX_FUSES, rainbow = false, memory = 'full', notes = 'text', random = Math.random }) {
   const all = rainbow ? [...COLORS, 'rainbow'] : COLORS;
   const cards = all.flatMap((color) => Object.entries(COPIES)
     .flatMap(([number, copies]) => Array.from({ length: copies }, () => ({ color, number: Number(number) }))));
   // `colors` and `numbers` hold what the card can still be for its owner.
   const deck = shuffle(cards, random).map((card, id) =>
-    ({ id, ...card, colors: [...all], numbers: [1, 2, 3, 4, 5], hinted: false }));
+    ({ id, ...card, colors: [...all], numbers: [1, 2, 3, 4, 5], hinted: false, clues: [] }));
   const size = players.length > 3 ? 4 : 5;
   return {
     players,
     colors: all,
+    memory, // full or clues: how much the screen shows
+    notes, // text, color or none
     hands: Object.fromEntries(players.map((id) => [id, deck.splice(0, size)])),
     deck,
     fires: Object.fromEntries(all.map((c) => [c, 0])),
@@ -60,7 +62,10 @@ export function act(state, player, action) {
     if (!hits.length) return 'A clue must fit at least one card.';
     for (const card of state.hands[to]) {
       const hit = touches(card, kind, value);
-      if (hit) card.hinted = true;
+      if (hit) {
+        card.hinted = true;
+        card.clues = [...(card.clues ?? []), { by: player, kind, value, turn: state.turns }];
+      }
       card[`${kind}s`] = narrow(card, kind, value, hit);
     }
     state.clues -= 1;
@@ -96,7 +101,7 @@ export function act(state, player, action) {
 
 export function viewFor(state, player) {
   const { deck, hands, ...open } = state;
-  const hide = ({ id, colors, numbers, hinted }) => ({ id, colors, numbers, hinted });
+  const hide = ({ id, colors, numbers, hinted, clues }) => ({ id, colors, numbers, hinted, clues });
   return {
     ...open,
     deck: deck.length,

@@ -2,6 +2,7 @@
 import { tr, translatePage } from '../shared/lang.js';
 import { chooseDecider } from '../shared/decider.js';
 import { HOST } from '../shared/agree.js';
+import { html, plain } from '../shared/screen.js';
 import { modal } from '../shared/ui.js';
 import { LANGUAGES, WORDS, homeLanguage } from '../shared/words.js';
 import { MODES, START_TILES, act, checkClue, guessers, missing, newGame, viewFor } from './rules.js';
@@ -11,6 +12,10 @@ export { act, viewFor };
 export const isOver = (game) => game.phase === 'over';
 export const tag = (game, id) => (id === game.guide ? 'Guide' : '');
 export const decided = (game, id) => (game.phase === 'place' && guessers(game).includes(id) ? Boolean(game.marks[id]) : null);
+
+export const notes = (game) => (isOver(game) ? null : 'text');
+export const story = (game) => game.last && { id: game.last.key, word: game.words[game.last.key], type: game.last.type };
+export const tell = ({ word, type }) => html`<b>${plain(word)}</b> ${NAMES[type]}`;
 
 export const options = [
   { name: 'guide', label: 'Who is the guide?', choices: 'players' },
@@ -41,7 +46,7 @@ export function removePlayer(game, id, players) {
   return true;
 }
 
-const EFFECTS = {
+export const EFFECTS = {
   treasure: 'Bring it to the exit.',
   water: 'Refill your tiles up to the water limit.',
   trap: 'Lose one tile. The water limit drops by one.',
@@ -71,6 +76,10 @@ const legend = Object.entries(EFFECTS)
   .map(([type, text]) => `<li>${icon(type).outerHTML}<span><b>${NAMES[type]}.</b> ${text}</span></li>`)
   .join('');
 
+export { extras } from './extras.js';
+export const risky = ['explore']; // moves that cannot be changed later
+export const waits = (game, id) => game.phase === 'clue' && id === game.guide;
+
 export const rules = `
   <p>Get at least one treasure. Then leave by the exit before your tiles run out.</p>
   <ol>
@@ -84,8 +93,10 @@ export const rules = `
 
 const SCREEN = `
   <section id="tracker" aria-label="Progress"></section>
+  <ol id="steps" class="steps" aria-label="Steps of a round"><li>Clue</li><li>Pick a space</li><li>Explore</li></ol>
   <svg id="board" aria-label="Island"></svg>
   <section id="panel" class="sheet">
+    <p id="goal" class="hint"></p>
     <p id="news" role="status"></p>
     <p id="task"></p>
     <form id="clue-form" class="send" hidden>
@@ -139,6 +150,12 @@ export function mount(root, { send }) {
     const open = placing && myKey ? missing(game, myKey) : [];
 
     renderTracker(game);
+    $('steps').hidden = isOver;
+    const step = game.phase === 'clue' ? 0 : open.length || !Object.keys(game.marks).length ? 1 : 2;
+    [...$('steps').children].forEach((node, i) => { node.className = i === step ? 'now' : i < step ? 'past' : ''; });
+    $('goal').hidden = isOver;
+    $('goal').textContent = tr(game.found.curse > game.found.amulet ? 'Goal: the amulet, then the exit.'
+      : game.found.treasure ? 'Goal: the exit, or one more treasure.' : 'Goal: a treasure, then the exit.');
     const marks = {};
     for (const [id, key] of Object.entries(game.marks)) (marks[key] ??= []).push(id);
     drawBoard($('board'), game, {

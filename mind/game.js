@@ -1,19 +1,25 @@
-import { dots, html, json, mountScreen, nameOf, stat, who } from '../shared/screen.js';
-import { act, newGame, viewFor } from './rules.js';
+import { bigCount, flash, withClock } from '../shared/clock.js';
+import { html, icons, json, mountScreen, nameOf, stat, steps, who } from '../shared/screen.js';
+import { el, modal } from '../shared/ui.js';
+import { REWARDS, act, newGame, viewFor } from './rules.js';
 
 export { act, viewFor };
 export const options = [
   { name: 'lives', label: 'Extra lives', choices: [[0, 'None'], [1, '1'], [3, '3']] },
   { name: 'blind', label: 'Cards on the pile', choices: [[0, 'Open'], [1, 'Face down, harder']] }];
-export const create = ({ options: { lives, blind }, players }) => newGame({ players, blind: Number(blind ?? 0) === 1, extraLives: Number(lives ?? 0) });
+export const create = ({ options: { lives, blind }, players }) => newGame({ players, count: 3000, blind: Number(blind ?? 0) === 1, extraLives: Number(lives ?? 0) });
 export const isOver = (game) => game.phase === 'over';
 export const decided = (game, id) => (game.phase === 'ready' && game.players.includes(id) ? game.ready.includes(id) : null);
 export const plays = (game, id) => game.players.includes(id);
+
+export { extras } from './extras.js';
+export const realtime = true;
 
 export const rules = `
   <p>Play all cards in rising order, from 1 to 100. But nobody may talk or give signs.</p>
   <ol>
     <li>In level 1 each player has one card. In level 2 two cards, and so on.</li>
+    <li>When all are ready, a clock counts down: 3, 2, 1. Then you all start together.</li>
     <li>There are no turns. Play your lowest card when you feel it is time.</li>
     <li>Was there a lower card in another hand? Then the team loses a life, and all lower cards go away.</li>
     <li>A star helps: if all agree, everyone puts away their lowest card.</li>
@@ -33,9 +39,24 @@ function news({ news: n, players: ids, level }, players) {
   </div>`;
 }
 
+// Who played what: this level first, then the level before.
+function history({ players, game }) {
+  const gone = (cards) => cards.map((c) => `${c.card} (${nameOf(players, c.player)})`).join(', ');
+  const rounds = game.log.filter((round) => round.moves.length).reverse();
+  return rounds.map(({ level, moves }) => html`<h3>${`Level ${level}`}</h3>
+    <ol class="mind-log">${moves.map((m, i) => {
+      const late = m.card && moves.slice(0, i).some((before) => before.card > m.card); // only with cards face down
+      return html`<li class="${m.type === 'miss' || late ? 'bad' : ''}">
+      ${m.type === 'star' ? html`<b>:goldstar: Star used</b>` : html`<span class="card small">${m.card ?? '?'}</span>${who(players, m.by)}`}
+      ${m.type === 'miss' && html`<p>${`Too early. Gone: ${gone(m.cards)}`}</p>`}${late && html`<p>Too late</p>`}
+      ${m.type === 'star' && html`<p>${`Gone: ${gone(m.cards)}`}</p>`}</li>`;
+    })}</ol>`);
+}
+
 function render({ me, players, game }) {
   const { hand, pile, phase, counts } = game;
   const inGame = game.players.includes(me);
+  const played = game.log.some((round) => round.moves.length);
   const top = pile.length ? pile.at(-1) ?? '?' : null;
   const others = html`<div class="row center">${game.players.filter((id) => id !== me).map((id) => html`
     <div class="seat mind-seat">${who(players, id)}
@@ -47,19 +68,25 @@ function render({ me, players, game }) {
   if (phase === 'over') {
     return html`<div class="felt"><div class="stats">${stat('Level', `${game.level} of ${game.levels}`)}</div>
       ${news(game, players)}
-      <p class="result center ${game.won ? 'good' : 'bad'}">${game.won ? 'You are one mind. You win!' : `The end, in level ${game.level}.`}</p></div>`;
+      <p class="result center ${game.won ? 'good' : 'bad'}">${game.won ? 'You are one mind. You win!' : `The end, in level ${game.level}.`}</p>
+      ${played && html`<div class="sheet">${history({ players, game })}</div>`}</div>`;
   }
   return html`<div class="felt">
     <div class="stats">
       ${stat('Level', `${game.level} of ${game.levels}`)}
-      ${dots('Lives', game.lives, Math.max(game.lives, game.players.length), '#e5484d')}
-      ${dots('Stars', game.stars, Math.max(game.stars, 1), 'var(--sun)')}
+      ${icons('Lives', ':love:', game.lives, game.players.length)}
+      ${icons('Stars', ':goldstar:', game.stars, 1)}
+      ${steps(['Look at your cards', 'Play from low to high'], phase === 'play' ? 1 : 0)}
     </div>
+    <ol class="levels" aria-label="Levels">${Array.from({ length: game.levels }, (_, i) => i + 1).map((n) => html`<li class="${n === game.level ? 'now' : n < game.level ? 'past' : ''}">${n}${REWARDS[n] && html`<small>${REWARDS[n] === 'star' ? ':goldstar:' : ':love:'}</small>`}</li>`)}</ol>
+    ${phase === 'count' && bigCount(game.left)}
     ${others}
-    <div class="mind-pile">
+    <button class="mind-pile" data-history ${played ? '' : 'disabled'} aria-label="Who played what?">
       ${pile.slice(-4, -1).map((card, i, all) => html`<span class="card under" style="--i:${all.length - i}">${card ?? ''}</span>`)}
       <span class="card top ${top ? 'landed' : 'empty'}">${top ?? ''}</span>
-    </div>
+      ${played && html`<small>${game.log.at(-1).moves.length ? 'Who played what?' : 'Show the last round'}</small>`}
+    </button>
+    <div class="number-line" aria-hidden="true"><small>1</small><div>${pile.filter(Boolean).map((n) => html`<i style="left:${n}%"></i>`)}${Number(top) ? html`<b style="width:${top}%"></b>` : ''}${inGame && hand.map((n) => html`<i class="mine" style="left:${n}%"></i>`)}</div><small>100</small></div>
     ${news(game, players)}
     ${inGame && html`<div class="sheet own">
       ${phase === 'ready' ? html`
@@ -69,13 +96,32 @@ function render({ me, players, game }) {
           ${game.ready.includes(me) ? 'Wait for the others…' : 'I am ready'}</button></div>`
       : html`
         <div class="row center">${hand.slice(1).map((card) => html`<span class="card small dull">${card}</span>`)}</div>
-        ${hand.length ? html`<button class="mind-play" data-send="${json({ t: 'play' })}"><small>Play</small>${hand[0]}</button>`
+        ${hand.length ? html`<button class="mind-play" data-send="${json({ t: 'play' })}" ${phase === 'play' ? '' : 'disabled'}><small>Play</small>${hand[0]}</button>`
         : html`<p class="center">You are out of cards. Trust the others.</p>`}
-        ${game.stars > 0 && html`<div class="cta"><button data-send="${json({ t: 'star' })}" aria-pressed="${game.votes.includes(me)}">
+        ${game.stars > 0 && html`<div class="cta"><button data-send="${json({ t: 'star' })}" aria-pressed="${game.votes.includes(me)}" ${phase === 'play' ? '' : 'disabled'}>
           ${game.votes.length ? `Use a star? ${game.votes.length} of ${game.players.length} agree` : 'Ask for a star'}</button></div>`}`}
     </div>`}
   </div>`;
 }
 
-export const mount = (root, { send }) =>
-  mountScreen(root, { send, render, keyOf: (g) => `${g.level}${g.phase}` });
+export function mount(root, { send }) {
+  const screen = withClock(root, send, mountScreen(root, { send, render, keyOf: (g) => `${g.level}${g.phase}` }));
+  let view = null;
+  const open = (e) => {
+    if (!e.target.closest('[data-history]')) return;
+    const body = el('div');
+    body.innerHTML = history(view).map((part) => part.text).join('');
+    for (const node of body.querySelectorAll('[data-who]')) delete node.dataset.who; // nobody is waiting here
+    modal({ title: 'Who played what?', body, actions: [] });
+  };
+  root.addEventListener('click', open);
+  return {
+    ...screen,
+    update(next) {
+      if (view?.game.phase === 'count' && next.game.phase === 'play') flash('Go!');
+      view = next;
+      screen.update(next);
+    },
+    unmount() { root.removeEventListener('click', open); screen.unmount(); },
+  };
+}

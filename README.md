@@ -62,6 +62,14 @@ or export a game as a file and import it on another device.
   you can also play alone. They only use what a person in their seat may know.
 - **Chat:** everyone at the table can read it. Computer players explain their
   decisions there.
+- **History:** the clock button shows what happened so far.
+- **Notes:** the pencil marks cards, words or players with a color and a short
+  text. Only you see it.
+- **Extra help:** each game has more help, like "Open cards" in The Game. All of
+  it is off at first. Turn it on before or during a game.
+- **Take back a move:** the host can turn this on.
+- **Settings in a game:** the settings button shows the rules of this game. Grey
+  rules can only change before a new game.
 - **Language:** English or German, in the settings. Each player can choose.
 - **Zoom:** the buttons in the left bottom corner make the board bigger or
   smaller.
@@ -106,6 +114,10 @@ for trying it out. To play with phones, use a host with https.
 - `shared/judge.js`: rules for Dark Cards and Meme Cards
 - `shared/bots.js`: runs the computer players
 - `shared/chat.js`: the chat
+- `shared/story.js`: the list of what happened in a game
+- `shared/notes.js`: private notes, kept on the device
+- `shared/extras.js`, `<game>/extras.js`: the extra help
+- `shared/device.js`: sound, big pictures and other settings of one device
 - `shared/lang.js` and `shared/de/`: the German texts
 - `<game>/rules.js`: rules, without any page code
 - `<game>/game.js`: options, help text and screen

@@ -71,3 +71,11 @@ test('people can play it', (t) => {
     report(t, `${n} players, ${tasks} tasks: ${wins} of 40 won`);
   }
 });
+test('a task shows how far it is', () => {
+  const piles = [['orange', 3], ['orange', 5], ['pink', 1], ['green', 1]].map(([color, number]) => ({ color, number }));
+  assert.equal(rules.progress(['sum', 16], piles), 10);
+  assert.equal(rules.progress(['colorSum', 'orange', 7], piles), 8);
+  assert.equal(rules.progress(['colorCount', 3, 'orange'], piles), 2);
+  assert.equal(rules.progress(['number', 2, 1], piles), 2);
+  assert.equal(rules.progress(['rising'], piles), null);
+});

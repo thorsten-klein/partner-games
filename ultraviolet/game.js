@@ -1,4 +1,4 @@
-import { html, json, mountScreen, nameOf, plain, stat, who } from '../shared/screen.js';
+import { html, json, mountScreen, nameOf, plain, stat, steps, who } from '../shared/screen.js';
 import { LANGUAGES, homeLanguage } from '../shared/words.js';
 import { act, newGame, removePlayer, viewFor } from './rules.js';
 
@@ -6,8 +6,8 @@ export { act, removePlayer, viewFor };
 export const options = [
   { name: 'mode', label: 'Points', choices: [['team', 'One team'], ['solo', 'Each for yourself']] },
   { name: 'moving', label: 'Moving sheet: it drifts while you draw', choices: [['no', 'Off'], ['yes', 'On, harder']] },
-  { name: 'rounds', label: 'Rounds', choices: [[3, '3'], [1, '1'], [5, '5']] },
-  { name: 'timer', label: 'Seconds after the first is done', choices: [[45, '45'], [30, '30'], [90, '90']] },
+  { name: 'rounds', live: (game, value) => { if (value < game.round) return false; game.rounds = Number(value); }, label: 'Rounds', choices: [[3, '3'], [1, '1'], [5, '5']] },
+  { name: 'timer', live: (game, value) => { game.timer = Number(value); }, label: 'Seconds after the first is done', choices: [[45, '45'], [30, '30'], [90, '90']] },
   { name: 'lang', label: 'Sentences', choices: LANGUAGES, preset: homeLanguage },
 ];
 export const create = ({ options: { mode, moving, rounds, timer, lang }, players }) => newGame({
@@ -17,6 +17,17 @@ export const isOver = (game) => game.phase === 'over';
 export const plays = (game, id) => game.players.includes(id);
 export const tag = (game, id) => (id === game.artist && ['guess', 'show'].includes(game.phase) ? 'Artist' : '');
 export const decided = (game, id) => (['draw', 'guess'].includes(game.phase) && game.players.includes(id) && id !== (game.phase === 'guess' && game.artist) ? game.done.includes(id) : null);
+
+export const story = (game) => {
+  if (game.phase !== 'show') return null;
+  const { answer, guesses } = viewFor(game, game.artist);
+  return { id: `${game.round}-${game.artist}`, artist: game.artist, text: answer.text, hits: Object.fromEntries(Object.entries(guesses).map(([id, g]) => [id, g.picks.filter((n, i) => n === answer.picks[i]).length])) };
+};
+export const tell = ({ artist, text, hits }, players) => html`<b>${plain(text)}</b> ${nameOf(players, artist)}${Object.entries(hits).map(([id, n]) => html`<div>${nameOf(players, id)}: ${n} of 4</div>`)}`;
+
+export { extras } from './extras.js';
+export const risky = ['done', 'guess']; // moves that cannot be changed later
+export const realtime = true;
 
 export const rules = `
   <p>Draw a silly sentence with invisible ink. You do not see your own lines!</p>
@@ -56,7 +67,7 @@ export function mount(root, { send }) {
     const inGame = game.players.includes(me);
     const score = game.team ? stat('Right parts', `${game.parts} of ${game.asked}`)
       : inGame && stat('Your points', game.points[me]);
-    const stats = html`<div class="stats">${stat('Round', `${game.round} of ${game.rounds}`)}${score}</div>`;
+    const stats = html`<div class="stats">${stat('Round', `${game.round} of ${game.rounds}`)}${score}${phase !== 'over' && steps(['Draw', 'Guess', 'Result'], { draw: 0, guess: 1 }[phase] ?? 2)}</div>`;
     const status = (ids) => html`<div class="row center">${ids.map((id) => html`<span class="stat">${who(players, id)}</span>`)}</div>`;
 
     if (phase === 'over') {

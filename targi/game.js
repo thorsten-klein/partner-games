@@ -1,13 +1,16 @@
-import { html, json, mountScreen, nameOf, stat, who } from '../shared/screen.js';
+import { html, json, mountScreen, nameOf, stat, steps, who } from '../shared/screen.js';
 import { BORDER, GOODS, GOODS_CARDS, SYMBOLS, TRIBE } from './cards.js';
 import { FIGURES, act, canPay, canPlace, goodsOf, has, newGame, other, price, score, smithDeals, spot, viewFor } from './rules.js';
 
 export { act, viewFor };
-export const options = [{ name: 'goal', label: 'The game ends with', choices: [[12, '12 tribe cards'], [8, '8 tribe cards, short']] }];
+export const options = [{ name: 'goal', live: (game, value) => { game.goal = Number(value); }, label: 'The game ends with', choices: [[12, '12 tribe cards'], [8, '8 tribe cards, short']] }];
 export const create = ({ options: { goal }, players }) => newGame({ players, goal: Number(goal ?? 12) });
 export const isOver = (game) => game.phase === 'over';
 export const plays = (game, id) => game.players.includes(id);
 export const tag = (game, id) => ((game.phase === 'raid' ? game.owed[id] : ['place', 'act'].includes(game.phase) && game.players[game.turn] === id) ? 'Turn' : '');
+
+export { extras } from './extras.js';
+export const risky = ['place', 'lay', 'throw']; // moves that cannot be changed later
 
 export const rules = `
   <p>Lead a tribe in the desert. Collect goods and pay with them for tribe cards. The most points win.</p>
@@ -31,6 +34,11 @@ const tribeCard = (index, extra = '') => {
   const [name, icon] = SYMBOLS[card.symbol];
   return html`<div class="tr-card ${card.symbol} ${extra}"><b>${icon} ${name}</b><em>${card.points} :star:</em><span>${costText(card.cost)}</span>${card.power && html`<small>${card.power.text}</small>`}</div>`;
 };
+
+const deed = (news, players) => html`${nameOf(players, news.id)}: ${news.laid !== undefined ? `lays ${SYMBOLS[TRIBE[news.laid].symbol][0]}`
+  : news.goods !== undefined ? many(GOODS_CARDS[news.goods]) : ICON[news.took]}`;
+export const story = (game) => { const { id: by, ...news } = game.news ?? {}; return game.news && { by, news, round: game.round }; };
+export const tell = ({ by, news, round }, players) => html`<small>${`Round ${round}`}</small> ${deed({ id: by, ...news }, players)}`;
 
 function render({ me, players, game }, local) {
   const { phase, box } = game;
@@ -56,15 +64,23 @@ function render({ me, players, game }, local) {
     return cell(html`<span>${b.icon}</span><small>${b.kind === 'take' ? '' : b.name}</small>${i === game.robber && html`<i class="robber">:thief:</i>`}${owner && html`<i class="figure ${color(owner)}"></i>`}`,
       { at: `${r + 1}/${c + 1}`, key: `b${i}`, label: b.name, look: b.kind === 'raid' ? 'corner' : 'edge', on: open || (mine && phase === 'act' && owner === me) ? 'target' : '' });
   });
+  // A Targi looks along its row or column. Two lines cross on the cards that you will get.
+  const planned = [...(plays ? game.figures[self] : []), ...(mine && phase === 'place' && local.at?.[0] === 'b' ? [Number(local.at.slice(1))] : [])];
+  const lane = (i) => {
+    if (phase !== 'place') return '';
+    const down = planned.some((b) => [0, 4].includes(spot(b)[0]) && spot(b)[1] === (i % 3) + 1);
+    const across = planned.some((b) => [0, 4].includes(spot(b)[1]) && spot(b)[0] === Math.floor(i / 3) + 1);
+    return down && across ? 'lane crossing' : down || across ? 'lane' : '';
+  };
   const middle = game.middle.map((m, i) => {
     const owner = game.players.find((id) => game.markers[id].includes(i));
     const at = `${Math.floor(i / 3) + 2}/${(i % 3) + 2}`;
     const mark = owner && html`<i class="marker ${color(owner)}"></i>`;
     if (!m || m.hidden) return cell(html`<span>${m ? '·' : ''}</span>${mark}`, { at, key: `m${i}`, label: 'Used card', look: `hidden ${m?.kind ?? ''}` });
     const on = mine && phase === 'act' && owner === me ? 'target' : '';
-    if (m.kind === 'goods') return cell(html`<span class="pack">${many(GOODS_CARDS[m.card])}</span>${mark}`, { at, key: `m${i}`, label: 'Goods', look: 'goods', on });
+    if (m.kind === 'goods') return cell(html`<span class="pack">${many(GOODS_CARDS[m.card])}</span>${mark}`, { at, key: `m${i}`, label: 'Goods', look: `goods ${lane(i)}`, on });
     const card = TRIBE[m.card];
-    return cell(html`<span>${SYMBOLS[card.symbol][1]}</span><small>${card.points} :star:${card.power ? ' :star:' : ''}</small>${mark}`, { at, key: `m${i}`, label: SYMBOLS[card.symbol][0], look: `tribe ${card.symbol}`, on });
+    return cell(html`<span>${SYMBOLS[card.symbol][1]}</span><small>${card.points} :star:${card.power ? ' :star:' : ''}</small>${mark}`, { at, key: `m${i}`, label: SYMBOLS[card.symbol][0], look: `tribe ${card.symbol} ${lane(i)}`, on });
   });
 
   // ---- What to do ----
@@ -164,15 +180,17 @@ function render({ me, players, game }, local) {
     ${game.rows[id].flat().filter((c) => local.see === `${id}${c}`).map((c) => tribeCard(c))}
     ${id === me && game.hand !== null && html`<p class="hint">In your hand:</p>${tribeCard(game.hand)}`}</div>`;
 
-  const news = game.news && html`<p class="news center">${nameOf(players, game.news.id)}: ${game.news.laid !== undefined ? `lays ${SYMBOLS[TRIBE[game.news.laid].symbol][0]}`
-    : game.news.goods !== undefined ? many(GOODS_CARDS[game.news.goods]) : ICON[game.news.took]}</p>`;
+  const news = game.news && html`<p class="news center">${deed(game.news, players)}</p>`;
+  const raid = BORDER.findIndex((b, i) => i >= game.robber && b.kind === 'raid') - game.robber;
   const result = game.result;
   const line = (name, part) => html`<tr><th>${name}</th>${game.players.map((id) => html`<td>${result.scores[id][part]}</td>`)}</tr>`;
   return html`<div class="felt wide-felt">
-    <div class="stats">${stat('Round', game.round)}${game.final && phase !== 'over' ? stat('Last round', '!') : ''}</div>
+    <div class="stats">${stat('Round', game.round)}${phase !== 'over' && raid > 0 && stat(':swords: Raid in', raid)}${game.final && phase !== 'over' ? stat('Last round', '!') : ''}
+      ${phase !== 'over' && steps(['Place 3 Targis each', 'Use your cards', 'Raid'], ['place', 'act', 'raid'].indexOf(phase))}</div>
     ${result && html`<div class="sheet center"><p class="result ${result.winner === self ? 'good' : ''}">${result.winner ? `${nameOf(players, result.winner)} wins!` : 'A draw!'}</p>
       <table class="ta-score"><tr><th></th>${game.players.map((id) => html`<td>${nameOf(players, id)}</td>`)}</tr>${line('Points taken', 'tokens')}${line('Tribe cards', 'cards')}${line('Extra points', 'powers')}${line('Full rows', 'rows')}${line('Total', 'total')}</table></div>`}
     <div class="ta-board">${border}${middle}</div>
+    ${phase === 'place' && html`<p class="hint center">You get the 3 border cards and the cards where your lines cross.</p>`}
     <div class="own side-bar">${phase !== 'over' && html`<div class="sheet ${mine ? 'my-turn' : ''}">${task}</div>`}${news}${tribe(self)}${tribe(rival)}</div>
   </div>`;
 }

@@ -1,4 +1,4 @@
-import { html, json, mountScreen, nameOf, plain, stat, who } from '../shared/screen.js';
+import { html, json, mountScreen, nameOf, plain, stat, steps, who } from '../shared/screen.js';
 import { WORDS, WORD_LISTS, homeLanguage } from '../shared/words.js';
 import { act, cluesEach, newGame, removePlayer, viewFor } from './rules.js';
 
@@ -13,6 +13,13 @@ export const isOver = (game) => game.phase === 'over';
 export const plays = (game, id) => game.players.includes(id);
 export const tag = (game, id) => (game.phase !== 'over' && id === game.guesser ? 'Guesser' : '');
 export const decided = (game, id) => (game.phase === 'write' && game.players.includes(id) && id !== game.guesser ? game.done.includes(id) : null);
+
+export const story = (game) => game.phase === 'result' && { id: game.round, word: game.word, outcome: game.outcome, guess: game.guess, clues: game.clues.filter((c) => !c.out).map((c) => c.text) };
+export const tell = ({ word, outcome, guess, clues }) => html`<b class="${outcome === 'right' ? 'good' : 'bad'}">${plain(word)} ${outcome === 'right' ? ':tick:' : ':cross:'}</b> ${outcome === 'wrong' && guess && html`“${plain(guess)}”`}<div><small>${plain(clues.join(', '))}</small></div>`;
+
+export { extras } from './extras.js';
+export const risky = ['write', 'guess', 'pass']; // moves that cannot be changed later
+export const waits = (game, id) => ['pick', 'guess'].includes(game.phase) && id === game.guesser;
 
 export const rules = `
   <p>One player guesses a secret word. All others help with a clue of one word. But equal clues are removed!</p>
@@ -94,7 +101,8 @@ function render({ me, players, game }) {
       </div>${notes(game.clues, false)}`;
   }
   return html`<div class="felt">
-    <div class="stats">${stat('Points', game.score)}${phase !== 'over' && stat('Cards left', game.left + (phase === 'result' ? 0 : 1))}</div>
+    <div class="stats">${stat('Points', game.score)}${phase !== 'over' && stat('Cards left', game.left + (phase === 'result' ? 0 : 1))}
+      ${phase !== 'over' && steps(['Number', 'Write clues', 'Equal ones out', 'Guess'], { pick: 0, write: 1, compare: 2 }[phase] ?? 3)}</div>
     ${body}</div>`;
 }
 

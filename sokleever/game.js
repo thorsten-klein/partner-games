@@ -1,4 +1,4 @@
-import { dots, html, json, mountScreen, nameOf, plain, stat, who } from '../shared/screen.js';
+import { dots, html, json, mountScreen, nameOf, plain, stat, steps, who } from '../shared/screen.js';
 import { WORDS, WORD_LISTS, homeLanguage } from '../shared/words.js';
 import { act, edgesOf, newGame, pairsOf, removePlayer, viewFor } from './rules.js';
 
@@ -15,6 +15,14 @@ export const isOver = (game) => game.phase === 'over';
 export const plays = (game, id) => game.players.includes(id);
 export const tag = (game, id) => (id === game.owner && game.phase !== 'over' ? 'Clover' : '');
 export const decided = (game, id) => (game.phase === 'write' && game.writers.includes(id) ? game.done.includes(id) : null);
+
+export const notes = (game) => (game.phase === 'build' ? 'text' : null);
+export const story = (game) => game.phase === 'show' && { id: game.owner, gained: game.gained, size: game.size, clues: game.clovers[game.owner]?.clues };
+export const tell = ({ id, gained, size, clues }, players) => html`<b>${nameOf(players, id)}</b> ${gained > size ? `Perfect! ${gained} points` : `${gained} of ${size} cards right`}<div><small>${plain(Object.values(clues ?? {}).join(', '))}</small></div>`;
+
+export { extras } from './extras.js';
+export const risky = ['clues', 'check']; // moves that cannot be changed later
+export const waits = (game, id) => game.phase === 'build' && id !== game.owner;
 
 export const rules = `
   <p>Write clues for word pairs. Then your team rebuilds your clover from the clues.</p>
@@ -82,7 +90,7 @@ function render({ me, players, game }, local) {
         ? html`data-send="${json({ t: 'put', card: held.id, place: i })}" data-set="${json({ card: null, place: i })}"`
         : picked !== null && picked !== i ? html`data-send="${json({ t: 'swap', place: picked, with: i })}" data-set="${json({ place: null })}"`
           : card ? html`data-set="${json({ place: i })}"` : '';
-      return html`<button class="kcard ${card ? '' : 'empty'} ${locked ? 'locked' : ''} ${picked === i ? 'chosen' : ''} ${held && !locked ? 'target' : ''}"
+      return html`<button ${card && html`data-note="k${card.id}"`} class="kcard ${card ? '' : 'empty'} ${locked ? 'locked' : ''} ${picked === i ? 'chosen' : ''} ${held && !locked ? 'target' : ''}"
         ${action === '' ? 'disabled' : ''} ${action} aria-label="${card ? plain(card.words.join(', ')) : `Free place ${i + 1}`}">${card ? cardFace(card.words) : held ? 'Here' : ''}</button>`;
     };
     const full = game.places.every(Boolean);
@@ -92,9 +100,9 @@ function render({ me, players, game }, local) {
         <div class="cta"><button class="primary" data-send="${json({ t: 'next' })}">${game.left ? 'Next clover' : 'See the result'}</button></div></div>`
       : owner ? html`<div class="sheet center"><p class="result">Your clover</p><p>Watch and stay quiet.</p>
           <details><summary>Show my cards</summary>${board(size, game.clues, loose(game.solution))}</details></div>`
-        : html`<div class="tray">${game.loose.map((card) => html`<button class="kcard ${held?.id === card.id ? 'chosen' : ''}" ${active ? '' : 'disabled'}
+        : html`<div class="tray">${game.loose.map((card) => html`<button data-note="k${card.id}" class="kcard ${held?.id === card.id ? 'chosen' : ''}" ${active ? '' : 'disabled'}
             data-set="${json({ card: card.id, place: null })}" aria-label="${plain(card.words.join(', '))}">${cardFace(card.words)}</button>`)}</div>
-          <div class="cta">${picked !== null ? html`
+          <div class="cta tray-buttons">${picked !== null ? html`
             <button data-send="${json({ t: 'back', place: picked })}" data-set="${json({ place: null })}">Take out</button>
             <button class="primary" data-send="${json({ t: 'turn', place: picked })}">Turn :turn:</button>`
           : html`<button class="primary" data-send="${json({ t: 'check' })}" ${full && active ? '' : 'disabled'}>${full ? 'Check' : held ? 'Tap a place' : 'Tap a card to move it'}</button>`}</div>`;
@@ -102,7 +110,8 @@ function render({ me, players, game }, local) {
       <div class="split">${board(size, game.clues, cell)}<div class="side-bar">${side}</div></div>`;
   }
   return html`<div class="felt wide-felt">
-    <div class="stats">${stat('Points', game.score)}${phase === 'build' && dots('Tries', 2 - game.tries, 2, 'var(--sun)')}${phase !== 'over' && stat('Clovers left', game.left)}</div>${body}</div>`;
+    <div class="stats">${stat('Points', game.score)}${phase === 'build' && dots('Tries', 2 - game.tries, 2, 'var(--sun)')}${phase !== 'over' && stat('Clovers left', game.left)}
+      ${phase !== 'over' && steps(['Write clues', 'Put the cards back', 'Points'], { write: 0, build: 1 }[phase] ?? 2)}</div>${body}</div>`;
 }
 
 export const mount = (root, { send }) =>

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { think } from './bot.js';
 import * as rules from './rules.js';
 import { seeded } from '../shared/random.js';
 import { PEOPLE, playOut, report } from '../shared/testplay.js';
@@ -38,6 +39,29 @@ test('others can keep a pile free, but their cards stay secret', () => {
   const view = rules.viewFor(state, 'ana');
   assert.deepEqual(view.hints, { ben: 2 });
   assert.ok(!view.hands && typeof view.deck === 'number');
+});
+
+test('a player can say where a jump of 10 back is possible', () => {
+  const state = rules.newGame({ players: ['ana', 'ben'], random: seeded(1) });
+  Object.assign(state, { piles: [47, 20, 60, 60], hands: { ana: [50, 65, 80], ben: [37, 70, 90] } });
+  assert.ok(rules.act(state, 'ben', { t: 'jump', pile: 1 }), 'it must be true');
+  for (const pile of [0, 2, 3]) assert.equal(rules.act(state, 'ben', { t: 'jump', pile }), null);
+  assert.deepEqual(rules.viewFor(state, 'ana').jumps, { ben: [0, 2, 3] });
+  assert.ok(!JSON.stringify(rules.viewFor(state, 'ana')).includes('37'), 'the card stays secret');
+  rules.act(state, 'ana', { t: 'play', card: 50, pile: 0 });
+  assert.deepEqual(state.jumps, { ben: [2, 3] }, 'the sign goes when the pile changes');
+  rules.act(state, 'ana', { t: 'play', card: 80, pile: 1 });
+  rules.act(state, 'ana', { t: 'end' });
+  rules.act(state, 'ben', { t: 'play', card: 70, pile: 2 });
+  assert.deepEqual(state.jumps, {}, 'the card is used');
+});
+
+test('a computer player says where it can jump 10 back', () => {
+  const state = rules.newGame({ players: ['ana', 'ben'], random: seeded(1) });
+  Object.assign(state, { piles: [47, 20, 60, 100], hands: { ana: [50, 65, 80], ben: [37, 70, 90] } });
+  for (let i = 0; i < 2; i++) rules.act(state, 'ben', think(rules.viewFor(state, 'ben'), 'ben').action);
+  assert.deepEqual(state.jumps, { ben: [0, 2] });
+  assert.notEqual(think(rules.viewFor(state, 'ben'), 'ben')?.action.t, 'jump', 'it says it once');
 });
 
 test('people can play it', (t) => {

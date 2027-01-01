@@ -1,4 +1,4 @@
-import { dots, html, json, mountScreen, nameOf, plain, stat, who } from '../shared/screen.js';
+import { dots, html, json, mountScreen, nameOf, plain, stat, steps, who } from '../shared/screen.js';
 import { WORDS, WORD_LISTS, homeLanguage } from '../shared/words.js';
 import { HOST } from '../shared/agree.js';
 import { initial, playerColor } from '../shared/ui.js';
@@ -14,8 +14,22 @@ export const create = ({ options: { lang, turns }, players }) =>
 export const isOver = (game) => game.phase === 'over';
 export const plays = (game, id) => game.sides[id] !== undefined;
 const SIDE = ['Side A', 'Side B'];
+export const notes = (game) => (isOver(game) ? null : 'text');
+// Each clue, and what was guessed for it.
+export const story = (game) => {
+  const turn = game.maxTurns - game.turns;
+  if (game.clue && !game.guesses && !game.news) return { clue: game.clue, side: game.giver, turn };
+  return game.news && { ...game.news, turn };
+};
+export const tell = (n, players) => (n.clue
+  ? html`<b>${SIDE[n.side]}: “${plain(n.clue.word)}” ${n.clue.number}</b>`
+  : html`<span class="${n.type === 'a' ? 'good' : 'bad'}">${nameOf(players, n.by)}: “${plain(n.word)}” ${n.type === 'a' ? ':tick:' : n.type === 'k' ? ':skull:' : ':cross:'}</span>`);
 export const tag = (game, id) => ['A', 'B'][game.sides[id]] ?? '';
 export const decided = (game, id) => (guessers(game).includes(id) ? game.picks[id] !== undefined : null);
+
+export { extras } from './extras.js';
+export const risky = ['guess']; // moves that cannot be changed later
+export const waits = (game, id) => game.phase === 'clue' && game.sides[id] === game.giver;
 
 export const rules = `
   <p>Find all 15 agents in 9 turns. There are two sides, A and B. Each side has its own secret key.</p>
@@ -49,7 +63,7 @@ function render({ me, players, game }, local) {
     const can = guessing && canGuess(game, side, i);
     // A closed word that was already guessed wrong, per side that guessed.
     const missed = [1, 0].filter((g) => game.missed[1 - g][i] && !game.found[i]).map((g) => 'AB'[g]);
-    return html`<button class="${classes.join(' ')}" data-send="${json({ t: 'pick', i })}" ${can ? '' : 'disabled'} aria-pressed="${pick === i}">
+    return html`<button class="${classes.join(' ')}" data-note="w${i}" data-send="${json({ t: 'pick', i })}" ${can ? '' : 'disabled'} aria-pressed="${pick === i}">
       <span class="${word.length > 10 ? 'longer' : word.length > 8 ? 'long' : ''}">${plain(word)}</span>
       <span class="marks">${missed.length > 0 && html`<small>${missed.join('+')} :cross:</small>`}${marks.map((id) =>
     html`<i style="background:${playerColor(players, id)}">${initial(nameOf(players, id))}</i>`)}</span></button>`;
@@ -87,10 +101,12 @@ function render({ me, players, game }, local) {
   return html`<div class="felt wide-felt">
     <div class="stats">
       ${stat('Agents', `${found} of ${AGENTS}`)}
-      ${dots('Turns', game.turns, game.maxTurns, 'var(--sun)')}
       ${side !== null && !over && stat(`You: ${SIDE[side]}, to find`, game.left[1 - side])}
+      ${dots('Turns', game.turns, game.maxTurns, 'var(--sun)')}
+      ${!over && phase !== 'sudden' && steps([`Clue: ${SIDE[giver]}`, `Guess: ${SIDE[1 - giver]}`], phase === 'clue' ? 0 : 1)}
     </div>
     <div class="word-grid">${game.words.map(cell)}</div>
+    ${side !== null && !over && html`<ul class="key-legend"><li class="a">For your clues</li><li class="n">Nobody</li><li class="k">Killer, game over</li></ul>`}
     ${n && !over && html`<p class="news center ${n.type === 'a' ? 'good' : ''}">${nameOf(players, n.by)}: “${plain(n.word)}” is ${n.type === 'a' ? 'an agent!' : 'nobody.'}</p>`}
     <div class="sheet own">${task}</div>
     <div class="row center sides">${[0, 1].map((s) => html`<div>${SIDE[s]}: ${Object.keys(game.sides).filter((id) => game.sides[id] === s).map((id) => who(players, id))}</div>`)}</div>

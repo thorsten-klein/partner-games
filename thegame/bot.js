@@ -1,5 +1,5 @@
 // The Game: a computer player looks for the smallest steps, and for jumps back by ten.
-import { PILES, fits, need } from './rules.js';
+import { PILES, fits, jumps, need } from './rules.js';
 
 const BACK = -12; // a jump back is worth more than any step
 
@@ -26,14 +26,20 @@ function plan(hand, piles, count, kept) {
   return best;
 }
 
+// Signs come before the next card. Else they are too late.
+export const early = (view, me) => view.players[view.turn] !== me;
+
 export function think(view, me) {
   if (view.over || !view.hand) return null;
-  const kept = Object.entries(view.hints).filter(([id]) => id !== me).map(([, pile]) => pile);
+  const kept = [view.hints, view.jumps].flatMap((signs) => Object.entries(signs).filter(([id]) => id !== me).flatMap(([, piles]) => piles));
   if (view.players[view.turn] !== me) {
+    // Tell the others where I can jump back.
+    const jump = [0, 1, 2, 3].find((i) => jumps(view.piles, i, view.hand) && !view.jumps[me]?.includes(i));
+    if (jump !== undefined) return { action: { t: 'jump', pile: jump }, quick: true };
     // Tell the others about a pile that is very good for me.
     if (view.hints[me] !== undefined || !view.hand.length) return null;
     const best = plan(view.hand, view.piles, 1, [])?.moves[0];
-    return best && best.price <= 1 ? { action: { t: 'hint', pile: best.pile } } : null;
+    return best && best.price <= 1 ? { action: { t: 'hint', pile: best.pile }, quick: true } : null;
   }
   const must = need(view) - view.played;
   // Look one card further, so a jump back is found too.

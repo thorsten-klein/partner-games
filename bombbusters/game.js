@@ -1,5 +1,5 @@
 import { countdown, withClock } from '../shared/clock.js';
-import { dots, html, json, mountScreen, nameOf, stat, who } from '../shared/screen.js';
+import { icons, html, json, mountScreen, nameOf, stat, steps, who } from '../shared/screen.js';
 import { FIRST_LIMITS, MISSIONS, OWN_TURN } from './missions.js';
 import { act, canPoint, canSolo, mayDetect, mayUseGear, newGame, onlyReds, passCost, usable, viewFor, whyNot } from './rules.js';
 
@@ -20,6 +20,9 @@ export const decided = (game, id) => (game.phase === 'info' && game.players.incl
 export const nextOptions = (game, before) =>
   ({ ...before, mission: Math.min(MISSIONS.length, game.mission + (game.won ? 1 : 0)) });
 export const nextLabel = (game) => (game.won && game.mission < MISSIONS.length ? 'Next mission' : 'Try again');
+
+export { extras } from './extras.js';
+export const risky = ['cut', 'solo', 'trip', 'reds', 'snip']; // moves that cannot be changed later
 
 export const rules = `
   <p>Cut all wires of the bomb, but never a red one. You see only your own wires. All stands are sorted from low to high.</p>
@@ -96,6 +99,10 @@ const text = (value) => (value === 'yellow' ? 'yellow' : value);
 
 const token = (info) => (info === 'yellow' ? 'Y' : info === 'even' ? '2·4' : info === 'odd' ? '1·3' : String(info).replace('x', '×').replace('!', '≠'));
 const spoken = (info) => ({ yellow: 'yellow', even: 'even', odd: 'odd' })[info] ?? token(info);
+
+export const notes = (game) => (game.phase === 'over' ? null : 'text');
+export const story = (game) => game.news && { ...game.news, left: game.lives };
+export const tell = (entry, players, me) => newsLine(entry, players, me);
 
 function newsLine(n, players, me) {
   if (!n) return '';
@@ -208,7 +215,7 @@ function render({ me, players, game }, local) {
     const label = w.cut ? `cut ${text(w.value)}` : isMine && w.value ? `your ${text(w.value)}` : w.info ? `known ${spoken(w.info)}` : 'closed wire';
     const at = stand.wires.indexOf(w);
     const mark = stand.labels.find((l) => l.ids.includes(w.id) && l.ids.includes(stand.wires[at + 1]?.id));
-    return html`<button class="${classes.join(' ')}" ${tap || 'disabled'} aria-label="${label}"><span>${shown}</span>${
+    return html`<button class="${classes.join(' ')}" ${!w.cut && !isMine && html`data-note="w${w.id}"`} ${tap || 'disabled'} aria-label="${label}"><span>${shown}</span>${
       w.info && !w.cut && html`<b class="info ${w.info === 'yellow' ? 'y' : ''}">${token(w.info)}</b>`}${mark && html`<b class="between">${mark.same ? '=' : '≠'}</b>`}</button>`;
   };
 
@@ -221,6 +228,7 @@ function render({ me, players, game }, local) {
     <header>${id === me ? 'Your wires' : who(players, id)}${id === game.captain && ['rookie', 'careless', 'liar', 'flip', 'prank'].includes(rule) && html`<small class="job">Captain</small>`}
       ${game.limit[id] && html`<small class="job">${id === me && rule === 'secret' && game.weak !== me ? 'You are not the weak link.' : LIMIT_TEXT[game.limit[id]]}</small>`}
       <small>${game.detector.includes(id) && phase === 'play' ? 'Detector ready' : ''}</small></header>
+    ${phase !== 'over' && html`<p class="low-high" aria-hidden="true"><span>low</span><i></i><span>high</span></p>`}
     ${stands.filter((s) => s.owner === id).map(standOf)}</div>`;
 
   // Equipment on the table.
@@ -346,7 +354,7 @@ function render({ me, players, game }, local) {
     const many = chosen.length > 2 || (chosen.length === 2 && !mayDetect(game, me));
     action = html`<div class="sheet center">
       ${reds && rule !== 'three' ? html`<p>Only red wires are left.</p><div class="cta"><button class="primary" data-send="${json({ t: 'reds' })}">Show them</button></div>`
-    : html`<p>${value === undefined ? 'Your turn. Tap one of your wires.' : many ? 'Too many wires. Tap one again to clear it.'
+    : html`${steps(['Your wire', 'The same wire of a friend', 'Cut'], value === undefined ? 0 : chosen.length ? 2 : 1)}<p>${value === undefined ? 'Your turn. Tap one of your wires.' : many ? 'Too many wires. Tap one again to clear it.'
       : chosen.length === 2 ? 'Double detector: one of the two must fit.' : `Where is another ${text(value)}? Tap a wire.`}</p>
         <div class="cta">
           ${alone && !chosen.length && html`<button class="primary" data-send="${json({ t: 'solo', value })}">Cut all ${text(value)} alone</button>`}
@@ -360,11 +368,13 @@ function render({ me, players, game }, local) {
   };
   const note = rule === 'order' ? NOTES.order[plan.need] : NOTES[rule] ?? TOKEN_NOTES[plan.token];
   return html`<div class="felt">
-    <div class="stats">${stat('Mission', game.mission)}${dots('Lives', game.lives, game.maxLives, '#e5484d')}${marker('yellow')}${marker('red')}${countdown(game.left)}</div>
+    <div class="stats">${stat('Mission', game.mission)}${icons('Lives', ':love:', game.lives, game.maxLives)}${marker('yellow')}${marker('red')}${countdown(game.left)}
+      ${phase !== 'over' && steps(['Show one wire', 'Cut equal wires in pairs'], phase === 'play' ? 1 : 0)}</div>
     ${note && html`<p class="hint center">${note}</p>`}
     ${phase !== 'over' && strip()}
     <div class="tally" aria-label="Cut wires">${Array.from({ length: game.blue }, (_, i) => i + 1).map((n) => html`
-      <span class="${cut[n] === 4 ? 'all' : ''}" aria-label="${n}: ${cut[n] ?? 0} of 4 cut"><b>${n}</b><i style="--part:${(cut[n] ?? 0) / 4}"></i></span>`)}</div>
+      <span class="${cut[n] === 4 ? 'all' : ''}" aria-label="${n}: ${cut[n] ?? 0} of 4 cut"><b>${n}</b><span class="wires">${Array.from({ length: 4 }, (_, i) => html`<i class="${i < (cut[n] ?? 0) ? 'on' : ''}"></i>`)}</span></span>`)}</div>
+    ${phase === 'info' && html`<p class="hint center">Each number has 4 wires. Blue ones are cut.</p>`}
     ${gearRow}
     ${newsLine(game.news, players, me)}
     ${phase === 'over' && action}

@@ -52,6 +52,38 @@ test('players see only their own cards', () => {
   assert.ok(!text.includes('10') && text.includes('30'));
 });
 
+test('when all are ready, the host counts down and then all start together', () => {
+  const state = rules.newGame({ players: ['a', 'b'], count: 3000, random: seeded(1) });
+  rules.act(state, 'a', { t: 'ready' }, seeded(1), 1000);
+  rules.act(state, 'b', { t: 'ready' }, seeded(1), 1000);
+  assert.equal(rules.viewFor(state, 'a', 2000).left, 2000);
+  assert.ok(rules.act(state, 'a', { t: 'play' }, seeded(1), 2000), 'nobody can play too early');
+  rules.act(state, 'a', { t: 'time' }, seeded(1), 3900);
+  assert.equal(state.phase, 'count', 'a fast clock does not help');
+  rules.act(state, 'a', { t: 'time' }, seeded(1), 4000);
+  assert.equal(state.phase, 'play');
+  assert.equal(rules.viewFor(state, 'a', 4000).left, null);
+});
+
+test('the history shows who played what, in this level and the one before', () => {
+  const state = started({ a: [30], b: [10, 40] });
+  rules.act(state, 'a', { t: 'play' });
+  for (const id of ['a', 'b']) rules.act(state, id, { t: 'ready' });
+  rules.act(state, 'b', { t: 'play' });
+  const [before, now] = rules.viewFor(state, 'a').log;
+  assert.deepEqual(before.moves.map((m) => [m.type, m.by, m.card]), [['miss', 'a', 30], ['play', 'b', 40]]);
+  assert.deepEqual(before.moves[0].cards, [{ player: 'b', card: 10 }]);
+  assert.deepEqual(now, { level: 5, moves: [] });
+});
+
+test('the history keeps cards that lie face down secret', () => {
+  const state = started({ a: [37], b: [41, 83] }, { blind: true });
+  rules.act(state, 'a', { t: 'play' });
+  const view = rules.viewFor(state, 'b');
+  assert.deepEqual(view.log.at(-1).moves.map((m) => [m.by, m.card]), [['a', null]]);
+  assert.ok(!JSON.stringify(view).includes('37'));
+});
+
 test('people can play it: they wait longer for higher cards', (t) => {
   for (const n of [2, 3, 4]) {
     const ids = PEOPLE.slice(0, n);

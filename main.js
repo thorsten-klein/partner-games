@@ -6,6 +6,10 @@ import { MAX_NAME, randomName } from './shared/names.js';
 import { LEAST, askWith, gotPicture, openPack, packSize, pictureData, savePack } from './shared/pack.js';
 import { createZoom } from './shared/zoom.js';
 import { joinRoom, roomFromUrl } from './shared/room.js';
+import { createExtras, extraData, isOn, switches, waits } from './shared/extras.js';
+import { askFirst, bigPictures, setting, signal } from './shared/device.js';
+import { createNotes } from './shared/notes.js';
+import { createStory, keepStory } from './shared/story.js';
 import { choice, badge, closeModals, el, iconSvg, modal, toast } from './shared/ui.js';
 import { dropGame, keepGame, listGames, matchSeats, packGame, resultText, sendFile, swapIds, unpackGame } from './shared/saves.js';
 import { withArt } from './shared/art.js';
@@ -106,6 +110,48 @@ const FLAGS = {
   de: '<svg viewBox="0 0 38 20" aria-hidden="true"><path d="M0 0h38v6.670H0z"/><path fill="#d00" d="M0 6.670h38v6.670H0z"/><path fill="#ffce00" d="M0 13.330h38V20H0z"/></svg>',
 };
 
+// The choices of one rule. `locked` ones are grey.
+function ruleField({ name, label, choices, preset }, players, value, locked = false) {
+  const list = choices === 'players' ? players.map((p) => [p.id, p.name, badge(players, p)]) : choices;
+  const known = list.some(([key]) => String(key) === String(value));
+  const row = choice(name, list, known ? value : preset?.() ?? list[0][0]);
+  for (const input of row.querySelectorAll('input')) input.disabled = locked;
+  const field = el('div', { className: 'field' }, el('span', { textContent: label }), row);
+  field.classList.toggle('locked', locked);
+  field.classList.toggle('x-switch', name.startsWith('x_'));
+  field.dataset.rule = name;
+  return field;
+}
+
+// The rules of the running game. Only the host changes them, and only those with `live`.
+function gameRules() {
+  if (!latest || !table) return [];
+  const { module } = table;
+  const { players, rules } = latest;
+  const field = (option) => {
+    const node = ruleField(option, players, rules[option.name], !app.setRule || !option.live || latest.over);
+    node.addEventListener('change', () => {
+      const value = node.querySelector(':checked').value;
+      if (app.setRule(option, value)) return;
+      toast('It is too late for this value.');
+      for (const input of node.querySelectorAll('input')) input.checked = input.value === String(latest.rules[option.name]);
+    });
+    return node;
+  };
+  const fixed = module.options.some((o) => !o.live);
+  return [el('h3', { textContent: 'This game' }),
+    el('p', { className: 'hint', textContent: app.setRule ? (fixed ? 'Grey rules can only change before a new game.' : 'You can change these rules now.') : 'Only the host can change these rules.' }),
+    ...module.options.map(field), el('h3', { textContent: 'Extra help' }), ...switches(module).map(field), el('h3', { textContent: 'This device' })];
+}
+
+// A switch for this device.
+function deviceSwitch(name, label, standard, after = () => {}) {
+  const input = el('input', { type: 'checkbox', checked: (setting(name) ?? standard) === 'yes' });
+  input.dataset.device = name;
+  input.addEventListener('change', () => { localStorage.setItem(name, input.checked ? 'yes' : 'no'); after(); });
+  return el('label', { className: 'switch' }, el('span', { textContent: label }), input);
+}
+
 async function showSettings() {
   const name = el('input', { value: ownName(), maxLength: MAX_NAME, autocomplete: 'off' });
   const look = choice('look', [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']],
@@ -119,18 +165,22 @@ async function showSettings() {
     if (name.value.trim()) app?.rename(name.value.trim());
     setLang(language.querySelector(':checked').value);
   });
-  const awake = el('input', { type: 'checkbox', checked: localStorage.getItem('awake') !== 'no' });
-  awake.addEventListener('change', () => {
-    localStorage.setItem('awake', awake.checked ? 'yes' : 'no');
-    keepAwake();
-  });
+  const bell = choice('signal', [['off', 'Off'], ['sound', 'Sound'], ['buzz', 'Vibrate'], ['both', 'Both']], setting('signal') ?? 'off');
+  bell.addEventListener('change', () => { localStorage.setItem('signal', bell.querySelector(':checked').value); signal(); });
+  const redraw = () => drawTools();
   await modal({
     title: 'Settings',
     body: el('div', {},
+      ...gameRules(),
       el('label', { className: 'field' }, 'Your name', name),
       el('div', { className: 'field' }, el('span', { textContent: 'Language' }), language),
       el('div', { className: 'field' }, el('span', { textContent: 'Look' }), look),
-      el('label', { className: 'switch' }, el('span', { textContent: 'Keep the screen on' }), awake)),
+      el('div', { className: 'field' }, el('span', { textContent: 'Signal when it is your turn' }), bell),
+      deviceSwitch('awake', 'Keep the screen on', 'yes', keepAwake),
+      deviceSwitch('ask', 'Ask me before I play', 'no'),
+      deviceSwitch('big', 'Press long on a picture to see it big', 'no'),
+      deviceSwitch('show-story', 'Button for the history', 'yes', redraw),
+      deviceSwitch('show-notes', 'Button for private notes', 'yes', redraw)),
     actions: [{ label: 'Done', value: true, primary: true }],
   });
   if (name.value.trim()) app?.rename(name.value.trim());
@@ -212,6 +262,12 @@ const zoom = createZoom({
   stage: $('stage'), table: $('table'), buttons: { bigger: $('zoom-in'), fit: $('zoom-fit'), smaller: $('zoom-out') },
 });
 
+const story = createStory({ button: $('story') });
+let myTurn = null; // does the table wait for me? null: not known yet
+const extras = createExtras({ bar: $('extras'), onUndo: () => table?.sendNow({ t: 'take-back' }) });
+bigPictures($('table'));
+const notes = createNotes({ button: $('notes'), table: $('table') });
+
 let sendChat = () => {};
 const chat = createChat({ button: $('chat'), bubble: $('chat-bubble'), send: (msg) => sendChat(msg) });
 
@@ -224,13 +280,29 @@ async function showView(view, send) {
     table?.ui.unmount?.();
     $('table').className = view.gameId;
     $('table').replaceChildren();
-    table = { gameId: view.gameId, ui: module.mount($('table'), { send }) };
+    table = { gameId: view.gameId, module, ui: module.mount($('table'), { send: askFirst(send, module.risky) }), sendNow: send };
+    myTurn = null;
   }
   help = { name: info.name, rules: module.rules };
   show('game', { info });
   showCrew(view.players, (id) => module.tag?.(view.game, id), (id) => module.decided?.(view.game, id));
   table.ui.update(view);
+  extras.update({ module, view });
+  chat.quick(Boolean(view.extras.phrases));
   zoom.start(view.gameId);
+  const turn = waits(module, view.game, view.me);
+  if (turn && myTurn === false) signal();
+  myTurn = turn;
+  drawTools();
+}
+
+// The round buttons. Players can hide them.
+function drawTools() {
+  if (!latest || !table) return;
+  const { module } = table;
+  const view = latest;
+  story.update(setting('show-story') === 'no' ? null : { module, story: view.story, players: view.players, me: view.me });
+  notes.update({ kind: setting('show-notes') === 'no' ? null : module.notes?.(view.game) ?? null, play: view.play });
 }
 
 function closeView() {
@@ -239,6 +311,9 @@ function closeView() {
   table = null;
   help = null;
   zoom.stop();
+  story.update(null);
+  notes.update(null);
+  extras.update(null);
   $('table').replaceChildren();
 }
 
@@ -257,6 +332,8 @@ function runHost() {
   let game = null; // state of the running game
   let module = null; // code of the chosen game
   let messages = saved?.messages ?? []; // the chat
+
+  let past = []; // { id, game } before the last moves of people, for taking back
 
   const infoOf = (id) => GAMES.find((g) => g.id === id);
   const online = () => players.filter((p) => p.online);
@@ -317,6 +394,7 @@ function runHost() {
 
   // Sends everyone what they may see, and draws the own screen.
   function publish() {
+    if (stage === 'game') keepStory(module, game);
     save();
     drawPlayers();
     $('show-players').hidden = stage === 'lobby';
@@ -324,6 +402,8 @@ function runHost() {
       saveHistory();
       const viewOf = (id) => ({
         t: 'view', gameId, me: id, players, game: module.viewFor(game, id), over: module.isOver(game),
+        play: playId, story: game.story ?? [], rules: options,
+        extras: { ...extraData(module, game, options, id), undo: isOn(options, 'undo') && canUndo(id) },
       });
       for (const [id, line] of lines) line.send(viewOf(id));
       showView(viewOf(HOST), (action) => handle(HOST, action));
@@ -343,11 +423,41 @@ function runHost() {
 
   function handle(id, action) {
     if (stage !== 'game' || typeof action?.t !== 'string') return;
+    if (action.t === 'take-back') return takeBack(id);
+    const person = !players.find((p) => p.id === id)?.bot;
+    const before = isOn(options, 'undo') && !module.realtime && person && action.t !== 'time' && structuredClone(game);
     const error = module.act(game, id, action);
-    if (!error) { publish(); return null; }
+    if (!error) {
+      if (before) past = [...past.slice(-9), { id, game: before }];
+      publish();
+      return null;
+    }
     if (id === HOST) table?.ui.error(error);
     else lines.get(id)?.send({ t: 'error', text: error });
     return error;
+  }
+
+  // The last person who moved can take it back. The host can do it for everybody.
+  const canUndo = (id) => past.length > 0 && !module.realtime && (id === HOST || past.at(-1).id === id);
+  function takeBack(id) {
+    if (!isOn(options, 'undo') || !canUndo(id)) return;
+    const last = past.pop();
+    game = last.game;
+    bots.start(botCode); // computer players forget what did not happen
+    const text = `${players.find((p) => p.id === last.id)?.name ?? ''} took a move back.`;
+    toast(text);
+    for (const line of lines.values()) line.send({ t: 'toast', text });
+    publish();
+  }
+
+  // Changes a rule in the running game. Returns false if that is too late.
+  function setRule({ name, live }, value) {
+    if (stage !== 'game' || !live || live(game, value) === false) return false;
+    options = { ...options, [name]: value };
+    localStorage.setItem(`options-${gameId}`, JSON.stringify(options));
+    if (name === 'x_undo') past = [];
+    publish();
+    return true;
   }
 
   // ---- Players ----
@@ -398,6 +508,7 @@ function runHost() {
 
   // Another player gets the place, with all cards and points.
   function takeOver(place, player) {
+    past = [];
     const map = { [place.id]: player.id };
     game = swapIds(game, map);
     options = swapIds(options, map);
@@ -446,6 +557,7 @@ function runHost() {
     if (answer === 'without') {
       players.splice(players.indexOf(player), 1);
       module.removePlayer(game, id, players);
+      past = [];
     } else if (answer?.id) takeOver(player, { id: answer.id, name: answer.name });
     else if (answer === 'wait') return showPlayers();
     publish();
@@ -520,6 +632,7 @@ function runHost() {
 
   function openMenu() {
     stage = 'menu';
+    past = [];
     game = null;
     bots.stop();
     clearPlaces();
@@ -551,12 +664,9 @@ function runHost() {
     const before = { ...remembered(gameId), ...readOptions() };
     $('setup-head').replaceChildren(el('img', { src: info.logo, alt: '' }),
       el('h1', { textContent: `Adjust ${info.name} rules` }), el('p', { textContent: info.text }));
-    $('options').replaceChildren(...module.options.map(({ name, label, choices, preset }) => {
-      const list = choices === 'players' ? players.map((p) => [p.id, p.name, badge(players, p)]) : choices;
-      const known = list.some(([key]) => String(key) === String(before[name]));
-      return el('div', { className: 'field' }, el('span', { textContent: label }),
-        choice(name, list, known ? before[name] : preset?.() ?? list[0][0]));
-    }));
+    const field = (option) => ruleField(option, players, before[option.name]);
+    $('options').replaceChildren(...module.options.map(field), el('h2', { textContent: 'Extra help' }),
+      el('p', { className: 'hint', textContent: 'You can also change this during the game, in the settings.' }), ...switches(module).map(field));
     const fits = players.length >= info.min && players.length <= info.max;
     $('start').disabled = !fits;
     $('start').textContent = tr(fits ? 'Start game' : `Needs ${playersText(info)}`);
@@ -602,6 +712,7 @@ function runHost() {
     localStorage.setItem(`options-${gameId}`, JSON.stringify(options));
     clearPlaces();
     playId = newId();
+    past = [];
     game = module.create({ options, players: players.map((p) => p.id), packSize: chosen.pictures === 'own' ? await packSize(module.pack) : 0 });
     stage = 'game';
     bots.start(botCode);
@@ -700,6 +811,7 @@ function runHost() {
       options = swapIds(entry.options ?? {}, map);
       if (!await loadPack(options)) toast('Your own pictures are missing on this device.');
       playId = entry.id;
+      past = [];
       game = state;
       stage = 'game';
       botCode = nextBot;
@@ -756,7 +868,7 @@ function runHost() {
     publish();
   }
 
-  app = { goBack, rename, showPlayers };
+  app = { goBack, rename, showPlayers, setRule };
   $('add-bot').addEventListener('click', addBot);
   $('host-name').value = ownName();
   // An empty field gets a new name.
@@ -862,6 +974,7 @@ function runGuest(offer, room = null) {
         chat.update({ messages: msg.messages, players: msg.players, me: id });
         chat.show(true);
       }
+      if (msg.t === 'toast') toast(msg.text);
       if (msg.t === 'error') table?.ui.error(msg.text);
       if (msg.t === 'removed') stop('You are out', 'The host removed you. Scan the host’s code to join again.');
     };

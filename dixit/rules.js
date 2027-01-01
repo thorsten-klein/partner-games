@@ -3,9 +3,9 @@ import { shuffle } from '../shared/random.js';
 
 export const HAND = 6;
 
-export function newGame({ players, pictures, own = false, goal = 30, random = Math.random }) {
+export function newGame({ players, pictures, own = false, theme = null, goal = 30, random = Math.random }) {
   const state = {
-    players: [...players], own, goal, teller: players[0], round: 0,
+    players: [...players], own, theme, goal, teller: players[0], round: 0,
     deck: shuffle(Array.from({ length: pictures }, (_, i) => i), random), trash: [],
     hands: Object.fromEntries(players.map((id) => [id, []])),
     points: Object.fromEntries(players.map((id) => [id, 0])),

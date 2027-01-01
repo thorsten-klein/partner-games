@@ -1,16 +1,25 @@
-import { dots, html, json, mountScreen, nameOf, stat, who } from '../shared/screen.js';
+import { html, icons, json, mountScreen, nameOf, stat, who } from '../shared/screen.js';
 import { COLORS, COPIES, MAX_CLUES, act, newGame, score, touches, viewFor } from './rules.js';
 
 export { act, viewFor };
 export const options = [
   { name: 'fuses', label: 'Fuses (mistakes)', choices: [[3, '3'], [5, '5, relaxed'], [1, '1, hard']] },
-  { name: 'rainbow', label: 'Rainbow cards', choices: [[0, 'None'], [1, 'With rainbow, harder']] }];
-export const create = ({ options: { fuses, rainbow }, players }) => newGame({ players, fuses: Number(fuses ?? 3), rainbow: Number(rainbow ?? 0) === 1 });
+  { name: 'rainbow', label: 'Rainbow cards', choices: [[0, 'None'], [1, 'With rainbow, harder']] },
+  { name: 'memory', live: (game, value) => { game.memory = value; }, label: 'Memory help', choices: [['full', 'Show what each card can be'], ['clues', 'Only what the clues said']] },
+  { name: 'notes', live: (game, value) => { game.notes = value; }, label: 'Own notes on cards', choices: [['text', 'Colors and text'], ['color', 'Only colors'], ['none', 'None']] }];
+export const create = ({ options: { fuses, rainbow, memory, notes }, players }) =>
+  newGame({ players, fuses: Number(fuses ?? 3), rainbow: Number(rainbow ?? 0) === 1, memory: memory ?? 'full', notes: notes ?? 'text' });
+export const notes = (game) => (game.over || game.notes === 'none' ? null : game.notes ?? 'text');
+export const story = (game) => game.news && { ...game.news, turn: game.turns };
+export const tell = (entry, players, me) => newsLine(entry, players, me);
 export const isOver = (game) => game.over;
 export const plays = (game, id) => game.players.includes(id);
 export const tag = (game, id) => (!game.over && game.players[game.turn] === id ? 'Turn' : '');
 
-const SIGNS = { red: ':heart:', yellow: ':star:', green: ':clubs:', blue: ':diamond:', white: ':circle:', rainbow: ':rainbow:' };
+export const SIGNS = { red: ':heart:', yellow: ':star:', green: ':clubs:', blue: ':diamond:', white: ':circle:', rainbow: ':rainbow:' };
+
+export { extras } from './extras.js';
+export const risky = ['play', 'discard']; // moves that cannot be changed later
 
 export const rules = `
   <p>Build five fireworks, one per color. Each goes from 1 to 5. You see the cards of the others, but never your own.</p>
@@ -22,6 +31,7 @@ export const rules = `
   </ul>
   <p>A finished firework gives a token back. After three lost fuses the show is over and you get nothing. When the last card is taken, everyone has one more turn.</p>
   <p>Per color there are three 1s, two each of 2, 3 and 4, and only one 5.</p>
+  <p>Your cards remember all clues. Small dots and numbers show what a card can still be. Tap a card to see who gave which clue. With the pencil you can mark cards for yourself.</p>
   <p><b>Rainbow cards</b> are a sixth color. They count as every color when you give a clue. But you cannot name “rainbow”.</p>`;
 
 const colorsOf = (game) => Object.keys(game.fires);
@@ -33,6 +43,11 @@ function known(card) {
   const number = card.numbers.length === 1 ? card.numbers[0] : null;
   return { color, number };
 }
+
+// All colors and numbers. What the card cannot be is pale.
+const memory = (card, all) => html`<span class="memory" aria-hidden="true"><span>${all.map((c) => html`<i class="${c} ${card.colors.includes(c) ? '' : 'off'}"></i>`)}</span>
+  <span>${[1, 2, 3, 4, 5].map((n) => html`<b class="${card.numbers.includes(n) ? '' : 'off'}">${n}</b>`)}</span></span>`;
+const ago = (n) => (n <= 1 ? 'in the last turn' : `${n} turns ago`);
 
 function ratings(points) {
   if (points === 25) return 'Perfect! A show for the ages.';
@@ -82,12 +97,13 @@ function render({ me, players, game }, local) {
 
   return html`<div class="felt">
     <div class="stats">
-      ${dots('Clues', game.clues, MAX_CLUES, 'var(--sky)')}
-      ${dots('Fuses', game.fuses, game.maxFuses, '#e5484d')}
+      ${icons('Clues', ':idea:', game.clues, MAX_CLUES)}
+      ${icons('Fuses', ':bomb:', game.fuses, game.maxFuses)}
       ${stat('Deck', game.deck)}
     </div>
-    <div class="fires">${colorsOf(game).map((c) => html`<span class="card ${c} ${game.fires[c] ? '' : 'waiting'}"
-      aria-label="${c}: ${game.fires[c]}">${game.fires[c] || ''}<small>${SIGNS[c]}</small></span>`)}</div>
+    <div class="fires">${colorsOf(game).map((c) => html`<div class="fire"><span class="card ${c} ${game.fires[c] ? '' : 'waiting'}"
+      aria-label="${c}: ${game.fires[c]}">${game.fires[c] || ''}<small>${SIGNS[c]}</small></span>
+      <small>${game.fires[c] === 5 ? html`<b class="good">:tick:</b>` : html`needs <b>${game.fires[c] + 1}</b>`}</small></div>`)}</div>
     ${newsLine(game.news, players, me)}
     ${game.over && html`<p class="result center">${points} of ${5 * colorsOf(game).length} points. ${ratings(points * 5 / colorsOf(game).length)}</p>`}
     ${game.players.filter((id) => id !== me).map(other)}
@@ -96,15 +112,17 @@ function render({ me, players, game }, local) {
       <div class="row center">${game.hands[me].map((card) => {
     if (game.over) return face(card);
     const k = known(card);
-    return html`<button class="card ${k.color ?? 'back'} ${card.hinted ? 'hinted' : ''} ${card.id === local.card ? 'chosen' : ''} ${marked.includes(card.id) ? 'fresh' : ''}"
-          data-set="${json({ card: card.id })}" aria-pressed="${card.id === local.card}"
-          aria-label="Your card: ${k.color ?? 'unknown color'}, ${k.number ?? 'unknown number'}">${k.number ?? '?'}<small>${k.color ? SIGNS[k.color] : ''}</small></button>`;
+    return html`<span class="held-own"><button class="card ${k.color ?? 'back'} ${card.hinted ? 'hinted' : ''} ${card.id === local.card ? 'chosen' : ''} ${marked.includes(card.id) ? 'fresh' : ''}"
+          data-note="h${card.id}" data-set="${json({ card: card.id })}" aria-pressed="${card.id === local.card}"
+          aria-label="Your card: ${k.color ?? 'unknown color'}, ${k.number ?? 'unknown number'}">${k.number ?? '?'}<small>${k.color ? SIGNS[k.color] : ''}</small></button>${game.memory !== 'clues' && memory(card, colorsOf(game))}</span>`;
   })}</div>
       ${chosen && html`<p class="could">Can be ${chosen.colors.map((c) => html`<span class="pip ${c}">${SIGNS[c]}</span>`)} and ${chosen.numbers.join(', ')}</p>
+        ${chosen.clues?.slice(-2).map((c) => html`<p class="hint center clue-by">${nameOf(players, c.by)}: ${c.kind === 'color' ? SIGNS[c.value] : ''} ${c.kind === 'color' ? c.value : `number ${c.value}`}, ${ago(game.turns - c.turn)}</p>`)}
         ${mine && html`<div class="cta">
           <button data-send="${json({ t: 'discard', card: chosen.id })}" ${game.clues === MAX_CLUES ? 'disabled' : ''}>Throw away</button>
           <button class="primary" data-send="${json({ t: 'play', card: chosen.id })}">Play</button></div>`}`}
-      ${mine && !chosen && html`<p class="hint center">Tap one of your cards, or give a clue.</p>`}
+      ${mine && !chosen && html`<p class="hint center">Tap one of your cards, or give a clue.</p>
+        <ul class="ways"><li><b>Clue</b>−1 :idea:</li><li><b>Play</b>must fit, or −1 :bomb:</li><li><b>Throw away</b>+1 :idea:</li></ul>`}
     </div>`}
     ${game.trash.length > 0 && html`<details class="trash"><summary>Thrown away (${game.trash.length})</summary>
       ${colorsOf(game).map((c) => {
