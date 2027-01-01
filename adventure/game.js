@@ -1,26 +1,27 @@
 import { html, json, mountScreen, nameOf, raw, stat, steps, who } from '../shared/screen.js';
 import { tip } from '../shared/tips.js';
 import { playerColor } from '../shared/ui.js';
-import { ARCH, CHAINS, FOES, GOALS, HEROES, LANDS, LINES, SPECIALS, THORNS, TRACK, fullLines, gateOf, newGame, removePlayer, sizeOf, whyNot } from './rules.js';
+import { ARCH, CHAINS, FIRST_HEROES, FOES, GOALS, HEROES, LANDS, LINES, SPECIALS, THORNS, TRACK, fullLines, gateOf, newGame, removePlayer, sizeOf, whyNot } from './rules.js';
 
 export { act, viewFor } from './rules.js';
 const side = (name, label, a, b) => ({ name, label, choices: [['A', a], ['B', b]] });
 export const options = [
   { name: 'goal', finished: (game) => [game.goal], label: 'Adventure', choices: GOALS.map(([n, name]) => [n, `${name}: ${n} stones`]) },
-  { name: 'heroes', label: 'Heroes', choices: [['first', 'The first four'], ['all', 'All ten, drawn'], ['choose', 'All ten, you pick']] },
+  { name: 'heroes', label: 'Heroes', choices: [['all', 'All ten'], ['first', 'The first four']] },
   { name: 'specials', label: 'Special enemies', choices: SPECIALS, hint: 'With special enemies, 6 or more stones are a good goal.' },
   side('desert', 'Desert', 'Pyramid', 'Sand worm'),
   side('fortress', 'Fortress', 'Three gates', 'Three towers'),
   side('forest', 'Forest', 'Long path', 'The arch'),
   side('cave', 'Ice cave', 'Ghost lights', 'Shrine'),
 ];
-export const create = ({ options: { goal, heroes, specials, ...sides }, players }) =>
-  newGame({ players, goal: Number(goal ?? 5), heroes: heroes ?? 'first', specials: specials ? specials.split(',') : [], sides });
+export const roles = ({ heroes }) => (heroes === 'first' ? FIRST_HEROES : Object.keys(HEROES)).map((id) => (
+  { id, name: HEROES[id][0], text: HEROES[id][1], picture: `./adventure/art/hero-${id}.webp`, max: 1 }));
+export const create = ({ options: { goal, heroes, roles: picks, specials, ...sides }, players }) =>
+  newGame({ players, goal: Number(goal ?? 5), heroes: picks ?? heroes ?? 'all', specials: specials ? specials.split(',') : [], sides });
 export const isOver = (game) => game.phase === 'over';
 export const plays = (game, id) => game.order.includes(id);
-const active = (game) => (['heroes', 'over'].includes(game.phase) ? null : game.order[game.turn]);
+const active = (game) => (game.phase === 'over' ? null : game.order[game.turn]);
 export const tag = (game, id) => (active(game) === id ? 'Turn' : '');
-export const decided = (game, id) => (game.phase === 'heroes' && game.order.includes(id) ? Boolean(game.heroes[id]) : null);
 export const nextOptions = (game, before) => ({ ...before, goal: Math.min(8, game.goal + (game.won ? 1 : 0)) });
 export const nextLabel = (game) => (game.won && game.goal < 8 ? 'Next adventure' : 'Try again');
 export { leave as removePlayer };
@@ -374,10 +375,6 @@ function dieBar(ownerColor, d) {
   return html`<i style="background:${raw(ownerColor(d.owner))}"></i>`;
 }
 
-function heroChoiceArt(id) {
-  return `hero-${id}`;
-}
-
 function render({ me, players, game }, local) {
   const turn = active(game);
   const mine = turn === me;
@@ -534,16 +531,6 @@ function render({ me, players, game }, local) {
 
   const heroCard = (id) => html`<div class="ad-hero ${id === turn ? 'now' : ''}"><img src="${art(heroArt(game, id))}" alt="" draggable="false"><div>${who(players, id)}<small>${tip(HEROES[game.heroes[id]][0], HEROES[game.heroes[id]][1])}</small>
     <span class="ad-count" aria-label="Free dice: ${game.pool[id].length}">${(id === turn && game.rolled.length ? game.rolled : game.pool[id]).map((d) => dieBar(ownerColor, d))}</span></div></div>`;
-
-  if (game.phase === 'heroes') {
-    const own = game.heroes[me];
-    return html`<div class="felt wide-felt"><div class="stats">${stat('Goal', goalName)}</div>
-      <p class="result center">${own ? 'Wait for the others.' : 'Pick your hero.'}</p>
-      <div class="ad-pick">${Object.entries(HEROES).map(([id, [name, text]]) => {
-    const by = game.order.find((p) => game.heroes[p] === id);
-    return html`<button class="${by === me ? 'chosen' : ''}" ${(by && by !== me) || !game.order.includes(me) ? 'disabled' : ''} data-send="${json({ t: 'hero', hero: id })}"><img src="${art(heroChoiceArt(id))}" alt="" draggable="false"><b>${name}</b><small>${text}</small>${by && who(players, by)}</button>`;
-  })}</div></div>`;
-  }
 
   return html`<div class="felt wide-felt ad-table">
     <div class="stats">${stat('Round', game.round)}${stat('Enemy cards', game.deck.length ?? game.deck)}

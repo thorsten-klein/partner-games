@@ -122,3 +122,17 @@ test('people can play it', (t) => {
     report(t, `${n} players: ${(score / 10).toFixed(1)} of ${n * 6} points, without turning cards`);
   }
 });
+
+test('eight cards make a ring, and each pair of neighbors is one clue', () => {
+  const edges = rules.edgesOf(8);
+  assert.equal(edges.length, 8);
+  const cells = Array.from({ length: 8 }, (_, i) => rules.cellOf(8, i).join());
+  assert.equal(new Set(cells).size, 8);
+  assert.ok(!cells.includes('1,1')); // the middle is free
+  for (const { places: [a, b], side } of edges) {
+    const [[r1, c1], [r2, c2]] = [rules.cellOf(8, a), rules.cellOf(8, b)];
+    assert.equal(Math.abs(r1 - r2) + Math.abs(c1 - c2), 1); // next to each other
+    const outer = { 0: r1 === 0 && r2 === 0, 1: c1 === 2 && c2 === 2, 2: r1 === 2 && r2 === 2, 3: c1 === 0 && c2 === 0 };
+    assert.ok(outer[side]);
+  }
+});

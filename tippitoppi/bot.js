@@ -25,7 +25,7 @@ function pileWords(best, equal) {
 export function think(view, me, { random }) {
   if (view.over || !view.hand) return null;
   const moves = view.hand.flatMap((card) => view.piles.map((top, pile) => ({ card, pile })).filter(({ pile }) => fits(card, view.piles[pile])));
-  const doneBy = ({ card, pile }) => view.jobs.filter((job) => isDone(job, put(view.piles, pile, card))).length;
+  const doneBy = ({ card, pile }) => view.jobs.filter((job) => job && isDone(job, put(view.piles, pile, card))).length;
   if (view.players[view.turn] !== me) {
     if (view.hints[me]) return null;
     const ready = moves.find((move) => doneBy(move));
@@ -35,7 +35,7 @@ export function think(view, me, { random }) {
   const rated = moves.map((move) => {
     const piles = put(view.piles, move.pile, move.card);
     const done = doneBy(move);
-    const left = view.jobs.filter((job) => !isDone(job, piles));
+    const left = view.jobs.filter((job) => job && !isDone(job, piles));
     // Cards that fit on many piles are worth keeping.
     const rest = view.hand.filter((c) => c !== move.card);
     const open = rest.filter((c) => piles.some((top) => fits(c, top))).length;

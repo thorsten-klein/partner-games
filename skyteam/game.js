@@ -1,16 +1,20 @@
 import { countdown, withClock } from '../shared/clock.js';
+import { holder } from '../shared/roles.js';
 import { goal, html, icons, json, mountScreen, nameOf, plain, stat, steps } from '../shared/screen.js';
 import { tip } from '../shared/tips.js';
 import { AIRPORTS, MAX_COFFEE, ROUNDS, SKILLS, SLOTS, canPlace, flightPlan, has, newGame, toAct, windOf } from './rules.js';
 
 export { act, viewFor } from './rules.js';
 export const options = [
-  { name: 'pilot', label: 'Who is the pilot?', choices: 'players' },
   { name: 'airport', finished: (game) => [game.airport], label: 'Airport', choices: AIRPORTS.map((a, i) => [i + 1, `${i + 1}, ${a.name}`]) },
   { name: 'rerolls', label: 'Extra rolls', choices: [[1, '1, relaxed'], [0, 'None'], [2, '2']] },
 ];
-export const create = ({ options: { pilot, airport, rerolls }, players }) =>
-  newGame({ pilot, copilot: players.find((id) => id !== pilot), airport: Number(airport), rerolls: Number(rerolls ?? 0) });
+export const roles = () => [
+  { id: 'pilot', name: 'Pilot', text: 'Blue dice. Also opens the landing gear and sets the brakes.', picture: './skyteam/art/role-pilot.webp', max: 1, min: 1 },
+  { id: 'copilot', name: 'Copilot', text: 'Orange dice. Also opens the flaps.', picture: './skyteam/art/role-copilot.webp', max: 1, min: 1 },
+];
+export const create = ({ options: { roles: picks, airport, rerolls } }) =>
+  newGame({ pilot: holder(picks, 'pilot'), copilot: holder(picks, 'copilot'), airport: Number(airport), rerolls: Number(rerolls ?? 0) });
 export const isOver = (game) => game.phase === 'over';
 export const plays = (game, id) => Boolean(game.roles[id]);
 export const tag = (game, id) => ({ pilot: 'Pilot', copilot: 'Copilot' })[game.roles[id]] ?? '';
@@ -124,6 +128,24 @@ function speedClass(n, low, high) {
   if (n <= low) return 'stay';
   if (n <= high) return 'one';
   return 'two';
+}
+
+// The plane from behind, in front of the horizon. Its wing tips point to the numbers: left is the pilot, right the copilot.
+const TILT = 15; // degrees for each step
+function tiltMark(n, side, axis) {
+  const angle = n * TILT * side;
+  const now = axis * side === -n || (n === 0 && axis === 0);
+  const x = 120 + side * 101;
+  return html`<g transform="rotate(${angle} 120 70)" class="${n === 3 ? 'crash' : ''} ${now ? 'now' : ''}"><circle cx="${x}" cy="70" r="9"/><text x="${x}" y="74.5" transform="rotate(${-angle} ${x} 70)">${n}</text></g>`;
+}
+function tiltPicture(game) {
+  const axis = Math.max(-3, Math.min(3, game.axis));
+  return html`<div class="tilt" role="img" aria-label="Axis ${game.axis}"><svg viewBox="0 0 240 150" aria-hidden="true">
+      <defs><clipPath id="st-window"><rect width="240" height="150" rx="16"/></clipPath></defs>
+      <g clip-path="url(#st-window)"><image href="./skyteam/art/horizon.webp" x="0" y="-50" width="240" height="240" preserveAspectRatio="none"/></g>
+      ${[-1, 1].map((side) => [0, 1, 2, 3].map((n) => tiltMark(n, side, axis)))}
+      <image class="st-plane" href="./skyteam/art/plane.webp" x="28" y="45" width="184" height="49" style="rotate:${-axis * TILT}deg"/></svg>
+    <small class="${Math.abs(game.axis) >= 2 ? 'bad' : ''}">${axisText(game)}</small></div>`;
 }
 
 function axisText(game) {
@@ -304,34 +326,17 @@ function render({ me, players, game }, local) {
   const speed = html`<div class="speed" role="img" aria-label="Speed ${game.speed ?? 'open'}, marks at ${low} and ${high}">${speeds.map((n) =>
     html`<i class="${speedClass(n, low, high)} ${n === game.speed || (n === speeds.at(-1) && game.speed > n) || (n === 2 && game.speed !== null && game.speed < 2) ? 'now' : ''}">${n}</i>`)}</div>
     <p class="speed-key"><span class="stay">stay</span><span class="one">1 space</span><span class="two">2 spaces</span></p>`;
-  // The plane from behind inside an authentic artificial horizon gyro dial.
-  const axis = html`<div class="tilt" role="img" aria-label="Axis ${game.axis}"><svg viewBox="0 0 120 48" aria-hidden="true">
-      <defs><clipPath id="st-gyro"><circle cx="60" cy="26" r="20"/></clipPath></defs>
-      <circle cx="60" cy="26" r="21.5" fill="#182630"/>
-      <g clip-path="url(#st-gyro)" transform="rotate(${-game.axis * 24} 60 26)">
-        <rect x="34" y="2" width="52" height="24" fill="#3da5f5"/>
-        <rect x="34" y="26" width="52" height="24" fill="#9c6234"/>
-        <line x1="34" y1="26" x2="86" y2="26" stroke="#fff" stroke-width="1.6"/>
-        <line x1="52" y1="19" x2="68" y2="19" stroke="#ffffffaa" stroke-width="1"/>
-        <line x1="52" y1="33" x2="68" y2="33" stroke="#ffffff88" stroke-width="1"/>
-      </g>
-      <circle cx="60" cy="26" r="20.5" fill="none" stroke="#8fa6b5" stroke-width="1.8"/>
-      ${[-3, -2, -1, 0, 1, 2, 3].map((n) => html`<line x1="60" y1="1" x2="60" y2="${n ? 5.5 : 7.5}" class="${Math.abs(n) === 3 ? 'crash' : ''}" transform="rotate(${n * 24} 60 26)"/>`)}
-      <g transform="rotate(${-game.axis * 24} 60 26)" class="st-wings">
-        <path d="M12 26.5 L49 24.5 L71 24.5 L108 26.5 L71 28.5 L49 28.5Z" fill="#ffd24d" stroke="#0d2b33" stroke-width="1.4"/>
-        <circle cx="60" cy="26" r="5" fill="#fff" stroke="#0d2b33" stroke-width="1.8"/>
-        <path d="M58.3 21 L60 9 L61.7 21Z" fill="#ffd24d" stroke="#0d2b33" stroke-width="1.2"/>
-      </g></svg>
-    <small class="${Math.abs(game.axis) === 2 ? 'bad' : ''}">${axisText(game)}</small></div>`;
+  const axis = tiltPicture(game);
 
-  // The way from the side: clouds, distant mountains, control tower, and perspective runway.
+  // The way from the side. Each space is one column, like in the row below.
   const at = (space, round) => [((space + 0.5) / game.planes.length) * 100, 20 + ((round - 1) / (ROUNDS - 1)) * 56];
   const [x, y] = at(game.position, Math.min(ROUNDS, game.speed === null ? game.round : game.round + 1));
   const sky = html`<div class="sky" role="img" aria-label="Your plane: space ${game.position + 1} of ${game.planes.length}, round ${game.round} of ${ROUNDS}">
     <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${Array.from({ length: ROUNDS }, (_, i) => html`<line x1="0" x2="100" y1="${at(0, i + 1)[1]}" y2="${at(0, i + 1)[1]}"/>`)}
+      <rect class="here" x="${(game.position / game.planes.length) * 100}" y="0" width="${100 / game.planes.length}" height="100"/>
+      ${game.planes.slice(1).map((_, i) => html`<line class="space" y1="0" y2="100" x1="${((i + 1) / game.planes.length) * 100}" x2="${((i + 1) / game.planes.length) * 100}"/>`)}
       <path class="plan" d="M${at(0, 1).join(' ')} L${at(last, ROUNDS).join(' ')}"/><path d="M${x} ${y} L${at(last, ROUNDS).join(' ')}"/></svg>
-    <i class="runway" style="left:${at(last, 1)[0]}%"></i>
-    <b class="me" style="left:${x}%;top:${y}%;translate:-50% -${y}%">:plane:<small>You</small></b></div>`;
+    <b class="me" style="left:${(game.position / game.planes.length) * 100}%;width:${100 / game.planes.length}%;top:${y}%;translate:0 -${y}%"><img src="./skyteam/art/plane-side.webp" alt="" draggable="false"><small>You</small></b></div>`;
   const plan = flightPlan(game);
   const spaces = (n) => (n === 1 ? '1 space' : `${n} spaces`);
   const height = html`<dl class="flight-plan ${plan.state}" aria-label="Height and distance">
@@ -396,7 +401,7 @@ function render({ me, players, game }, local) {
   };
   const left = (r) => Array.from({ length: game.dice[r].filter((d) => !d.used).length }, () => html`<i></i>`);
   return html`<div class="felt wide-felt">
-    <div class="stats">${stat('Round', `${game.round} of ${ROUNDS}`)}${icons('Coffee', ':coffee:', game.coffee, MAX_COFFEE)}${countdown(game.left)}
+    <div class="stats">${stat('Round', `${game.round} of ${ROUNDS}`)}${icons('Coffee', ':coffee:', game.coffee, MAX_COFFEE, `${game.coffee}/${MAX_COFFEE}`)}${countdown(game.left)}
       ${phase !== 'over' && steps(['Talk', 'Place dice in silence'], phase === 'talk' ? 0 : 1)}</div>
     <section class="flight">${sky}${height}
     <ol class="route" aria-label="Way to ${AIRPORTS[game.airport - 1].name}">${game.planes.map((n, i) => html`<li class="${i === game.position ? 'here' : ''} ${spaceClass(i, game, n)}">

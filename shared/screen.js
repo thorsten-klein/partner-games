@@ -154,10 +154,10 @@ function iconDot(i, on, icon) {
   return html`<i class="${i < on ? 'on' : ''}">${icon}</i>`;
 }
 
-// The same with small pictures, like hearts. Lost ones are pale.
-export const icons = (label, icon, on, all) => html`<span class="stat" role="img"
-  aria-label="${label}: ${on} of ${all}"><span class="stat-name">${label}</span><span class="icons">${
-  Array.from({ length: Math.max(on, all) }, (_, i) => iconDot(i, on, icon))}</span></span>`;
+// The same with small pictures, like hearts. Lost ones are pale. `note` is a small text below them.
+export const icons = (label, icon, on, all, note = '') => html`<span class="stat" role="img"
+  aria-label="${label}: ${on} of ${all}"><span class="stat-name">${label}</span><span class="icons-box"><span class="icons">${
+  Array.from({ length: Math.max(on, all) }, (_, i) => iconDot(i, on, icon))}</span>${note && html`<small>${note}</small>`}</span></span>`;
 
 function stepClass(i, now) {
   if (i === now) return 'now';
@@ -179,5 +179,12 @@ function stepDot() {
 
 // A goal with a tick if it is reached.
 export const goal = (done, text) => html`<li class="${done ? 'done' : ''}">${done ? ':tick:' : stepDot()}<span>${text}</span></li>`;
+
+// The name of a row, like "Players:"
+export const rowName = (text) => html`<b class="row-name">${text}</b>`;
+
+// All players in one row, also the own one. Who is active now is green.
+export const playerRow = (players, ids, { active = () => false, note = () => '' } = {}) => html`<div class="row center people">${rowName('Players:')}${
+  ids.map((id) => html`<span class="stat ${active(id) ? 'active' : ''}">${who(players, id)} ${note(id)}</span>`)}</div>`;
 
 export const stat = (label, value) => html`<span class="stat">${label} <b>${value}</b></span>`;

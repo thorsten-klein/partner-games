@@ -33,35 +33,50 @@ test('the game ends when someone is stuck', () => {
   assert.equal(state.over, true);
 });
 
-test('others can keep a pile free, but their cards stay secret', () => {
+test('others can say "Please stop here!", but their cards stay secret', () => {
   const state = rules.newGame({ players: ['ana', 'ben'], random: seeded(1) });
-  assert.equal(rules.act(state, 'ben', { t: 'hint', pile: 2 }), null);
+  assert.equal(rules.act(state, 'ben', { t: 'stop', pile: 2 }), null);
   const view = rules.viewFor(state, 'ana');
-  assert.deepEqual(view.hints, { ben: 2 });
+  assert.deepEqual(view.stops, { ben: { 2: 100 } }, 'with the number of the pile');
   assert.ok(!view.hands && typeof view.deck === 'number');
 });
 
-test('a player can say where a jump of 10 back is possible', () => {
+test('a stop stays with its number until the player takes it back or plays there', () => {
   const state = rules.newGame({ players: ['ana', 'ben'], random: seeded(1) });
-  Object.assign(state, { piles: [47, 20, 60, 60], hands: { ana: [50, 65, 80], ben: [37, 70, 90] } });
-  assert.ok(rules.act(state, 'ben', { t: 'jump', pile: 1 }), 'it must be true');
-  for (const pile of [0, 2, 3]) assert.equal(rules.act(state, 'ben', { t: 'jump', pile }), null);
-  assert.deepEqual(rules.viewFor(state, 'ana').jumps, { ben: [0, 2, 3] });
-  assert.ok(!JSON.stringify(rules.viewFor(state, 'ana')).includes('37'), 'the card stays secret');
-  rules.act(state, 'ana', { t: 'play', card: 50, pile: 0 });
-  assert.deepEqual(state.jumps, { ben: [2, 3] }, 'the sign goes when the pile changes');
-  rules.act(state, 'ana', { t: 'play', card: 80, pile: 1 });
-  rules.act(state, 'ana', { t: 'end' });
-  rules.act(state, 'ben', { t: 'play', card: 70, pile: 2 });
-  assert.deepEqual(state.jumps, {}, 'the card is used');
+  Object.assign(state, { piles: [41, 20, 60, 60], hands: { ana: [45, 65, 80], ben: [47, 70, 90] } });
+  rules.act(state, 'ben', { t: 'stop', pile: 0 });
+  rules.act(state, 'ben', { t: 'stop', pile: 1 });
+  rules.act(state, 'ana', { t: 'play', card: 45, pile: 0 });
+  assert.deepEqual(state.stops.ben, { 0: 41, 1: 20 }, 'it was given at 41');
+  rules.act(state, 'ben', { t: 'stop', pile: 1 });
+  assert.deepEqual(state.stops.ben, { 0: 41 }, 'taken back');
+  state.turn = 1;
+  assert.equal(rules.act(state, 'ben', { t: 'play', card: 47, pile: 0 }), null);
+  assert.deepEqual(state.stops.ben, {});
 });
 
-test('a computer player says where it can jump 10 back', () => {
+test('everybody can say "I can save!" at any time', () => {
+  const state = rules.newGame({ players: ['ana', 'ben'], random: seeded(1) });
+  Object.assign(state, { piles: [47, 20, 60, 60], hands: { ana: [50, 65, 80], ben: [37, 70, 90] } });
+  for (const [id, pile] of [['ben', 0], ['ben', 2], ['ana', 0], ['ben', 1], ['ben', 1]]) assert.equal(rules.act(state, id, { t: 'save', pile }), null);
+  assert.deepEqual(rules.viewFor(state, 'ana').saves, { ben: [0, 2], ana: [0] }, 'a second tap takes it back');
+  rules.act(state, 'ana', { t: 'play', card: 50, pile: 0 });
+  assert.deepEqual(state.saves, { ben: [2], ana: [] }, 'the sign goes when the pile changes');
+  rules.setSave(state, false);
+  assert.deepEqual(state.saves, {});
+  assert.ok(rules.act(state, 'ben', { t: 'save', pile: 1 }), 'it can be turned off');
+});
+
+test('a computer player says where it can save, and takes it back', () => {
   const state = rules.newGame({ players: ['ana', 'ben'], random: seeded(1) });
   Object.assign(state, { piles: [47, 20, 60, 100], hands: { ana: [50, 65, 80], ben: [37, 70, 90] } });
-  for (let i = 0; i < 2; i++) rules.act(state, 'ben', think(rules.viewFor(state, 'ben'), 'ben').action);
-  assert.deepEqual(state.jumps, { ben: [0, 2] });
-  assert.notEqual(think(rules.viewFor(state, 'ben'), 'ben')?.action.t, 'jump', 'it says it once');
+  const ben = () => rules.act(state, 'ben', think(rules.viewFor(state, 'ben'), 'ben').action);
+  ben(); ben();
+  assert.deepEqual(state.saves, { ben: [0, 2] });
+  assert.notEqual(think(rules.viewFor(state, 'ben'), 'ben')?.action.t, 'save', 'it says it once');
+  state.hands.ben = [70, 90];
+  ben();
+  assert.deepEqual(state.saves, { ben: [2] });
 });
 
 test('people can play it', (t) => {
@@ -82,5 +97,58 @@ test('people can play it', (t) => {
       left += rules.cardsLeft(end);
     }
     report(t, `${n} players: ${(left / 40).toFixed(1)} cards left on average`);
+  }
+});
+
+test('fire cards: the next player must cover them', () => {
+  const start = (piles, ben) => {
+    const state = rules.newGame({ players: ['ana', 'ben'], fire: true, random: seeded(1) });
+    Object.assign(state, { piles, hands: { ana: [33, 34, 90, 91, 92, 93, 94], ben } });
+    rules.act(state, 'ana', { t: 'play', card: 90, pile: 1 });
+    rules.act(state, 'ana', { t: 'play', card: 33, pile: 0 });
+    return state;
+  };
+  // Who plays it may also cover it in the same turn.
+  let state = start([30, 1, 100, 100], [2, 3, 4, 5, 6, 7, 8]);
+  rules.act(state, 'ana', { t: 'play', card: 34, pile: 0 });
+  rules.act(state, 'ana', { t: 'end' });
+  assert.deepEqual([state.over, state.due], [false, []]);
+  // The next player can cover it, and may not end the turn before.
+  state = start([30, 1, 100, 100], [40, 60, 61, 62, 63, 64, 65]);
+  rules.act(state, 'ana', { t: 'end' });
+  assert.deepEqual([state.over, state.due], [false, [0]]);
+  rules.act(state, 'ben', { t: 'play', card: 65, pile: 2 });
+  rules.act(state, 'ben', { t: 'play', card: 64, pile: 2 });
+  assert.match(rules.act(state, 'ben', { t: 'end' }), /Cover the fire/);
+  rules.act(state, 'ben', { t: 'play', card: 40, pile: 0 });
+  assert.equal(rules.act(state, 'ben', { t: 'end' }), null);
+  assert.equal(state.over, false);
+  // Nobody can cover it: all lose.
+  state = start([30, 1, 100, 100], [2, 3, 4, 5, 6, 7, 8]);
+  rules.act(state, 'ana', { t: 'end' });
+  assert.deepEqual([state.over, state.burned], [true, 0]);
+  // Without the option nothing burns.
+  state = start([30, 1, 100, 100], [2, 3, 4, 5, 6, 7, 8]);
+  rules.setFire(state, false);
+  rules.act(state, 'ana', { t: 'end' });
+  assert.equal(state.over, false);
+});
+
+test('computer players handle fire cards', (t) => {
+  for (const fire of [false, true]) {
+    let left = 0;
+    let burned = 0;
+    for (let game = 0; game < 40; game++) {
+      const players = PEOPLE.slice(0, 3);
+      const state = rules.newGame({ players, fire, random: seeded(game) });
+      for (let i = 0; i < 400 && !state.over; i++) {
+        const id = players[state.turn];
+        assert.equal(rules.act(state, id, think(rules.viewFor(state, id), id).action), null);
+      }
+      assert.ok(state.over);
+      left += rules.cardsLeft(state);
+      burned += Number.isInteger(state.burned) ? 1 : 0;
+    }
+    report(t, `fire ${fire}: ${(left / 40).toFixed(1)} cards left on average, ${burned} of 40 lost by fire`);
   }
 });

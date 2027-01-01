@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as rules from './rules.js';
+import { think } from './bot.js';
 import { CARDS, MODULES, SETS, PEOPLE, TOOLS } from './cards.js';
 import { seeded } from '../shared/random.js';
 import { PEOPLE as NAMES, playOut, report } from '../shared/testplay.js';
@@ -42,6 +43,117 @@ test('friends and tools help with hard cards', () => {
   assert.equal(rules.act(state, 'ana', { t: 'do', option: 0 }), null);
   assert.deepEqual([state.paint, state.tools.ana.spear, state.table.ben?.done ?? true], [1, 0, true]);
   assert.ok(!state.pile.includes(id('Mammoth')), 'it leaves the game');
+});
+
+test('a player can ask for help, and takes it back', () => {
+  const state = start();
+  face(state, { ana: 'Deer', ben: 'Berries' });
+  state.groups.ana = [{ kind: kind('Weaver'), wounds: 0 }];
+  state.groups.ben = [{ kind: kind('Fighter'), wounds: 0 }];
+  assert.match(rules.act(state, 'ben', { t: 'ask', option: 0 }), /do not need/);
+  assert.equal(rules.act(state, 'ana', { t: 'ask', option: 0, to: Object.keys(state.table) }), null);
+  assert.deepEqual(rules.missing(state, 'ana', rules.asked(state, 'ana')), { might: 2 });
+  rules.act(state, 'ana', { t: 'ask', option: null });
+  assert.equal(rules.asked(state, 'ana'), null);
+  rules.act(state, 'ana', { t: 'ask', option: 0, to: Object.keys(state.table) });
+  assert.ok(rules.asksMe(state, 'ana', 'ben'));
+  assert.match(rules.act(state, 'ana', { t: 'ask', option: 0, to: ['nobody'] }), /cannot come/);
+  rules.act(state, 'ben', { t: 'help', who: 'ana' });
+  assert.equal(rules.asked(state, 'ana'), null); // now it is enough
+});
+
+test('a computer player waits for people, and comes when they ask', () => {
+  const state = start(['ana', 'bot']);
+  face(state, { ana: 'Deer', bot: 'Berries' });
+  state.groups.ana = [{ kind: kind('Weaver'), wounds: 0 }];
+  state.groups.bot = [{ kind: kind('Runner'), wounds: 0 }];
+  state.tools.bot = { spear: 1 };
+  const memory = {};
+  const idea = (now) => think(rules.viewFor(state, 'bot'), 'bot', { memory, now, bots: ['bot'], nameOf: (x) => x });
+  assert.deepEqual(idea(900).action, { t: 'offer', on: true });
+  rules.act(state, 'bot', { t: 'offer', on: true });
+  assert.ok(rules.offers(state, 'bot'));
+  assert.ok(idea(1000).wait > 50000);
+  assert.equal(idea(70000).action.t, 'do'); // not forever
+  rules.act(state, 'ana', { t: 'ask', option: 0, to: Object.keys(state.table) });
+  const { action } = idea(2000);
+  assert.deepEqual(action, { t: 'help', who: 'ana' });
+  rules.act(state, 'bot', action);
+  assert.deepEqual(idea(3000).action, { t: 'tool', tool: 'spear' });
+  rules.act(state, 'bot', { t: 'tool', tool: 'spear' });
+  assert.equal(rules.act(state, 'ana', { t: 'do', option: 0 }), null);
+  // Without the right people it says so, once, and plays on.
+  face(state, { ana: 'Deer', bot: 'Berries' });
+  state.groups.bot = [{ kind: kind('Weaver'), wounds: 0 }];
+  state.tools.bot = {};
+  rules.act(state, 'ana', { t: 'ask', option: 0, to: Object.keys(state.table) });
+  const no = idea(4000);
+  assert.match(no.say[0], /cannot help/);
+  assert.equal(rules.act(state, 'bot', no.action), null);
+  assert.equal(state.table.ana.ask.to.bot, 'no');
+  assert.equal(idea(5000).action.t, 'do');
+});
+
+test('an action only happens when all accept it, if the setting is on', () => {
+  const state = rules.newGame({ players: ['ana', 'ben', 'bot'], confirm: true, random: seeded(2) });
+  const food = state.camp.food;
+  const vote = (id, yes, key = 'do0') => rules.act(state, id, { t: 'vote', who: 'ana', key, yes });
+  face(state, { ana: 'Berries', ben: 'Berries' });
+  assert.equal(rules.act(state, 'ana', { t: 'do', option: 0 }), null);
+  assert.equal(state.camp.food, food); // only a plan
+  assert.deepEqual(rules.votesLeft(state, 'ana'), ['ben', 'bot']); // also who sleeps
+  assert.match(vote('ana', true), /not work/);
+  assert.match(vote('ben', true, 'do1'), /new one/);
+  vote('ben', false);
+  assert.deepEqual([state.table.ana.plan, state.table.ana.declined.by], [null, 'ben']);
+  rules.act(state, 'ana', { t: 'do', option: 0 });
+  vote('ben', true);
+  const idea = think(rules.viewFor(state, 'bot'), 'bot', { memory: {} });
+  assert.deepEqual(idea.action, { t: 'vote', who: 'ana', key: 'do0', yes: true });
+  rules.act(state, 'bot', idea.action);
+  assert.equal(state.camp.food, food + 2);
+  assert.ok(state.table.ana.done);
+  // Nobody waits for who left. And the setting can go off in the middle.
+  rules.act(state, 'ben', { t: 'skip' });
+  rules.act(state, 'ana', { t: 'vote', who: 'ben', key: 'skip', yes: true });
+  rules.removePlayer(state, 'bot');
+  assert.equal(state.phase, 'pick');
+  face(state, { ana: 'Berries' });
+  rules.act(state, 'ana', { t: 'do', option: 0 });
+  assert.equal(state.phase, 'face');
+  rules.setConfirm(state, false);
+  assert.equal(state.phase, 'pick');
+});
+
+test('a computer player chooses something else when its plan is declined', () => {
+  const state = rules.newGame({ players: ['ana', 'bot'], confirm: true, random: seeded(2) });
+  face(state, { bot: 'Berries' });
+  const idea = () => think(rules.viewFor(state, 'bot'), 'bot', { memory: {}, now: 1, nameOf: (x) => x }).action;
+  const seen = [];
+  for (let i = 0; i < 3; i++) {
+    const action = idea();
+    seen.push(rules.planKey(action));
+    assert.equal(rules.act(state, 'bot', action), null);
+    assert.equal(think(rules.viewFor(state, 'bot'), 'bot', { memory: {}, now: 1, nameOf: (x) => x }), null); // it waits
+    rules.act(state, 'ana', { t: 'vote', who: 'bot', key: seen.at(-1), yes: false });
+  }
+  assert.equal(new Set(seen).size, 3);
+  assert.ok(idea()); // then it asks again
+});
+
+test('nobody offers help with an own danger, and a computer player asks who offers', () => {
+  const state = start(['ana', 'bot']);
+  face(state, { ana: 'Berries', bot: 'Wolf' });
+  state.groups.bot = [{ kind: kind('Weaver'), wounds: 0 }];
+  state.tools.bot = {};
+  const idea = () => think(rules.viewFor(state, 'bot'), 'bot', { memory: {}, now: 1000, bots: ['bot'], nameOf: (x) => x }).action;
+  assert.match(rules.act(state, 'bot', { t: 'offer', on: true }), /danger/);
+  assert.equal(idea().t, 'do');
+  rules.act(state, 'ana', { t: 'offer', on: true });
+  assert.deepEqual(idea(), { t: 'ask', option: 0, to: ['ana'] });
+  rules.act(state, 'bot', idea());
+  rules.act(state, 'ana', { t: 'help', who: 'bot' });
+  assert.equal(rules.offers(state, 'ana'), false);
 });
 
 test('a danger cannot be ignored, but a talisman helps', () => {

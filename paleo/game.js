@@ -1,6 +1,8 @@
+import { tr } from '../shared/lang.js';
 import { dots, html, json, mountScreen, nameOf, raw, stat, steps, who } from '../shared/screen.js';
-import { BACKS, CARDS, MODULES, PEOPLE, SKILLS, STUFF, TOOLS } from './cards.js';
-import { GOAL, LEVELS, blocked, canPayBill, helpersOf, newGame, people, removePlayer, strength } from './rules.js';
+import { el, modal } from '../shared/ui.js';
+import { BACKS, CARDS, MODULES, PEOPLE, SETS, SKILLS, STUFF, TOOLS } from './cards.js';
+import { GOAL, LEVELS, asked, asksMe, blocked, canPayBill, freeFor, helpersOf, missing, newGame, offers, people, planKey, removePlayer, setConfirm, skillsOf, strength, toVote, tonight, votesLeft } from './rules.js';
 
 export { act, viewFor } from './rules.js';
 export const options = [
@@ -8,13 +10,16 @@ export const options = [
     name: 'packs', finished: (game) => game.modules, label: 'Card packs', many: true, preset: () => LEVELS[1].join(), choices: Object.entries(MODULES).map(([id, m]) => [id, m.name]),
     hint: 'Mix them as you like. Two packs are normal. More packs bring more pictures, but also more to pay each night. At most four packs want something in one night.',
   },
+  { name: 'confirm', live: (game, value) => setConfirm(game, value === 'yes'), label: 'All accept or decline each action', choices: [['yes', 'On'], ['no', 'Off']] },
   { name: 'food', label: 'Food at the start', choices: [[5, '5'], [8, '8, easier'], [3, '3, harder']] },
 ];
-export const create = ({ options: { packs, food }, players }) => newGame({ players, packs: packs?.split(','), food: Number(food ?? 5) });
+export const create = ({ options: { packs, food, confirm }, players }) => newGame({ players, confirm: confirm !== 'no', packs: packs?.split(','), food: Number(food ?? 5) });
 export const isOver = (game) => game.phase === 'over';
 export const plays = (game, id) => game.players.includes(id);
-export const tag = (game, id) => (game.phase === 'pick' && game.decks[id] > 0 && !game.table[id] ? 'Picks' : '');
-export const decided = (game, id) => (game.phase === 'pick' && game.decks[id] > 0 ? Boolean(game.table[id]) : null);
+export const tag = (game, id) => (toVote(game, id).length ? 'Decides' : pickTag(game, id));
+const pickTag = (game, id) => (game.phase === 'pick' && game.decks[id] > 0 && !game.table[id] ? 'Picks' : '');
+export const decided = (game, id) => (toVote(game, id).length ? false : pickDecided(game, id));
+const pickDecided = (game, id) => (game.phase === 'pick' && game.decks[id] > 0 ? Boolean(game.table[id]) : null);
 export { leave as removePlayer };
 
 function leave(game, id, players) {
@@ -47,13 +52,15 @@ export const rules = `
     <li>You see the backs of your next three cards. Pick one. The backs tell where you go.</li>
     <li>All cards are turned over. Pick one line on your card and do it. Or help a friend with your people. Or go on without it.</li>
     <li>Some lines need skills :pamight: :pasense: :pacraft:. Your people and your tools have them. Each tool works once.</li>
+    <li>Do you need more skills? Tap “Request help” below the line and choose who shall come. They accept or decline.</li>
     <li>“Discard 2” takes the next two cards from your own deck. A red danger :padanger: among them hurts.</li>
     <li>You cannot ignore a danger.</li>
   </ol>
+  <p>Each action is a plan first. It happens when all others tap “Accept”. After “Decline” the player chooses again. A setting turns this off.</p>
   <p>Too many wounds, and a person dies. That brings a skull.</p>
   <p><b>At night</b>, when all decks are empty, each person eats 1 food. Each hungry person brings a skull. Then comes one task for each card pack: pay, or take a skull.</p>
   <p><b>Card packs:</b> each pack brings its own pictures, dangers and a task for the night. Mix them as you like.</p>
-  <p>Some packs have a special rule: a raft, warriors, a beast, or people to save. You read it at the bottom of the table.</p>
+  <p>Some packs have a special rule: a raft, warriors, a beast, or people to save. You read it under “Level Tasks”. Tap a pack for more.</p>
   <p>Our cards are our own, not the ones of the real game.</p>`;
 
 const list = (part, names) => Object.entries(part ?? {}).filter(([, n]) => n).map(([key, n]) => html`<span class="pa-chip">${n > 1 ? n : ''}${names[key][1]}</span>`);
@@ -62,6 +69,12 @@ const GAIN = { ...STUFF, paint: ['Picture', ':papaint:'], person: ['Person', ':p
 const TOOL_SIGNS = Object.fromEntries(Object.entries(TOOLS).map(([id, t]) => [id, [t.name, t.icon]]));
 const MOODS = { friendly: ':pafriendly:', angry: ':paangry:' };
 const hearts = ({ kind, wounds }) => ':paheart:'.repeat(PEOPLE[kind].hearts - wounds) + ':pawound:'.repeat(wounds);
+
+export const story = (game) => game.news.length > 0 && { day: game.day, what: game.news.at(-1) };
+
+function dayName(day) {
+  return `Day ${day}`;
+}
 
 function arrowNote(all) {
   return html` :arrow: ${all}`;
@@ -78,11 +91,6 @@ const newsLine = (n, players) => {
   const all = [got, ':pawound:'.repeat(wounds), n.idea && TOOLS[n.idea].icon].filter(Boolean).join(' ');
   return html`${name}: ${thumb(card.name)} ${card.name}${all && arrowNote(all)}`;
 };
-export const story = (game) => game.news.length > 0 && { day: game.day, what: game.news.at(-1) };
-
-function dayName(day) {
-  return `Day ${day}`;
-}
 
 export const tell = ({ day, what }, players) => html`<small>${dayName(day)}</small> ${newsLine(what, players)}`;
 
@@ -116,8 +124,107 @@ function playerState(game, id, s, phase, players) {
     return 'Picks …';
   }
   if (s?.done) return 'Done';
+  if (phase === 'face' && s?.plan) return 'Has a plan';
+  if (phase === 'face' && asked(game, id)) return 'Asks for help';
+  if (phase === 'face' && offers(game, id)) return 'Offers help';
   if (s?.help) return `Helps ${nameOf(players, s.help)}`;
   return '';
+}
+
+// In a line that needs more skills: opens the window to ask the others.
+function askButton(game, id, option, i, players) {
+  if (!missing(game, id, option)) return null;
+  const { ask } = game.table[id];
+  const on = ask?.option === i;
+  if (!on && !freeFor(game, id).length) return null;
+  return html`${on && html`<p class="pa-asked">${Object.entries(ask.to).map(([p, answer]) => answerChip(game, id, p, answer, players))}<button class="quiet mini" data-send="${json({ t: 'ask', option: null })}">Take it back</button></p>`}
+    ${freeFor(game, id).length > 0 && html`<button class="pa-ask" data-ask="${i}">:pahelp: <span>Request help</span></button>`}`;
+}
+
+// What an asked player said so far.
+function answerChip(game, id, p, answer, players) {
+  if (game.table[p]?.help === id) return html`<span class="pa-chip">:tick: ${nameOf(players, p)}</span>`;
+  const open = answer === 'open' && freeFor(game, id).includes(p);
+  return html`<span class="pa-chip">${open ? ':question:' : ':cross:'} ${nameOf(players, p)}</span>`;
+}
+
+const callText = (players, id) => `${nameOf(players, id)} asks you for help`;
+
+// What a friend asks me for: accept or decline.
+function askNote(game, me, id, players) {
+  if (!asksMe(game, id, me)) return null;
+  const option = asked(game, id);
+  return html`<div class="pa-call"><p><b class="good">${callText(players, id)}</b><br>${CARDS[game.table[id].card].name}: ${list(missing(game, id, option), SKILLS)}</p>
+    <div class="cta"><button data-send="${json({ t: 'decline', who: id })}">Decline</button><button class="primary" data-send="${json({ t: 'help', who: id })}">Accept</button></div></div>`;
+}
+
+// The last line of a card, but not with a danger. A second tap takes it back.
+// When nobody is left to help, it ends the card, like “Do nothing”.
+function offerLine(game, me) {
+  const someone = Object.keys(game.table).some((p) => p !== me && !game.table[p].done && !game.table[p].help);
+  if (CARDS[game.table[me].card].danger || helpersOf(game, me).length) return null;
+  const on = someone && offers(game, me);
+  return html`<div class="pa-line"><button class="pa-option pa-offer ${on ? 'on' : ''}" aria-label="Offer help" title="Offer help" aria-pressed="${on}" data-send="${json(someone ? { t: 'offer', on: !on } : { t: 'skip' })}"><span>${freeChip()}</span><b>:arrow:</b><span class="pa-hands">:pahelp:${on ? ' :tick:' : ''}</span></button><button class="pa-info" data-about="help" aria-label="Info" title="Info">i</button></div>`;
+}
+
+// The window about the offer.
+function showOffer() {
+  const body = el('div', { className: 'pa-about' });
+  body.innerHTML = html`<h3>You need</h3><p>Nothing. This is free.</p>
+    <h3>What happens</h3><ul>${[
+      plainLine(':pahelp:', 'The others see that you can come. They can request your help.'),
+      plainLine('', 'Tap again to take it back. You can still do your own card.'),
+      plainLine('', 'When you help, your people and your tools count for the other card. You do nothing with your own card.'),
+      plainLine('', 'When nobody is left to help, your card simply ends.'),
+    ]}</ul>`.text;
+  void modal({ title: tr('Offer help'), body });
+}
+
+// ---- The window to request help ----
+
+const offerBadge = () => html`<span class="pa-offers">:pahelp: <span>Offers help</span></span>`;
+
+// Why a player cannot come.
+function busyText(game, p, players) {
+  const seat = game.table[p];
+  if (!seat) return 'Sleeps';
+  if (seat.done) return 'Done';
+  if (seat.help) return `Helps ${nameOf(players, seat.help)}`;
+  if (CARDS[seat.card].danger) return 'Faces a danger';
+  return 'Gets help';
+}
+
+async function requestHelp({ game, me, players }, index, send) {
+  const option = CARDS[game.table[me].card].options[index];
+  const free = freeFor(game, me);
+  const chosen = new Set(free.length === 1 ? free : free.filter((p) => offers(game, p)));
+  const body = el('div', { className: 'pa-about' });
+  const toolsOf = (p) => Object.entries(game.tools[p]).flatMap(([t, n]) => (Object.keys(TOOLS[t].adds).length ? [html`<span>${TOOLS[t].icon.repeat(n)}</span>`] : []));
+  const row = (p) => {
+    const can = free.includes(p);
+    return html`<li><button class="pa-friend ${chosen.has(p) ? 'chosen' : ''}" aria-pressed="${chosen.has(p)}" data-friend="${p}" ${can ? '' : 'disabled'}><b>${nameOf(players, p)}${offers(game, p) && offerBadge()}</b>
+      <span class="pa-have">${skillSums(skillsOf(game, p))}</span><small>${can ? toolsOf(p) : busyText(game, p, players)}</small></button></li>`;
+  };
+  const draw = () => {
+    const sum = strength(game, me);
+    for (const p of chosen) for (const [s, n] of Object.entries(skillsOf(game, p))) sum[s] += n;
+    const enough = Object.entries(option.need).every(([s, n]) => sum[s] >= n);
+    body.innerHTML = html`<h3>You need</h3><p class="pa-have">${Object.entries(option.need).map(([s, n]) => skillSpan(s, n))}</p>
+      <h3>Who shall help?</h3><ul>${game.players.filter((p) => p !== me && game.table[p]?.help !== me).map(row)}</ul>
+      <h3>All together</h3><p class="pa-have">${Object.entries(sum).map(([s, n]) => html`<span class="${(option.need[s] ?? 0) > n ? 'bad' : ''}">${SKILLS[s][1]} ${n}</span>`)}</p>
+      <p class="center ${enough ? 'good' : 'bad'}">${enough ? 'This is enough.' : 'This is not enough yet. Tools can help, too.'}</p>`.text;
+    const ok = [...body.closest('dialog')?.querySelectorAll('button') ?? []].at(-1);
+    if (ok) ok.disabled = !chosen.size;
+  };
+  body.addEventListener('click', (e) => {
+    const friend = e.target.closest('[data-friend]')?.dataset.friend;
+    if (!friend) return;
+    if (!chosen.delete(friend)) chosen.add(friend);
+    draw();
+  });
+  const answer = modal({ title: tr('Request help'), body, actions: [{ label: tr('Cancel'), value: false }, { label: tr('Send request'), value: true, primary: true }] });
+  draw();
+  if (await answer) send({ t: 'ask', option: index, to: [...chosen] });
 }
 
 function helpText(players, id) {
@@ -161,7 +268,7 @@ function safeChip() {
 }
 
 function noNote(no) {
-  return html`<small>${no}</small>`;
+  return html`<small class="pa-no"><i>:cross:</i><span>${no}</span></small>`;
 }
 
 function bannerArt(card) {
@@ -216,6 +323,43 @@ function bonusText(k, s) {
   return `+${k} ${SKILLS[s][1]}`;
 }
 
+const skillSums = (sum) => Object.entries(sum).map(([s, n]) => skillSpan(s, n));
+
+// The sum of a player and the helpers, on the card.
+function togetherLine(game, id, me, players) {
+  const helpers = helpersOf(game, id);
+  if (!helpers.length) return null;
+  const names = [id, ...helpers].map((p) => (p === me ? tr('You') : nameOf(players, p))).join(', ');
+  return html`<p class="pa-have"><span>Together (${names}):</span> ${skillSums(strength(game, id))}</p>`;
+}
+
+const helpedText = (players, id) => `helped ${nameOf(players, id)}`;
+
+// A plan of a friend, with the buttons for everybody who still has to answer.
+function voteBar(game, id, me, players) {
+  const { plan } = game.table[id];
+  if (!plan) return null;
+  const vote = (yes) => json({ t: 'vote', who: id, key: planKey(plan), yes });
+  const other = { skip: 'Wants to do nothing', charm: 'Wants to use the talisman' }[plan.t];
+  return html`<div class="pa-vote">${other && html`<p><b>${other}</b></p>`}${toVote(game, me).includes(id)
+    ? html`<div class="cta"><button data-send="${vote(false)}">Decline</button><button class="primary" data-send="${vote(true)}">Accept</button></div>`
+    : html`<p>${stillText(game, id, players)}</p>`}</div>`;
+}
+const stillText = (game, id, players) => `Waiting for: ${votesLeft(game, id).map((p) => nameOf(players, p)).join(', ')}`;
+
+// My own plan, or why I have to choose again.
+function planNote(game, me, players, send) {
+  const { plan, declined } = game.table[me];
+  if (plan) return html`${voteBar(game, me, me, players)}<div class="cta">${send({ t: 'unplan' }, 'Take it back', 'quiet')}</div>`;
+  if (!declined) return null;
+  return html`<p class="center bad"><b>${declined.by ? declinedText(players, declined.by) : 'This does not work any more. Choose again.'}</b></p>`;
+}
+const declinedText = (players, id) => `${nameOf(players, id)} declined. Choose again.`;
+const wantsText = (players, ids) => `Accept or decline below: ${ids.map((id) => nameOf(players, id)).join(', ')}`;
+
+const costsOf = (option) => html`${list(option.need, SKILLS)}${list(option.cost, STUFF)}${list(option.give, TOOL_SIGNS)}${option.mood ? moodChip(option) : ''}${option.discard ? discardChip(option) : ''}${!option.need && !option.cost && !option.discard && !option.give && !option.mood ? freeChip() : ''}`;
+const gainsOf = (option) => html`${list(option.gain, GAIN)}${option.join ? joinChip(option) : ''}${option.turn ? turnChip(option) : ''}${woundChip(option)}${!option.gain && !option.lose && !option.turn ? safeChip() : ''}`;
+
 function helpersNote(helpers, players) {
   return html`<p class="center news good">${helpers.map((id) => nameOf(players, id)).join(', ')} helps you.</p>`;
 }
@@ -248,8 +392,103 @@ function taskSheet(phase, seat, task) {
   return html`<div class="sheet ${phase === 'pick' && !seat ? 'my-turn' : ''}">${task}</div>`;
 }
 
-function newsSpan(n, players) {
-  return html`<span>${newsLine(n, players)}</span><br>`;
+// Does the card of a friend stay on the table? When all accept or decline, it stays to the end of the round.
+function cardStays(game, id, me) {
+  const seat = game.table[id];
+  if (!seat || seat.hidden) return false;
+  if (game.phase !== 'face') return false;
+  if (!seat.done && game.table[me]?.help === id) return false; // I see it above
+  return game.confirm || (!seat.done && !seat.help);
+}
+
+// What happened to a card that is done.
+function pastNote(game, id, players) {
+  const seat = game.table[id];
+  if (seat.help) return html`<p class="pa-past">:pahelp: <span>${helpedText(players, seat.help)}</span></p>`;
+  const news = game.news.find((n) => n.id === id);
+  if (news?.charm) return html`<p class="pa-past">:pacharm: <span>The talisman keeps the danger away.</span></p>`;
+  return news?.skip ? html`<p class="pa-past"><span>No action</span></p>` : null;
+}
+
+// ---- The window about one line of a card ----
+
+const ABOUT = {
+  paint: 'A picture for your cave. With five pictures you win.', person: 'A new person joins your group. Each person eats 1 food at night.', dream: 'A dream card goes on top of your own deck.',
+  idea: 'Your tribe learns to make a new tool.', heal: 'Takes wounds away from your people.', craft: 'You can make tools. The camp pays for them.',
+  hit: 'The beast gets weaker.', saved: 'People are safe now.', guard: 'A warrior protects your tribe.',
+};
+const inCamp = 'It goes to the camp. All can use it.';
+
+function infoLine(n, [name, icon], text, short = false) {
+  return html`<li class="${short ? 'short' : ''}"><b>${n}</b> ${icon} <b>${name}</b><small>${text}</small></li>`;
+}
+const infoLines = (part, names, text, have) => Object.entries(part ?? {}).filter(([, n]) => n).map(([key, n]) => infoLine(n, names[key], text(key), have && have(key) < n));
+const plainLine = (icon, text) => html`<li>${icon} ${text}</li>`;
+
+function needLines(game, id, option) {
+  const have = strength(game, id);
+  const seat = game.table[id];
+  const tools = (t) => (game.tools[id][t] ?? 0) - (seat.used?.[t] ?? 0);
+  return [...infoLines(option.need, SKILLS, (s) => `Your people, your tools and your helpers have ${have[s]} now.`, (s) => have[s]),
+    ...infoLines(option.cost, STUFF, (s) => `The camp pays this. It has ${game.camp[s]}.`, (s) => game.camp[s]),
+    ...infoLines(option.give, TOOL_SIGNS, (t) => `You give this tool away. You have ${tools(t)}.`, tools),
+    ...(option.mood ? [plainLine(MOODS[option.mood], 'This only works when the jungle tribe is in this mood.')] : []),
+    ...(option.discard ? [plainLine('', `Discard ${option.discard}: this many cards go away from the top of your own deck. Each danger among them brings a wound.`)] : [])];
+}
+
+function gainLines(option) {
+  const wounds = option.lose?.wound;
+  return [...infoLines(option.gain, GAIN, (key) => ABOUT[key] ?? inCamp),
+    ...(option.join ? [plainLine('', `${tr(PEOPLE[option.join].name)} joins your group.`)] : []),
+    ...(option.turn ? [plainLine(MOODS[option.turn], 'The jungle tribe changes its mood.')] : []),
+    ...(wounds ? [infoLine(wounds, ['Wound', ':pawound:'], 'You choose who gets hurt. Too many wounds, and the person dies. That brings a skull.', true)] : [])];
+}
+
+function showOption({ game }, id, i) {
+  const card = CARDS[game.table[id].card];
+  const option = card.options[i];
+  const need = needLines(game, id, option);
+  const gain = gainLines(option);
+  const no = blocked(game, id, option);
+  const body = el('div', { className: 'pa-about' });
+  body.innerHTML = html`<h3>You need</h3>${need.length ? html`<ul>${need}</ul>` : html`<p>Nothing. This is free.</p>`}
+    <h3>What happens</h3>${gain.length ? html`<ul>${gain}</ul>` : html`<p>Nothing bad happens. You are safe.</p>`}
+    <p class="hint">${card.out && !option.stay ? 'After this the card leaves the game.' : 'The card comes back on another day.'}</p>
+    ${no && html`<p class="bad">Not possible now: ${no}</p>`}`.text;
+  void modal({ title: tr(card.name), body });
+}
+
+// ---- The window about one card pack ----
+
+// The special rule of a pack: what it wants from you, or gives you at the start.
+function packRules(game, { setup = {} }) {
+  const { camp, recipes = [], ideas, guards, quest = {}, mood } = setup;
+  return [...infoLines(camp, STUFF, () => 'You have this at the start.'),
+    ...recipes.map((t) => infoLine('', TOOL_SIGNS[t], 'You can make this tool from the start.')),
+    ...(ideas ? [infoLine(ideas, GAIN.idea, 'You know more tools from the start.')] : []),
+    ...(guards ? [infoLine(guards, GAIN.guard, `Each warrior takes one wound for you. ${game.guards} are left.`)] : []),
+    ...(quest.beast ? [infoLine(quest.beast, GAIN.hit, `You must do this to win. Still to do: ${game.quests.beast}`)] : []),
+    ...(quest.rescue ? [infoLine(quest.rescue, GAIN.saved, `You must do this to win. Still to do: ${game.quests.rescue}`)] : []),
+    ...(mood ? [plainLine(MOODS[game.mood], 'This is the mood of the jungle tribe now. Some lines need a friendly tribe.')] : [])];
+}
+
+const packCard = (name, lines) => html`<li class="pa-pack-card">${thumb(name)}<div><b>${name}</b>${lines.map((o) => html`<div class="pa-did">${costsOf(o)} <b>:arrow:</b> ${gainsOf(o)}</div>`)}</div></li>`;
+
+function showPack({ game }, id) {
+  const pack = MODULES[id];
+  const cards = [...new Map(SETS[id].map((c) => [CARDS[c].name, CARDS[c]])).values()];
+  const goals = cards.map((c) => [c.name, c.options.filter((o) => o.gain?.paint || o.gain?.hit || o.gain?.saved)]).filter(([, lines]) => lines.length);
+  const dangers = cards.filter((c) => c.danger);
+  const special = packRules(game, pack);
+  const body = el('div', { className: 'pa-about' });
+  body.innerHTML = html`<p>${pack.text}</p>
+    <h3>:pamoon: <span>Each night</span></h3><p>${pack.night.text}</p><ul>${infoLines(pack.night.cost, STUFF, (s) => `The camp has ${game.camp[s]} now.`, (s) => game.camp[s])}</ul>
+    <p class="hint">If you do not pay, you get a skull. Before that each person eats 1 food.</p>
+    ${game.modules.length > tonight(game).length && html`<p class="hint">${tonight(game).includes(id) ? 'With many packs they take turns. This one wants something tonight.' : 'With many packs they take turns. This one wants nothing tonight.'}</p>`}
+    ${special.length > 0 && html`<h3>Special rule</h3><ul>${special}</ul>`}
+    ${goals.length > 0 && html`<h3>Here you reach your goal</h3><ul>${goals.map(([name, lines]) => packCard(name, lines))}</ul>`}
+    ${dangers.length > 0 && html`<h3>Dangers</h3><ul>${dangers.map((c) => packCard(c.name, c.options))}</ul>`}`.text;
+  void modal({ title: tr(pack.name), body });
 }
 
 function render({ me, players, game }, local) {
@@ -260,18 +499,25 @@ function render({ me, players, game }, local) {
 
   const optionLine = (id, option, i, active) => {
     const no = blocked(game, id, option);
-    const costs = html`${list(option.need, SKILLS)}${list(option.cost, STUFF)}${list(option.give, TOOL_SIGNS)}${option.mood ? moodChip(option) : ''}${option.discard ? discardChip(option) : ''}${!option.need && !option.cost && !option.discard && !option.give && !option.mood ? freeChip() : ''}`;
-    const gains = html`${list(option.gain, GAIN)}${option.join ? joinChip(option) : ''}${option.turn ? turnChip(option) : ''}${woundChip(option)}${!option.gain && !option.lose && !option.turn ? safeChip() : ''}`;
-    return html`<button class="pa-option" ${active && !no ? '' : 'disabled'} data-send="${json({ t: 'do', option: i })}"><span>${costs}</span><b>:arrow:</b><span>${gains}</span>${active && no && noNote(no)}</button>`;
+    const { done, help } = table[id];
+    const did = done && !help && game.news.find((n) => n.id === id)?.option === i;
+    const plan = table[id].plan;
+    const wanted = plan?.t === 'do' && plan.option === i;
+    const past = did || wanted ? 'did' : 'gone';
+    const inside = html`<span>${costsOf(option)}</span><b>:arrow:</b><span>${gainsOf(option)}${did && ' :tick:'}</span>`;
+    // A line that does not work is no button. So the button to request help fits into it.
+    const line = active && no ? html`<div class="pa-option no">${inside}<div class="pa-why">${noNote(no)}${askButton(game, id, option, i, players)}</div></div>`
+      : html`<button class="pa-option" ${active ? '' : 'disabled'} data-send="${json({ t: 'do', option: i })}">${inside}</button>`;
+    return html`<div class="pa-line ${done || plan || (help && !active) ? past : ''}">${line}<button class="pa-info" data-info="${id}" data-option="${i}" aria-label="Info" title="Info">i</button></div>`;
   };
 
   // The own card, or the card of a friend.
   const big = (id, active) => {
     const card = CARDS[table[id].card];
-    const have = strength(game, id);
     return html`<div class="pa-card ${card.back}"><div class="pa-banner"><img src="${raw(bannerArt(card))}" alt="" draggable="false"><header><b>${card.name}</b></header></div>
       ${card.options.map((o, i) => optionLine(id, o, i, active))}
-      <p class="pa-have">Together: ${Object.entries(have).map(([s, n]) => skillSpan(s, n))}</p></div>`;
+      ${active && offerLine(game, id)}
+      ${table[id].done || table[id].help ? pastNote(game, id, players) : togetherLine(game, id, me, players)}</div>`;
   };
 
   const group = (id, tap) => html`<div class="pa-group">${game.groups[id].map((p, i) => {
@@ -319,13 +565,14 @@ function render({ me, players, game }, local) {
         return html`<button class="pa-tool" ${canMake(cost) ? '' : 'disabled'} data-send="${json({ t: 'craft', tool: t })}"><img class="pa-tool-img" src="${raw(toolPicture(t))}" alt="" draggable="false"> ${name} <small>${text ?? Object.entries(adds).map(([s, k]) => bonusText(k, s)).join(' ')}</small><span>${list(cost, STUFF)}</span></button>`;
       })}</div><div class="cta">${send({ t: 'enough' }, 'Enough', 'primary')}</div>`;
     } else if (seat.done) task = html`<p class="center">Done. The others are still busy.</p>`;
-    else if (seat.help) task = html`<p class="center">You help <b>${nameOf(players, seat.help)}</b>. You can add tools.</p>${big(seat.help, false)}<div class="cta">${send({ t: 'help', who: null }, 'Stop helping', 'quiet')}</div>`;
+    else if (seat.help) task = html`<p class="center">You help <b>${nameOf(players, seat.help)}</b>. You can add tools.</p>${big(seat.help, false)}${voteBar(game, seat.help, me, players)}<div class="cta">${send({ t: 'help', who: null }, 'Stop helping', 'quiet')}</div>`;
     else {
       const { danger } = CARDS[seat.card];
       const helpers = helpersOf(game, me);
       const others = Object.keys(table).filter((id) => id !== me && !table[id].done && !table[id].help);
-      task = html`${big(me, true)}${helpers.length > 0 && helpersNote(helpers, players)}
-        ${!danger && helpButtons(helpers, others, send, players)}`;
+      if (seat.plan) task = html`${others.map((id) => askNote(game, me, id, players))}${big(me, false)}${planNote(game, me, players, send)}`;
+      else task = html`${planNote(game, me, players, send)}${others.map((id) => askNote(game, me, id, players))}${big(me, true)}${helpers.length > 0 && helpersNote(helpers, players)}
+        ${!danger && helpButtons(helpers, others.filter((id) => !asksMe(game, id, me)), send, players)}`;
     }
   } else if (phase === 'night') {
     const open = game.bills.some((b) => b.paid === null);
@@ -338,7 +585,8 @@ function render({ me, players, game }, local) {
     const s = table[id];
     const state = playerState(game, id, s, phase, players);
     return html`<div class="seat"><header>${who(players, id)}<small>${state ? stateText(state) : ''}${game.decks[id]} cards</small></header>
-      ${phase === 'face' && s && !s.done && !s.help && seat?.help !== id && big(id, false)}${group(id)}<div class="pa-tools">${tools(id)}</div></div>`;
+      <p class="pa-have">${skillSums(skillsOf(game, id))}</p>${group(id)}<div class="pa-tools">${tools(id)}</div>
+      ${cardStays(game, id, me) && html`${big(id, false)}${voteBar(game, id, me, players)}`}</div>`;
   };
 
   return html`<div class="felt wide-felt">
@@ -347,13 +595,32 @@ function render({ me, players, game }, local) {
       ${phase !== 'over' && steps(['Pick a card', 'Act', 'Night'], ['pick', 'face', 'night'].indexOf(phase))}</div>
     <div class="pa-camp">${Object.entries(game.camp).map(([s, n]) => html`<span>${STUFF[s][1]} <b>${n}</b><small>${STUFF[s][0]}</small></span>`)}<span>:patribe: <b>${people(game)}</b><small>People</small></span></div>
     ${phase !== 'over' && html`<p class="hint center">${tonightText(game)}</p>`}
+    <h3 class="pa-tasks">Level Tasks</h3>
+    <ul class="pa-stories">${game.modules.map((m) => html`<li><button data-pack="${m}">${thumb(MODULES[m].picture)}<p><b>${MODULES[m].name}</b><br>${MODULES[m].text}</p><i aria-hidden="true">i</i></button></li>`)}</ul>
     ${phase === 'over' && html`<div class="sheet center"><p class="result ${game.won ? 'good' : 'bad'}">${game.won ? 'The cave tells your story!' : 'The tribe is lost.'}</p><p>${game.paint} pictures, ${game.skulls} skulls, ${game.day} days.</p></div>`}
+    ${toVote(game, me).length > 0 && plays && html`<p class="pa-wants">${wantsText(players, toVote(game, me))}</p>`}
     ${plays && html`<div class="own side-bar">${task && taskSheet(phase, seat, task)}
-      <div class="seat"><header>Your group</header>${group(me, tap)}<div class="pa-tools">${tools(me)}</div></div></div>`}
-    ${game.news.length > 0 && html`<p class="news center">${game.news.slice(-3).map((n) => newsSpan(n, players))}</p>`}
+      <div class="seat"><header>Your group</header><p class="pa-have">${skillSums(skillsOf(game, me))}</p>${group(me, tap)}<div class="pa-tools">${tools(me)}</div></div></div>`}
     ${game.players.filter((id) => id !== me).map(friend)}
-    <ul class="pa-stories">${game.modules.map((m) => html`<li>${thumb(MODULES[m].picture)}<p><b>${MODULES[m].name}</b><br>${MODULES[m].text}</p></li>`)}</ul>
   </div>`;
 }
 
-export const mount = (root, { send }) => mountScreen(root, { send, render, keyOf: (g) => `${g.day}${g.phase}${json(g.decks)}` });
+export function mount(root, { send }) {
+  const screen = mountScreen(root, { send, render, keyOf: (g) => `${g.day}${g.phase}${json(g.decks)}` });
+  let view = null;
+  const open = (e) => {
+    const pack = e.target.closest('[data-pack]');
+    if (pack) showPack(view, pack.dataset.pack);
+    if (e.target.closest('[data-about]')) showOffer();
+    const ask = e.target.closest('[data-ask]');
+    if (ask) void requestHelp(view, Number(ask.dataset.ask), send);
+    const button = e.target.closest('[data-info]');
+    if (button && view.game.table[button.dataset.info]) showOption(view, button.dataset.info, Number(button.dataset.option));
+  };
+  root.addEventListener('click', open);
+  return {
+    ...screen,
+    update(next) { view = next; screen.update(next); },
+    unmount() { root.removeEventListener('click', open); screen.unmount(); },
+  };
+}

@@ -6,15 +6,9 @@ export const LANGUAGES = [['en', 'English'], ['de', 'Deutsch']];
 
 const store = globalThis.document && localStorage; // not there in the tests
 const saved = store?.getItem?.('lang');
-const device = globalThis.navigator?.language ?? 'en';
 
-function firstLang() {
-  if (['en', 'de'].includes(saved)) return saved;
-  if (store && device.startsWith('de')) return 'de';
-  return 'en';
-}
-
-export const lang = firstLang();
+// English, until somebody picks another language in the settings.
+export const lang = LANGUAGES.some(([id]) => id === saved) ? saved : 'en';
 export const setLang = (next) => { store.setItem('lang', next); location.reload(); };
 
 const words = lang === 'de' ? DE : new Map();

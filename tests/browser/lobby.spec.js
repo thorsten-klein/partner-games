@@ -1,5 +1,5 @@
 // What people do around the games: join, refresh, leave, come back, save a game.
-import { copied, expect, inGame, isIn, test } from './table.js';
+import { begin, copied, expect, inGame, isIn, test } from './table.js';
 
 const everyoneBack = (page, count) => page.waitForFunction((n) => !document.querySelector('#crew .away')
   && document.querySelectorAll('#crew .chip').length === n && !document.querySelector('#game').hidden, count, { timeout: 30000 });
@@ -170,7 +170,7 @@ test('back in a game opens the page of this game first, then the list', async ({
   await expect(host.locator('#setup')).toBeVisible();
   await expect(host.locator('#setup-head')).toContainText('Landmarks');
   // Play it again from here.
-  await host.click('#start');
+  await begin(host);
   await Promise.all([inGame(host), inGame(ben)]);
   await host.evaluate(() => { history.back(); }); // the button of the phone does the same
   await button(host, 'End game').click();
@@ -284,4 +284,123 @@ test('a button writes another random name', async ({ table }) => {
   const before = await field.inputValue();
   await generate(guest.locator('dialog')).click();
   await expect(field).not.toHaveValue(before);
+});
+
+test('the host sets how long computer players think', async ({ table }) => {
+  const host = await table.host('Thea');
+  const guest = await table.join(host, 'Ben');
+  await host.click('#settings');
+  const slider = host.getByLabel('Time for each computer move');
+  await expect(slider).toHaveValue('1.3'); // the normal time
+  await slider.fill('4.5');
+  await expect(host.locator('dialog .slider output')).toHaveText('4.5 s');
+  await host.screenshot({ path: '.local/farm/slider.png' });
+  await host.reload();
+  await host.locator('#lobby .qr svg').first().waitFor();
+  await host.click('#settings');
+  await expect(slider).toHaveValue('4.5');
+  // Only the host has it: the computer players run there.
+  await guest.click('#settings');
+  await expect(guest.locator('dialog')).toContainText('Keep the screen on');
+  await expect(guest.locator('dialog .slider')).toHaveCount(0);
+});
+
+test('the page starts in English, also in a German browser', async ({ table }) => {
+  const host = await table.host('Thea', { locale: 'de-DE' });
+  expect(await host.evaluate(() => navigator.language)).toBe('de-DE');
+  await expect(host.locator('html')).toHaveAttribute('lang', 'en');
+  await expect(host.locator('#lobby')).toContainText('Who is playing?');
+  await host.click('#settings');
+  await host.click('dialog label:has-text("Deutsch")');
+  await expect(host.locator('#lobby')).toContainText('Wer spielt mit?');
+  await host.reload();
+  await expect(host.locator('#lobby')).toContainText('Wer spielt mit?');
+});
+
+test('the host renames a computer player in the menu and in a game', async ({ table }) => {
+  const host = await table.host('Thea');
+  await host.click('#add-bot');
+  const rename = async (name) => {
+    await host.click('#show-players');
+    const robot = host.locator('dialog .player-list li').nth(1);
+    await robot.getByRole('button', { name: /^Rename/ }).click();
+    await host.locator('dialog.rename input').fill(name);
+    await host.keyboard.press('Enter');
+    await expect(robot).toContainText(name);
+    await host.keyboard.press('Escape');
+  };
+  await host.click('#to-menu');
+  await rename('Robo');
+  await table.start(host, 'bombbusters');
+  await expect(host.locator('#game')).toContainText('Robo');
+  await rename('Blechi');
+  await expect(host.locator('#game')).toContainText('Blechi');
+  await host.reload();
+  await expect(host.locator('#game')).toContainText('Blechi');
+});
+
+test('the bars on the wooden table are solid, so nothing shines through', async ({ table }) => {
+  const host = await table.host('Thea', { viewport: { width: 390, height: 844 } });
+  await host.click('#add-bot');
+  await host.click('#add-bot');
+  await table.start(host, 'paleo');
+  for (const bar of ['#topbar', '#footer']) {
+    await expect(host.locator(bar)).toHaveCSS('background-image', /table-day\.webp/);
+    await expect(host.locator(bar)).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  }
+});
+
+test('before a game with roles all pick their role themselves', async ({ table }, info) => {
+  const host = await table.host('Thea');
+  const guest = await table.join(host, 'Ben');
+  await host.click('#add-bot');
+  await host.click('#to-menu');
+  await host.click('.game-card.adventure');
+  await host.click('#start');
+  const role = (page, name) => page.locator('.role', { hasText: name });
+  await expect(host.locator('#start-roles')).toBeVisible();
+  await expect(guest.locator('#start-roles')).toHaveCount(0);
+  await expect(guest.locator('.role')).toHaveCount(10);
+  await role(guest, 'Healer').click();
+  await expect(role(host, 'Healer')).toContainText('Ben');
+  await expect(role(host, 'Healer')).toBeDisabled();
+  await role(host, 'Warrior').click();
+  await role(host, 'Fighter').click(); // a change of mind
+  await expect(role(guest, 'Fighter')).toContainText('Thea');
+  await expect(role(guest, 'Warrior')).toBeEnabled();
+  await host.locator('.role-seats button').nth(1).click(); // the computer player
+  await role(host, 'Warrior').click();
+  await expect(guest.locator('#roles')).toContainText('Everybody has a role.');
+  await host.screenshot({ path: `.local/farm/roles-${info.project.name}.png`, fullPage: true });
+  await host.reload();
+  await expect(role(host, 'Healer')).toContainText('Ben');
+  await host.click('#back');
+  await expect(host.locator('#setup')).toBeVisible();
+  await host.click('#start');
+  await role(guest, 'Healer').click();
+  await expect(role(host, 'Healer')).toContainText('Ben');
+  await host.click('#start-roles');
+  await expect(guest.locator('.ad-hero', { hasText: 'Ben' })).toContainText('Healer');
+  await expect(guest.locator('.ad-hero')).toHaveCount(3);
+});
+
+test('the other games with roles: the needed role is always given', async ({ table }, info) => {
+  const host = await table.host('Thea');
+  await host.click('#add-bot');
+  for (const [id, name, tag] of [['skyteam', 'Copilot', 'Copilot'], ['landmarks', 'Explorer', null], ['mysterium', 'Ghost', 'Ghost'], ['duet', 'Side B', 'B']]) {
+    await host.evaluate(() => scrollTo(0, 0));
+    if (await host.locator('#lobby').isVisible()) await host.click('#to-menu');
+    await host.click(`.game-card.${id}`);
+    await host.click('#start');
+    await host.locator('.role', { has: host.getByText(name, { exact: true }) }).click();
+    await expect(host.locator('.role.chosen'), id).toContainText('Thea');
+    await host.screenshot({ path: `.local/farm/roles-${id}-${info.project.name}.png` });
+    await host.click('#start-roles');
+    await expect(host.locator('#game'), id).toBeVisible();
+    if (tag) await expect(host.locator('#crew .chip').first(), id).toContainText(tag);
+    await host.click('#back');
+    await host.locator('dialog footer button').last().click();
+    await host.locator('#setup').waitFor();
+    await host.click('#back');
+  }
 });

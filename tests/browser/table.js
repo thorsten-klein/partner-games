@@ -34,6 +34,17 @@ export const inGame = (page) => page.waitForFunction(() => !document.querySelect
 export const isIn = (page) => page.waitForFunction(() => /You are in/.test(document.querySelector('#join-title').textContent)
   || !document.querySelector('#game').hidden);
 
+// Starts the game from the page of its rules. Some games ask for the roles first:
+// there the host takes one, normally the first, like the pilot or the ghost.
+export async function begin(host, role = 0) {
+  await host.click('#start');
+  await host.waitForSelector('#start-roles:visible, #game:not([hidden])');
+  if (!await host.locator('#start-roles').isVisible()) return;
+  await host.locator('.role').nth(role).click();
+  await expect(host.locator('.role.chosen')).toHaveCount(1);
+  await host.click('#start-roles');
+}
+
 export const test = base.extend({
   // Each worker has its own servers on free ports.
   servers: [async ({}, use) => {
@@ -114,7 +125,7 @@ export const test = base.extend({
         await host.click(`.game-card.${id}`);
         await host.waitForSelector('#setup:not([hidden]) #start:not([disabled])');
         for (const [name, value] of Object.entries(options)) await host.locator(`#options label:has(input[name="${name}"][value="${value}"])`).click();
-        await host.click('#start');
+        await begin(host);
         await inGame(host);
       },
     };

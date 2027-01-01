@@ -1,7 +1,7 @@
 // Paleo: a computer player reads the open cards, helps where a picture can be won,
 // and keeps enough food for the night.
 import { CARDS, PEOPLE, TOOLS } from './cards.js';
-import { blocked, helpersOf, nightCost, people, strength } from './rules.js';
+import { asked, asksMe, blocked, freeFor, helpersOf, missing, nightCost, offers, people, planKey, strength, toVote } from './rules.js';
 
 const SKILL = 'You need more skills.';
 const TOOL_ORDER = ['raft', 'hatchet', 'bow', 'axe', 'spear', 'lamp', 'torch', 'needle', 'charm'];
@@ -29,7 +29,40 @@ function worth(view, o) {
 }
 const paints = ({ gain = {} }) => Boolean(gain.paint || gain.hit || gain.saved);
 
-export function think(view, me, { memory, nameOf, now }) {
+// The own tool that closes a gap, if there is one.
+const toolFor = (view, me, gaps) => Object.keys(view.tools[me]).find((x) =>
+  view.tools[me][x] > (view.table[me].used[x] ?? 0) && Object.keys(gaps).some((s) => TOOLS[x].adds[s]));
+
+// Can my people or my tools do something for this option of a friend?
+function canAdd(view, me, friend, option) {
+  const gaps = missing(view, friend, option);
+  if (!gaps) return false;
+  const own = strength(view, me);
+  return Object.keys(gaps).some((s) => own[s]) || Boolean(toolFor(view, me, gaps));
+}
+
+// A friend asked me for help: go there, or say no.
+function answer(view, me, { nameOf }, free) {
+  const friend = Object.keys(view.table).find((p) => p !== me && asksMe(view, p, me));
+  if (!friend) return null;
+  const card = CARDS[view.table[friend].card].name;
+  if (free && canAdd(view, me, friend, asked(view, friend))) return { action: { t: 'help', who: friend }, say: ['I help {0} with “{1}”.', nameOf(friend), card] };
+  return { action: { t: 'decline', who: friend }, say: ['Sorry {0}, I cannot help you with “{1}”.', nameOf(friend), card] };
+}
+
+// People need time to ask. So wait for everybody whom I could help, but not forever.
+const PATIENCE = 60000;
+function waitForPeople(view, me, { memory, now, bots }) {
+  const people = Object.keys(view.table).filter((p) => bots && !bots.includes(p) && !view.table[p].done && !view.table[p].help && !view.table[p].plan);
+  if (!people.some((p) => CARDS[view.table[p].card].options.some((o) => canAdd(view, me, p, o)))) return null;
+  const key = `${view.day}/${view.table[me].card}/${view.decks[me]}`;
+  if (memory.patient !== key) Object.assign(memory, { patient: key, patientUntil: now + PATIENCE });
+  if (memory.patientUntil > now && !view.table[me].offer) return { action: { t: 'offer', on: true }, quick: true };
+  return memory.patientUntil > now ? { wait: memory.patientUntil - now } : null;
+}
+
+export function think(view, me, tools) {
+  const { memory, nameOf, now } = tools;
   if (!view.players.includes(me)) return null;
   if (view.phase === 'pick') {
     if (view.table[me] || !view.backs.length) return null;
@@ -42,6 +75,9 @@ export function think(view, me, { memory, nameOf, now }) {
     return { action: { t: 'pick', i } };
   }
   if (view.phase !== 'face') return null; // the night is for people
+  // Friends decide for themselves, so their plans are fine.
+  const [friend] = toVote(view, me);
+  if (friend) return { action: { t: 'vote', who: friend, key: planKey(view.table[friend].plan), yes: true }, quick: true };
   const seat = view.table[me];
   if (!seat) return null;
   const group = view.groups[me];
@@ -53,7 +89,13 @@ export function think(view, me, { memory, nameOf, now }) {
     const tool = TOOL_ORDER.find((x) => view.recipes.includes(x) && !(x === 'raft' && view.tools[me].raft) && Object.entries(TOOLS[x].cost).every(([s, k]) => (view.camp[s] ?? 0) >= k));
     return { action: tool ? { t: 'craft', tool } : { t: 'enough' } };
   }
-  if (seat.done || seat.help) return null;
+  if (seat.done) return null;
+  if (seat.help) {
+    // Add a tool, if the friend asked and my people are not enough.
+    const option = asked(view, seat.help);
+    const tool = option && toolFor(view, me, missing(view, seat.help, option));
+    return tool ? { action: { t: 'tool', tool } } : null;
+  }
 
   const { options, danger, name } = CARDS[seat.card];
   // A tool that closes the gap for something important.
@@ -66,6 +108,11 @@ export function think(view, me, { memory, nameOf, now }) {
     return reach ? mine.find((x) => TOOLS[x].adds[gaps[0][0]]) : null;
   };
   const big = options.find(paints) ?? (danger ? options.find((o) => o.need) : null);
+  const ready = Boolean(big && !blocked(view, me, big));
+  const free = !danger && !helpersOf(view, me).length && !(ready && paints(big));
+  const reply = answer(view, me, tools, free);
+  if (reply) return reply;
+  if (seat.plan) return null; // the others still think about it
   if (big && tooled(big)) return { action: { t: 'tool', tool: tooled(big) } };
 
   const others = Object.keys(view.table).filter((p) => p !== me && !view.table[p].done && !view.table[p].help);
@@ -80,18 +127,28 @@ export function think(view, me, { memory, nameOf, now }) {
     });
     if (useful.length) return { action: { t: 'help', who: useful[0] }, say: ['I help {0} with “{1}”.', nameOf(useful[0]), CARDS[view.table[useful[0]].card].name] };
   }
-  // Wait a moment for help, if that can bring a picture.
-  if (big && paints(big) && blocked(view, me, big) === SKILL && others.some((p) => !CARDS[view.table[p].card].danger)) {
+  // Ask for help, if that can bring a picture, or if somebody offers it. Then wait a moment.
+  const friends = big && blocked(view, me, big) === SKILL ? freeFor(view, me).filter((p) => paints(big) || offers(view, p)) : [];
+  if (friends.length) {
     const key = `${view.day}/${seat.card}/${view.decks[me]}`;
-    if (memory.key !== key) { Object.assign(memory, { key, until: now + 15000 }); return { wait: 15000, say: ['Can somebody help me with “{0}”? It brings a picture.', name] }; }
-    if (memory.until > now) return { wait: memory.until - now };
+    if (memory.key !== key) {
+      Object.assign(memory, { key, until: now + 15000 });
+      const say = paints(big) ? ['Can somebody help me with “{0}”? It brings a picture.', name] : ['Can somebody help me with “{0}”?', name];
+      return { action: { t: 'ask', option: options.indexOf(big), to: friends }, say };
+    }
+    if (memory.until > now && friends.some((p) => asksMe(view, me, p))) return { wait: memory.until - now };
   }
+  const patience = free && waitForPeople(view, me, tools);
+  if (patience) return patience;
   const rated = options.map((o, i) => [blocked(view, me, o) ? -99 : worth(view, o), i]).sort((a, b) => b[0] - a[0]);
-  const [value, option] = rated[0];
-  if (danger && view.tools[me].charm && value < 0) return { action: { t: 'charm' }, say: ['My talisman keeps us safe.'] };
-  if (value < 0 && !danger) return { action: { t: 'skip' } };
+  // Nothing again that somebody declined, if there is another way.
+  const fine = (action) => !seat.no?.includes(planKey(action));
+  const open = rated.filter(([v, i]) => v > -99 && fine({ t: 'do', option: i }));
+  const [value, option] = open[0] ?? rated[0];
+  if (danger && view.tools[me].charm && value < 0 && fine({ t: 'charm' })) return { action: { t: 'charm' }, say: ['My talisman keeps us safe.'] };
+  if (!danger && (value === -99 || ((value < 0 || !open.length) && fine({ t: 'skip' })))) return { action: { t: 'skip' } };
   return {
     action: { t: 'do', option },
-    say: rated[1]?.[0] > -50 && value - rated[1][0] < 0.8 ? ['Both choices at “{0}” were almost equally good.', name] : null,
+    say: open[1] && value - open[1][0] < 0.8 ? ['Both choices at “{0}” were almost equally good.', name] : null,
   };
 }

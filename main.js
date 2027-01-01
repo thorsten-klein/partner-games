@@ -18,9 +18,10 @@ import { choice, badge, closeModals, el, iconSvg, modal, toast } from './shared/
 import { dropGame, keepGame, listGames, matchSeats, packGame, resultText, sendFile, swapIds, unpackGame } from './shared/saves.js';
 import { withArt } from './shared/art.js';
 import { LANGUAGES, keepNames, lang, setLang, tr, translatePage } from './shared/lang.js';
-import { createBots } from './shared/bots.js';
-import { MAX_LIST, MAX_TEXT, createChat, switchLabel } from './shared/chat.js';
+import { PAUSE, createBots } from './shared/bots.js';
+import { MAX_LIST, MAX_TEXT, createChat } from './shared/chat.js';
 import { HOST } from './shared/agree.js';
+import { cleanRoles, dealRoles, mountRoles, pickRole } from './shared/roles.js';
 import { GAMES, playersText } from './games.js';
 import { searchField, shelf } from './shared/shelf.js';
 
@@ -80,7 +81,7 @@ const writeSession = (key, data) =>
 
 // ---- Topbar, footer and settings ----
 
-const SCREENS = ['lobby', 'menu', 'setup', 'join', 'game'];
+const SCREENS = ['lobby', 'menu', 'setup', 'roles', 'join', 'game'];
 let app = null; // the host or guest part: { goBack, rename, showPlayers }
 let help = null; // rules text for the help button
 
@@ -116,11 +117,15 @@ function presenceNote(p) {
   return ' (offline)';
 }
 
+function chipClass(player, tag) {
+  return ['chip', !player.online && 'away', ['Turn', 'Picks'].includes(tag) && 'active'].filter(Boolean).join(' ');
+}
+
 function showCrew(players, tag = () => '', decided = () => null) {
   keepNames(players);
   decidedStyle.textContent = players.map((p) => [`[data-who="${CSS.escape(p.id)}"]`, decided(p.id)])
     .map(([who, done]) => doneStyle(done, who)).join('');
-  $('crew').replaceChildren(...players.map((p) => who(p.id, el('span', { className: p.online ? 'chip' : 'chip away' },
+  $('crew').replaceChildren(...players.map((p) => who(p.id, el('span', { className: chipClass(p, tag(p.id)) },
     badge(players, p),
     el('span', { textContent: `${p.plain ?? p.name}${presenceNote(p)}` }),
     ...(p.plain ? [el('b', { className: 'you', textContent: '(You)' })] : []),
@@ -156,10 +161,9 @@ const FLAGS = {
 };
 
 // The choices of one rule. `locked` ones are grey.
-function ruleField({ name, label, hint, choices, preset, many }, players, value, locked = false, done = []) {
-  const list = choices === 'players' ? players.map((p) => [p.id, p.name, badge(players, p)]) : choices;
-  const known = (many ? String(value).split(',') : [String(value)]).some((part) => list.some(([key]) => String(key) === part));
-  const row = choice(name, list, known ? value : preset?.() ?? list[0][0], many);
+function ruleField({ name, label, hint, choices, preset, many }, value, locked = false, done = []) {
+  const known = (many ? String(value).split(',') : [String(value)]).some((part) => choices.some(([key]) => String(key) === part));
+  const row = choice(name, choices, known ? value : preset?.() ?? choices[0][0], many);
   for (const input of row.querySelectorAll('input')) {
     input.disabled = locked;
     if (!done.includes(input.value)) continue;
@@ -187,9 +191,9 @@ function rulesNote(fixed) {
 function gameRules() {
   if (!latest || !table) return [];
   const { module } = table;
-  const { players, rules } = latest;
+  const { rules } = latest;
   const field = (option) => {
-    const node = ruleField(option, players, rules[option.name], !app.setRule || !option.live || latest.over, option.finished && doneLevels(module, latest.gameId));
+    const node = ruleField(option, rules[option.name], !app.setRule || !option.live || latest.over, option.finished && doneLevels(module, latest.gameId));
     node.addEventListener('change', () => {
       const value = node.querySelector(':checked').value;
       if (app.setRule(option, value)) return;
@@ -210,6 +214,21 @@ function deviceSwitch(name, label, standard, after = () => {}) {
   input.dataset.device = name;
   input.addEventListener('change', () => { localStorage.setItem(name, input.checked ? 'yes' : 'no'); after(); });
   return el('label', { className: 'switch' }, el('span', { textContent: label }), input);
+}
+
+// How long computer players think, in ms. They run on the device of the host.
+const botPause = () => Number(setting('bot-pause')) || PAUSE;
+
+function botSlider() {
+  const input = el('input', { type: 'range', id: 'bot-pause', min: 0.3, max: 10, step: 0.1, value: botPause() / 1000 });
+  const shown = el('output', {});
+  const show = () => {
+    shown.textContent = `${Number(input.value).toLocaleString(lang, { minimumFractionDigits: 1 })} s`;
+    input.setAttribute('aria-valuetext', shown.textContent);
+  };
+  input.addEventListener('input', () => { localStorage.setItem('bot-pause', Math.round(input.value * 1000)); show(); });
+  show();
+  return el('div', { className: 'slider' }, el('label', { htmlFor: 'bot-pause', textContent: 'Time for each computer move' }), shown, input);
 }
 
 async function showSettings() {
@@ -245,6 +264,7 @@ async function showSettings() {
       el('div', { className: 'field' }, el('span', { textContent: 'Language' }), language),
       el('div', { className: 'field' }, el('span', { textContent: 'Look' }), look),
       el('div', { className: 'field' }, el('span', { textContent: 'Signal when it is your turn' }), bell),
+      ...(app?.setRule ? [botSlider()] : []),
       deviceSwitch('awake', 'Keep the screen on', 'yes', keepAwake),
       deviceSwitch('ask', 'Ask me before I play', 'no'),
       ...(table?.gameId === 'belratti' ? [deviceSwitch('big', 'Press long on a picture to see it big', 'no')] : []),
@@ -401,6 +421,25 @@ async function drawView(from, send) {
   drawTools();
 }
 
+// The page where all pick their roles, see shared/roles.js.
+let rolePage = null;
+let sendRole = () => {};
+async function showRoles(from, send) {
+  closeView();
+  const view = { ...from, players: withYou(from.players, from.me) };
+  latest = view;
+  const module = await loadGame(view.gameId);
+  if (latest !== view) return;
+  const info = GAMES.find((g) => g.id === view.gameId);
+  const list = module.roles(view.rules, view.players.length);
+  help = { name: info.name, rules: module.rules };
+  sendRole = send;
+  rolePage ??= mountRoles($('roles'), { send: (action) => sendRole(action) });
+  show('roles', { info });
+  showCrew(view.players, (id) => list.find((r) => r.id === view.picks[id])?.name);
+  rolePage.update({ ...view, list });
+}
+
 // The round buttons. Players can hide them.
 function drawTools() {
   if (!latest || !table) return;
@@ -437,7 +476,8 @@ function runHost() {
     ({ id, gone, bot, was, name: id === HOST ? ownName() : name, online: id === HOST || (Boolean(bot) && !gone) }));
   const lines = new Map(); // player id -> Lifeline
   const keys = new Map(Object.entries(saved?.keys ?? {})); // player id -> secret, so nobody takes the place of another
-  let stage = 'lobby'; // lobby -> menu -> setup -> game
+  let stage = 'lobby'; // lobby -> menu -> setup -> roles (not in all games) -> game
+  let roles = null; // { options, picks } while all pick their roles
   let gameId = saved?.gameId ?? null;
   let options = saved?.options ?? {};
   let playId = saved?.playId ?? null; // name of this game in the history
@@ -453,7 +493,7 @@ function runHost() {
 
   function save() {
     const tickets = Object.fromEntries([...lines].map(([id, line]) => [id, line.tickets]));
-    writeSession(HOST_SESSION, { stage, gameId, options, playId, game, players, tickets, keys: Object.fromEntries(keys), messages, chatOff, memories: bots.memories(), room: panel.room() });
+    writeSession(HOST_SESSION, { stage, gameId, options, roles, playId, game, players, tickets, keys: Object.fromEntries(keys), messages, chatOff, memories: bots.memories(), room: panel.room() });
   }
 
   function saveHistory() {
@@ -469,14 +509,8 @@ function runHost() {
   function sendMessages() {
     for (const line of lines.values()) line.send({ t: 'chat', messages, players, off: chatOff });
     chat.update({ messages, players: withYou(players, HOST), me: HOST });
-    const here = stage !== 'lobby' && players.length > 1;
-    chat.show(here && !chatOff);
-    const label = switchLabel(!chatOff);
+    chat.show(stage !== 'lobby' && players.length > 1);
     chat.power({ on: !chatOff, toggle: switchChat });
-    $('chat-switch').hidden = !here;
-    $('chat-switch').innerHTML = iconSvg(chatOff ? 'chat-off' : 'chat');
-    $('chat-switch').title = label;
-    $('chat-switch').setAttribute('aria-label', label);
   }
   function switchChat() {
     chatOff = !chatOff;
@@ -486,11 +520,10 @@ function runHost() {
     save();
     sendMessages();
   }
-  $('chat-switch').onclick = switchChat;
   function talk(id, text) {
     if (chatOff) return;
     const name = players.find((p) => p.id === id)?.name ?? '';
-    messages = [...messages, { n: (messages.at(-1)?.n ?? 0) + 1, id, name, text }].slice(-MAX_LIST);
+    messages = [...messages, { n: (messages.at(-1)?.n ?? 0) + 1, id, name, text, at: Date.now() }].slice(-MAX_LIST);
     save();
     sendMessages();
   }
@@ -506,6 +539,7 @@ function runHost() {
     nameOf: (id) => players.find((p) => p.id === id)?.name ?? '',
     move: (id, action) => handle(id, action),
     talk,
+    pause: botPause,
   });
   const hasBots = () => players.some((p) => p.bot);
   const loadBot = (id) => import(`./${id}/bot.js`);
@@ -542,6 +576,7 @@ function runHost() {
       bots.wake();
       return;
     }
+    if (stage === 'roles') return publishRoles();
     const next = stage === 'setup' ? infoOf(gameId).name : null;
     for (const line of lines.values()) line.send({ t: 'wait', players, stage, next });
     showCrew(withYou(players, HOST));
@@ -551,7 +586,46 @@ function runHost() {
     if (stage === 'setup') drawSetup();
   }
 
+  // ---- Roles ----
+
+  const roleList = () => module.roles(roles.options, players.length);
+  const ids = () => players.map((p) => p.id);
+  const fits = (info) => players.length >= info.min && players.length <= info.max;
+
+  function openRoles(chosen) {
+    clearPlaces();
+    roles = { options: chosen, picks: chosen.roles ?? {} };
+    game = null;
+    past = [];
+    stage = 'roles';
+    panel.close();
+    publish();
+  }
+
+  function publishRoles() {
+    roles.picks = cleanRoles(roles.picks, roleList(), ids());
+    const viewOf = (id) => ({ t: 'roles', gameId, me: id, players, rules: roles.options, picks: roles.picks, host: id === HOST, fits: fits(infoOf(gameId)) });
+    for (const [id, line] of lines) line.send(viewOf(id));
+    void showRoles(viewOf(HOST), (action) => handle(HOST, action));
+    sendMessages();
+  }
+
+  function onRole(id, { t, role, seat }) {
+    if (t === 'start-roles' && id === HOST) {
+      if (fits(infoOf(gameId))) void startGame({ ...roles.options, roles: dealRoles(roles.picks, roleList(), ids()) });
+      return;
+    }
+    if (t !== 'role') return;
+    // The host also picks for the computer players.
+    const forBot = id === HOST && players.some((p) => p.bot && p.id === seat);
+    const error = pickRole(roles.picks, roleList(), forBot ? seat : id, role);
+    if (!error) publish();
+    else if (id === HOST) rolePage?.error(error);
+    else lines.get(id)?.send({ t: 'error', text: error });
+  }
+
   function handle(id, action) {
+    if (stage === 'roles') return onRole(id, action);
     if (stage !== 'game' || typeof action?.t !== 'string') return;
     if (action.t === 'take-back') return takeBack(id);
     const person = !players.find((p) => p.id === id)?.bot;
@@ -782,7 +856,6 @@ function runHost() {
   }
 
   function drawMenu() {
-    const fits = (info) => players.length >= info.min && players.length <= info.max;
     const list = el('div', { id: 'games' });
     const place = (info, ...content) => el('button', { type: 'button', className: `game-card ${info.id}`, disabled: !fits(info), onclick: () => openSetup(info.id) }, ...content);
     $('shelf').replaceChildren(shelf(list, GAMES, place, playersText, gameSearch));
@@ -838,12 +911,12 @@ function runHost() {
     $('setup-head').replaceChildren(el('img', { src: info.logo, alt: '' }),
       el('h1', { textContent: `Adjust ${info.name} rules` }), el('p', { textContent: info.text }));
     const done = module.options.some((option) => option.finished) ? doneLevels(module, gameId, listGames()) : [];
-    const field = (option) => ruleField(option, players, before[option.name], false, option.finished && done);
+    const field = (option) => ruleField(option, before[option.name], false, option.finished && done);
     $('options').replaceChildren(...module.options.map(field), el('h2', { textContent: 'Extra help' }),
       el('p', { className: 'hint', textContent: 'You can also change this during the game, in the settings.' }), ...switches(module).map(field));
-    const fits = players.length >= info.min && players.length <= info.max;
-    $('start').disabled = !fits;
-    $('start').textContent = tr(fits ? 'Start game' : `Needs ${playersText(info)}`);
+    $('start').disabled = !fits(info);
+    const go = module.roles ? 'Choose roles' : 'Start game';
+    $('start').textContent = tr(fits(info) ? go : `Needs ${playersText(info)}`);
     void drawPack();
     show('setup', { info });
   }
@@ -875,10 +948,16 @@ function runHost() {
       el('button', { type: 'button', textContent: n ? 'Choose others' : 'Choose pictures', onclick: choosePictures }));
   }
 
-  async function startGame(chosen) {
+  // Checks the pictures. Then the players pick their roles, or the game starts.
+  async function prepareGame(chosen) {
     if (chosen.pictures === 'own' && hasBots()) return modal({ title: 'Computer players need our pictures', body: 'They cannot see your own pictures. Pick our pictures, or remove the computer players.' });
     if (!await loadPack(chosen)) return modal({ title: 'No pictures yet', body: 'First choose your own pictures.' });
+    return module.roles ? openRoles(chosen) : startGame(chosen);
+  }
+
+  async function startGame(chosen) {
     options = chosen;
+    roles = null;
     localStorage.setItem(`options-${gameId}`, JSON.stringify(options));
     clearPlaces();
     playId = newId();
@@ -1009,10 +1088,10 @@ function runHost() {
     again.addEventListener('click', () => {
       const info = infoOf(gameId);
       clearPlaces();
-      if (players.length < info.min || players.length > info.max) {
+      if (!fits(info)) {
         return modal({ title: 'Wrong number of players', body: `${info.name} needs ${playersText(info)}.` });
       }
-      void startGame(module.nextOptions?.(game, options, players) ?? options);
+      void prepareGame(module.nextOptions?.(game, options, players) ?? options);
     });
     const other = el('button', { type: 'button', textContent: 'Other game', onclick: openMenu });
     $('after').replaceChildren(other, again);
@@ -1021,6 +1100,7 @@ function runHost() {
   async function goBack() {
     if (stage === 'menu') openLobby();
     else if (stage === 'setup') { help = null; openMenu(); }
+    else if (stage === 'roles') { roles = null; closeGame('setup'); }
     else if (stage === 'game') {
       const end = module.isOver(game) || await modal({
         title: 'End this game?',
@@ -1053,7 +1133,7 @@ function runHost() {
   $('setup-form').addEventListener('change', drawPack);
   $('setup-form').addEventListener('submit', (e) => {
     e.preventDefault();
-    if (!$('start').disabled) void startGame(readOptions());
+    if (!$('start').disabled) void prepareGame(readOptions());
   });
 
   // After a refresh: call all players and go on where we were.
@@ -1071,6 +1151,13 @@ function runHost() {
         module.viewFor(saved.game, HOST); // fails if the save does not fit the code
         game = saved.game;
         stage = 'game';
+        return publish();
+      }
+      if (saved?.stage === 'roles' && saved.roles) {
+        [module, botCode] = await Promise.all([loadGame(gameId), loadBot(gameId)]);
+        await loadPack(saved.roles.options);
+        ({ roles } = saved);
+        stage = 'roles';
         return publish();
       }
       if (saved?.stage === 'menu' || saved?.stage === 'setup') return openMenu();
@@ -1141,6 +1228,10 @@ function runGuest(offer, room = null) {
         $('after').hidden = !msg.over;
         $('after').replaceChildren(el('p', { textContent: 'The host starts the next game.' }));
       }
+      if (msg.t === 'roles') {
+        showRoles(msg, (action) => current.send(action))
+          .catch(async (error) => await getNewFiles(error, msg.gameId) || modal({ title: 'The game did not load', body: 'Refresh this page to try again.' }));
+      }
       if (msg.t === 'wait') {
         const text = waitingText(msg);
         status('You are in!', text);
@@ -1157,7 +1248,7 @@ function runGuest(offer, room = null) {
         $('guest-name').value = msg.name;
         toast(`The host calls you ${msg.name} now.`);
       }
-      if (msg.t === 'error') table?.ui.error(msg.text);
+      if (msg.t === 'error') (table?.ui ?? rolePage)?.error(msg.text);
       if (msg.t === 'removed') stop('You are out', 'The host removed you. Scan the host’s code to join again.');
     };
     return line;

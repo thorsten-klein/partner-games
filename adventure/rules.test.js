@@ -218,5 +218,5 @@ const games = (name, more, n = 4) => test(`computer players, ${name}`, async (t)
   for (const s of Object.values(all).flat()) assert.ok(s.won || LANDS.includes(s.reason) || s.reason === 'dice');
 });
 games('first adventure', {});
-games('other sides, all heroes', { sides: B, heroes: 'choose', goal: 6 }, 1);
+games('other sides, all heroes', { sides: B, heroes: { a: 'summoner', b: 'thief', c: 'protector', d: 'sorcerer' }, goal: 6 }, 1);
 games('all special enemies', { specials: Object.keys(FOES).filter((k) => ['dragon', 'phantom', 'giant'].includes(k)), heroes: 'all', goal: 8 }, 3);

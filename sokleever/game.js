@@ -1,6 +1,8 @@
 import { dots, html, json, mountScreen, nameOf, plain, stat, steps, who } from '../shared/screen.js';
 import { WORDS, WORD_LISTS, homeLanguage } from '../shared/words.js';
-import { edgesOf, newGame, pairsOf } from './rules.js';
+import { tr } from '../shared/lang.js';
+import { el, modal } from '../shared/ui.js';
+import { cellOf, checkWord, edgesOf, newGame, pairsOf } from './rules.js';
 
 export { act, removePlayer, viewFor } from './rules.js';
 export const options = [
@@ -49,18 +51,64 @@ const SIDES = ['top', 'right', 'bottom', 'left'];
 const cardFace = (words) => words.map((word, i) =>
   html`<span class="kw ${SIDES[i]} ${word.length > 11 ? 'long' : ''}">${plain(word)}</span>`);
 
-// The board: cards in two columns, clues on the outside.
+// The board is a clover. Each clue stands on its own leaf, together with its two words.
+// All sizes are parts of the same drawing, so it fits at every width.
+const WIDTH = 500;
+function shapeOf(size) {
+  const cols = size === 8 ? 3 : 2;
+  const rows = size === 8 ? 3 : size / 2;
+  const rim = size === 8 ? 62 : 68; // around the cards, for the clues
+  const card = (WIDTH - 2 * rim) / cols;
+  const row = size === 6 ? card * 0.84 : card;
+  return { cols, rows, rim, card, row, high: 2 * rim + rows * row };
+}
+
+// One part of the drawing. It is turned around a point, and `far` is the way from there to its outer edge.
+const piece = (file, x, y, turn, far, broad, long) => html`<image href="./sokleever/art/${file}.webp" transform="translate(${x} ${y}) rotate(${turn})" x="${-broad / 2}" y="${-far}" width="${broad}" height="${long}" preserveAspectRatio="none"/>`;
+
+// The row and the column of the first card of an edge.
+const startOf = (size, { places }) => [0, 1].map((k) => Math.min(...places.map((p) => cellOf(size, p)[k])));
+
+function clover(size, edge) {
+  const { rim, card, row, high } = shapeOf(size);
+  const [r, c] = startOf(size, edge);
+  if (size === 8) {
+    // The middle is free, so all tips meet there. The leaves are spread evenly.
+    const turn = edge.places[0] * 45 - 22.5;
+    return piece('leaf', WIDTH / 2, high / 2, turn, 256, 212, 256);
+  }
+  const upright = edge.side % 2 === 0;
+  const far = (upright ? high : WIDTH) / 2;
+  const alone = size === 4 || (size === 6 && upright); // the only leaf on its side
+  const broad = alone ? WIDTH * 0.77 : (upright ? card : row) * 1.4;
+  const x = upright ? rim + (c + 1) * card : WIDTH / 2;
+  const y = upright ? high / 2 : rim + (r + 1) * row;
+  return piece('leaf', x, y, edge.side * 90, far, broad, WIDTH / 2);
+}
+
+function flower(size) {
+  const leaves = [...edgesOf(size)].sort((a, b) => (b.side % 2) - (a.side % 2)); // top and bottom lie above
+  const { high } = shapeOf(size);
+  return html`<svg class="flower" viewBox="0 0 ${WIDTH} ${high}" preserveAspectRatio="none" aria-hidden="true">
+    <image href="./sokleever/art/stem.webp" x="4" y="${high - 124}" width="120" height="120" preserveAspectRatio="none"/>${leaves.map((edge) => clover(size, edge))}</svg>`;
+}
+
+// The board: the cards in a grid, the clues on the outside. Each card takes two parts of the grid in both directions.
 function board(size, clues, cell) {
-  const rows = size / 2;
-  const spot = ({ places, side }) => {
-    if (side === 0) return 'grid-area: 1 / 2 / 2 / 4';
-    if (side === 2) return `grid-area: ${rows * 2 + 2} / 2 / ${rows * 2 + 3} / 4`;
-    const row = Math.floor(Math.min(...places) / 2);
-    return `grid-area: ${row * 2 + 3} / ${side === 1 ? 4 : 1} / ${row * 2 + 5} / ${side === 1 ? 5 : 2}`;
+  const { cols, rows, rim, card, row, high } = shapeOf(size);
+  // Where a clue starts, and how many parts of the grid it takes.
+  const spot = (edge) => {
+    const [r, c] = startOf(size, edge);
+    if (edge.side % 2) return { y: r * 2 + 3, x: edge.side === 1 ? cols * 2 + 2 : 1, high: 2, wide: 1 };
+    return { y: edge.side === 0 ? 1 : rows * 2 + 2, x: cols === 2 ? 2 : c * 2 + 3, high: 1, wide: cols === 2 ? 4 : 2 };
   };
-  return html`<div class="board-box"><div class="clover size-${size}" style="--rows:${rows * 2}">
-    ${edgesOf(size).map((edge, i) => html`<span class="leaf ${SIDES[edge.side]}" style="${spot(edge)}"><b>${clues?.[i] ?? i + 1}</b></span>`)}
-    ${Array.from({ length: size }, (_, i) => html`<div class="spot" style="grid-area: ${Math.floor(i / 2) * 2 + 2} / ${(i % 2) + 2} / span 2 / auto">${cell(i)}</div>`)}
+  const placeOfCard = (i) => cellOf(size, i).map((n) => n * 2 + 2).join(' / ');
+  return html`<div class="board-box"><div class="clover size-${size}" style="aspect-ratio: ${WIDTH} / ${high}; grid-template: minmax(0, ${rim}fr) repeat(${rows * 2}, minmax(0, ${row / 2}fr)) minmax(0, ${rim}fr) / minmax(0, ${rim}fr) repeat(${cols * 2}, minmax(0, ${card / 2}fr)) minmax(0, ${rim}fr)">${flower(size)}
+    ${edgesOf(size).map((edge, i) => {
+      const at = spot(edge);
+      return html`<span class="leaf ${SIDES[edge.side]} ${clues?.[i]?.length > 10 ? 'long' : ''}" style="grid-area: ${at.y} / ${at.x} / span ${at.high} / span ${at.wide}"><b>${clues?.[i] ?? i + 1}</b></span>`;
+    })}
+    ${Array.from({ length: size }, (_, i) => html`<div class="spot" style="grid-area: ${placeOfCard(i)} / span 2 / span 2">${cell(i)}</div>`)}
   </div></div>`;
 }
 
@@ -121,11 +169,57 @@ function writerStat(players, id) {
   return html`<span class="stat">${who(players, id)}</span>`;
 }
 
-function clueForm(cards) {
-  return html`<form class="sheet clue-form" data-form="clues"><p>One word for each pair:</p>
-          ${pairsOf(cards).map((pair, i) => html`<label><b>${i + 1}</b><span>${pair[0]} + ${pair[1]}</span>
-            <input id="kclue-${i}" name="clue${i}" maxlength="24" autocomplete="off" autocapitalize="words" enterkeyhint="next"></label>`)}
-          <div class="cta"><button class="primary">Done</button></div></form>`;
+// One button for each pair. The word is typed in a window, so the keyboard does not move the table.
+function clueList(cards, drafts) {
+  const pairs = pairsOf(cards);
+  const ready = pairs.every((_, i) => drafts[i]);
+  const action = { t: 'clues', ...Object.fromEntries(pairs.map((_, i) => [`clue${i}`, drafts[i]])) };
+  return html`<div class="sheet clue-list"><p>One word for each pair:</p>
+          ${pairs.map((pair, i) => html`<button data-clue="${i}" class="${drafts[i] ? 'chosen' : 'empty'}"><b>${i + 1}</b><span>${pair[0]} + ${pair[1]}</span>${drafts[i] ? html`<strong>${plain(drafts[i])}</strong>` : html`<span class="todo">Write a word</span>`}</button>`)}
+          <div class="cta"><button class="primary" ${ready ? '' : 'disabled'} data-send="${json(action)}">Done</button></div></div>`;
+}
+
+const closeWords = () => document.querySelector('dialog.word-modal')?.close();
+
+// The window for the words. After one word it goes on to the next empty pair, and the keyboard stays open.
+function askWords(cards, drafts, first, changed) {
+  const pairs = pairsOf(cards);
+  let now = first;
+  const pair = el('p', { className: 'word-pair' });
+  const input = el('input', { maxLength: 24, autocomplete: 'off', autocapitalize: 'words', placeholder: tr('One word') });
+  const problem = el('p', { id: 'word-problem', className: 'bad' });
+  const button = el('button', { className: 'primary' });
+  const form = el('form', { id: 'word-form', className: 'send' }, input, button);
+  const nextEmpty = () => pairs.findIndex((_, i) => i !== now && !drafts[i]);
+  const show = () => {
+    const last = nextEmpty() < 0;
+    pair.innerHTML = html`<b>${now + 1}</b> ${pairs[now][0]} + ${pairs[now][1]}`.text;
+    input.value = drafts[now] ?? '';
+    input.enterKeyHint = last ? 'done' : 'next';
+    input.setAttribute('aria-label', `${pairs[now][0]} + ${pairs[now][1]}`);
+    button.textContent = tr(last ? 'Done' : 'Next');
+    problem.textContent = '';
+    input.focus();
+  };
+  input.addEventListener('input', () => { problem.textContent = ''; });
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const word = input.value.trim();
+    const wrong = word ? checkWord(cards, word) : 'Write a clue on every leaf.';
+    if (wrong) {
+      problem.textContent = tr(wrong);
+      input.focus();
+      return;
+    }
+    drafts[now] = word;
+    changed();
+    const next = nextEmpty();
+    if (next < 0) { closeWords(); return; }
+    now = next;
+    show();
+  });
+  void modal({ title: tr('Your clue'), body: el('div', {}, pair, form, problem), actions: [], className: 'word-modal' });
+  show();
 }
 
 function cardNote(card) {
@@ -158,7 +252,7 @@ function render({ me, players, game }, local) {
       const { cards, clues } = game.mine;
       body = html`<div class="split">${board(size, clues, loose(cards))}
         <div>${clues ? html`<div class="sheet center"><p>Sent. Wait for the others.</p></div>`
-        : clueForm(cards)}</div></div>${waiting}`;
+        : clueList(cards, local.drafts)}</div></div>${waiting}`;
     }
   } else {
     const owner = me === game.owner;
@@ -182,5 +276,25 @@ function render({ me, players, game }, local) {
       ${phase !== 'over' && steps(['Write clues', 'Put the cards back', 'Points'], { write: 0, build: 1 }[phase] ?? 2)}</div>${body}</div>`;
 }
 
-export const mount = (root, { send }) =>
-  mountScreen(root, { send, render, keyOf: (g) => `${g.phase}${g.owner}${g.tries}${g.writers}` });
+export function mount(root, { send }) {
+  let view = null;
+  let drafts = []; // the words that are not sent yet
+  let key = ''; // of the own cards
+  const screen = mountScreen(root, { send, render: (next, local) => render(next, { ...local, drafts }), keyOf: (g) => `${g.phase}${g.owner}${g.tries}${g.writers}` });
+  const open = (e) => {
+    const button = e.target.closest('[data-clue]');
+    if (button) askWords(view.game.mine.cards, drafts, Number(button.dataset.clue), () => screen.update(view));
+  };
+  root.addEventListener('click', open);
+  return {
+    ...screen,
+    update(next) {
+      view = next;
+      const { mine } = next.game;
+      const cards = mine && !mine.clues ? json(mine.cards) : '';
+      if (cards !== key) { key = cards; drafts = []; closeWords(); }
+      screen.update(next);
+    },
+    unmount() { closeWords(); root.removeEventListener('click', open); screen.unmount(); },
+  };
+}

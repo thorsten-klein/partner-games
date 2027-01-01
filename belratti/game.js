@@ -1,4 +1,4 @@
-import { dots, html, json, mountScreen, nameOf, raw, stat, steps, who } from '../shared/screen.js';
+import { dots, html, json, mountScreen, nameOf, playerRow, raw, stat, steps } from '../shared/screen.js';
 import { PAINTINGS, painting } from './paintings.js';
 import { ASK, JOKERS, newGame } from './rules.js';
 
@@ -16,6 +16,13 @@ export const options = [
 export const create = ({ options: { limit, mode, fakes }, players }) => newGame({ players, pictures: PAINTINGS, master: mode === 'master', fakes: Number(fakes ?? 4), limit: Number(limit ?? 6) });
 export const isOver = (game) => game.phase === 'over';
 export const plays = (game, id) => game.players.includes(id);
+
+// Who acts now?
+function activeRole({ phase, master }) {
+  if (phase === 'ask') return master ? 'painter' : 'director';
+  return { paint: 'painter', judge: 'director' }[phase];
+}
+
 export const tag = (game, id) => (game.phase === 'over' ? '' : { director: 'Museum', painter: 'Painter' }[game.roles[id]] ?? '');
 
 export const story = (game) => game.phase === 'show' && { id: game.round, count: game.count, good: game.result.good, fakes: game.result.fakes };
@@ -240,7 +247,7 @@ function render({ me, players, game }, local) {
       ${phase !== 'over' && steps(['Number', 'Paint', 'Real or fake?', 'Result'], ['ask', 'paint', 'judge', 'show'].indexOf(phase))}</div>
     <div class="own side-bar ${phase === 'judge' && role === 'director' ? 'judging' : ''}">${phase !== 'over' && html`${themes}<div class="sheet ${active ? 'my-turn' : ''}">${task}${jokerBox}</div>${jokers}`}${phase === 'over' && task}</div>
     ${table}
-    <div class="row center">${game.players.map((id) => html`<span class="stat">${who(players, id)} ${game.roles[id] === 'painter' ? ':palette: Painter' : ':bank: Museum'}${phase === 'paint' && game.placed[id] ? placedCount(game, id) : ''}</span>`)}</div>
+    ${playerRow(players, game.players, { active: (id) => game.roles[id] === activeRole(game), note: (id) => html`${game.roles[id] === 'painter' ? ':palette: Painter' : ':bank: Museum'}${phase === 'paint' && game.placed[id] ? placedCount(game, id) : ''}` })}
   </div>`;
 }
 

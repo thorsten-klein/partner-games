@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as rules from './rules.js';
+import { taskCards } from './game.js';
 import { seeded } from '../shared/random.js';
 import { PEOPLE, playOut, report } from '../shared/testplay.js';
 
@@ -51,7 +52,7 @@ test('people can play it', (t) => {
       let current;
       const think = (view, id) => {
         if (view.players[view.turn] !== id) return null;
-        const open = current.tasks; // same as the texts on the screen
+        const open = current.tasks.filter(Boolean); // same as the texts on the screen
         const moves = view.hand.flatMap((card) => view.piles.flatMap((top, pile) => {
           if (!rules.fits(card, top)) return [];
           const next = view.piles.map((x, i) => (i === pile ? card : x));
@@ -78,4 +79,35 @@ test('a task shows how far it is', () => {
   assert.equal(rules.progress(['colorCount', 3, 'orange'], piles), 2);
   assert.equal(rules.progress(['number', 2, 1], piles), 2);
   assert.equal(rules.progress(['rising'], piles), null);
+});
+
+test('the small cards of a task really solve it', () => {
+  const open = ['sum', 'below', 'above', 'colorSum', 'low', 'high', 'same']; // these show no full example
+  for (const task of rules.TASKS) {
+    const shown = [...taskCards(task), null, null].slice(0, 4);
+    const cards = shown.map((card, i) => ({ color: rules.COLORS.includes(card) ? card : `any ${i}`, number: Number(card) || -i }));
+    if (!open.includes(task[0])) assert.ok(cards.length === 4 && rules.isDone(task, cards), rules.taskText(task));
+  }
+  assert.deepEqual(taskCards(['same', 3]), ['=', '=', '=']);
+});
+
+test('a new task takes the place of the old one', () => {
+  const state = rules.newGame({ players: ['ana', 'ben'], random: seeded(4) });
+  const stay = [['sum', 28], ['below', 3], ['above', 27]]; // not possible here
+  state.piles = p('o1 g2 k3 p4');
+  state.tasks = [stay[0], ['colorCount', 2, 'green'], stay[1], stay[2]];
+  state.pool = [['sum', 27]];
+  state.hands.ana = [{ id: 99, color: 'green', number: 3 }];
+  state.turn = 0;
+  assert.equal(rules.act(state, 'ana', { t: 'play', card: 99, pile: 2 }), null);
+  assert.deepEqual(state.tasks, [stay[0], ['sum', 27], stay[1], stay[2]]);
+
+  // No task is left: the place stays free.
+  state.tasks[1] = ['colorCount', 3, 'green'];
+  state.over = false;
+  state.turn = 1;
+  state.hands.ben = [{ id: 98, color: 'green', number: 1 }];
+  assert.equal(rules.act(state, 'ben', { t: 'play', card: 98, pile: 0 }), null);
+  assert.deepEqual(state.tasks, [stay[0], null, stay[1], stay[2]]);
+  assert.equal(rules.viewFor(state, 'ana').tasks[1], null);
 });

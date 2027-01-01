@@ -1,12 +1,12 @@
 // Plays each game by touch, upright and sideways, like people would.
 import { GAMES } from '../../games.js';
 import { step } from './people.js';
-import { expect, inGame, test } from './table.js';
+import { begin, expect, inGame, test } from './table.js';
 
 const NAMES = ['Thea', 'Ben', 'Ida', 'Kim', 'Leo', 'Mia'];
 const TIME = 15000; // of play for each game
 // Harder variants, played with computer players.
-const VARIANTS = { hanabi: { rainbow: 1 }, mind: { blind: 1 }, crew: { mission: 16 }, bombbusters: { mission: 12 }, skyteam: { airport: 5 }, gang: { challenges: 1 }, belratti: { mode: 'master' }, adventure: { desert: 'B', fortress: 'B', forest: 'B', cave: 'B', heroes: 'choose', specials: 'dragon,phantom,giant' }, bandido: { exits: 6 }, bandida: { mode: 'lovers' }, deepsea: { mission: 17 } };
+const VARIANTS = { thegame: { fire: 'yes' }, hanabi: { rainbow: 1 }, mind: { blind: 1 }, crew: { mission: 16 }, bombbusters: { mission: 12 }, skyteam: { airport: 5 }, gang: { challenges: 1 }, belratti: { mode: 'master' }, adventure: { desert: 'B', fortress: 'B', forest: 'B', cave: 'B', heroes: 'first', specials: 'dragon,phantom,giant' }, bandido: { exits: 6 }, bandida: { mode: 'lovers' }, deepsea: { mission: 17 } };
 
 // Draws some curves with one finger.
 async function draw(page) {
@@ -249,31 +249,31 @@ test('the host turns the chat off and on for all', async ({ table }, info) => {
   const host = await table.host('Thea');
   const guest = await table.join(host, 'Ben');
   await table.start(host, 'hanabi');
-  await expect(guest.locator('#chat')).toBeVisible();
-  await expect(guest.locator('#chat-switch')).toBeHidden();
   await guest.click('#chat');
   await expect(guest.locator('dialog.chat-modal')).toBeVisible();
-  await host.click('#chat-switch');
-  await expect(guest.locator('dialog.chat-modal')).toHaveCount(0);
-  for (const page of [host, guest]) await expect(page.locator('#chat')).toBeHidden();
-  await host.reload();
-  await expect(host.locator('#chat-switch')).toHaveAttribute('aria-label', 'Turn the chat on for all');
-  await expect(host.locator('#chat')).toBeHidden();
-  await host.click('#chat-switch');
-  for (const page of [host, guest]) await expect(page.locator('#chat')).toBeVisible();
-
-  // The host has the same switch next to the title of the chat.
-  await guest.click('#chat');
-  await expect(guest.locator('dialog.chat-modal')).toBeVisible();
-  await expect(guest.locator('.chat-power')).toHaveCount(0);
+  await expect(guest.locator('.chat-power')).toHaveCount(0); // only the host has the switch
   await host.click('#chat');
+  const power = host.getByRole('switch', { name: 'Chat for all' });
+  await expect(power).toBeChecked();
+  await host.locator('.chat .send input').fill('Hello Ben');
+  await host.keyboard.press('Enter');
+  // Each message shows when it was written.
+  for (const page of [host, guest]) await expect(page.locator('.chat-list li', { hasText: 'Hello Ben' }).locator('time')).toHaveText(/^\d\d:\d\d$/);
   await host.screenshot({ path: `.local/farm/chat-on-${info.project.name}.png` });
-  await host.click('.chat-power');
+  await power.click();
+  await expect(power).not.toBeChecked();
   await expect(guest.locator('dialog.chat-modal')).toHaveCount(0);
+  await expect(guest.locator('#chat')).toBeHidden();
   await expect(host.locator('.chat-is-off')).toBeVisible();
   await expect(host.locator('.chat .send')).toBeHidden();
   await host.screenshot({ path: `.local/farm/chat-off-${info.project.name}.png` });
-  await host.click('.chat-power');
+
+  // It stays off after a refresh. The host still has the button, and can turn it on again.
+  await host.reload();
+  await host.click('#chat');
+  await expect(power).not.toBeChecked();
+  await expect(guest.locator('#chat')).toBeHidden();
+  await power.click();
   await expect(host.locator('.chat .send')).toBeVisible();
   await expect(guest.locator('#chat')).toBeVisible();
 });
@@ -560,8 +560,7 @@ test('Mysterium: all pictures can get a private note', async ({ table }) => {
   // A seer marks a card to guess and a vision.
   await seer.click('#back');
   await seer.locator('dialog footer button').last().click();
-  await seer.locator('#options .field').first().locator('label').nth(1).click();
-  await seer.click('#start');
+  await begin(seer, 1);
   await seer.locator('.my-row + .row [data-details]').first().waitFor({ timeout: 20000 });
   await mark('.my-row [data-note]', 'Not this one');
   await mark('.vision', 'Blue');
@@ -590,8 +589,7 @@ test('a double click on a picture opens it, and selects nothing', async ({ table
   const leave = async () => { await host.click('#back'); await host.locator('dialog footer button').last().click(); };
   await leave();
   // A seer: one click selects, two clicks only look. A button decides.
-  await host.locator('#options .field').first().locator('label').nth(1).click();
-  await host.click('#start');
+  await begin(host, 1);
   await host.locator('.my-row + .row [data-details]').first().waitFor({ timeout: 20000 });
   const face = host.locator('.my-row:has(button:enabled) button').first();
   await face.dblclick();
@@ -897,7 +895,7 @@ test('Dixit: the big view only shows pictures, and selects nothing', async ({ ta
   await expect(cards.nth(1)).toHaveClass(/chosen/);
 });
 
-test('Paleo: the special packs show their rules, and a raft leads to the river deck', async ({ table }) => {
+test('Paleo: the special packs show their rules, and a raft leads to the river deck', async ({ table }, info) => {
   const host = await table.host('Thea');
   await host.click('#add-bot');
   await table.start(host, 'paleo');
@@ -906,6 +904,8 @@ test('Paleo: the special packs show their rules, and a raft leads to the river d
     const [{ mount }, rules, { CARDS }] = [await at('paleo/game.js'), await at('paleo/rules.js'), await at('paleo/cards.js')];
     const game = rules.newGame({ players: ['a', 'b'], packs: ['wideriver', 'whitehands', 'beast', 'jungle', 'heroes'] });
     game.tools.a.raft = 1;
+    // A new, empty table: the real game cannot draw over it.
+    document.querySelector('#table').replaceWith(document.querySelector('#table').cloneNode(false));
     const root = document.querySelector('#table');
     root.innerHTML = '<div id="look"></div>';
     const show = () => ui.update({ game: rules.viewFor(game, 'a'), me: 'a', players: ['a', 'b'].map((id) => ({ id, name: id, online: true })), extras: {} });
@@ -921,7 +921,25 @@ test('Paleo: the special packs show their rules, and a raft leads to the river d
   await expect(host.locator('.pa-stories li')).toHaveCount(5);
   await host.getByRole('button', { name: /Take the raft/ }).click();
   expect(await host.evaluate(() => [window.error, window.game.table.a.from])).toEqual([null, 'river']);
-  await host.evaluate(() => window.show('Ambush'));
+  // A tap on a pack tells what it wants each night.
+  await host.locator('.pa-stories button').filter({ hasText: 'The beast' }).click();
+  const pack = host.locator('dialog.modal');
+  await expect(pack).toContainText('Each night');
+  await expect(pack).toContainText('Keep a fire');
+  await expect(pack).toContainText('Still to do: 4');
+  await host.waitForTimeout(400);
+  await host.screenshot({ path: `.local/farm/paleo-pack-${info.project.name}.png` });
+  await pack.getByRole('button', { name: 'OK' }).click();
+  // The Info button explains a line, also one that does not work now.
+  await host.evaluate(() => { window.game.camp.food = 1; window.show('Stranger'); });
+  await host.locator('.own .pa-info').first().click();
+  const about = host.locator('dialog.modal');
+  await expect(about).toContainText('The camp pays this. It has 1.');
+  await expect(about).toContainText('A new person joins your group.');
+  await expect(about).toContainText('Not possible now: The camp does not have enough.');
+  await host.screenshot({ path: `.local/farm/paleo-info-${info.project.name}.png` });
+  await about.getByRole('button', { name: 'OK' }).click();
+  await host.evaluate(() => { window.game.camp.food = 9; window.show('Ambush'); });
   await host.locator('.pa-option').nth(1).click();
   await host.getByRole('button', { name: /A warrior takes it/ }).click();
   expect(await host.evaluate(() => [window.game.guards, window.game.table.a.hurt])).toEqual([5, 1]);
@@ -931,6 +949,115 @@ test('Paleo: the special packs show their rules, and a raft leads to the river d
   await host.evaluate(() => window.show('The wish of Bru'));
   await host.locator('.own .pa-option').first().click();
   expect(await host.evaluate(() => window.game.groups.a.length)).toBe(3);
+});
+
+test('So Kleever: the words are typed in a window, one after the other', async ({ table }, info) => {
+  const host = await table.host('Thea');
+  await host.click('#add-bot');
+  await table.start(host, 'sokleever');
+  const sheet = host.locator('.clue-list');
+  const box = host.locator('dialog.word-modal');
+  await expect(host.locator('#table input')).toHaveCount(0);
+  await expect(sheet.getByRole('button', { name: 'Done' })).toBeDisabled();
+  await sheet.locator('[data-clue]').first().click();
+  await expect(box.locator('input')).toBeFocused();
+  await box.locator('input').fill('two words');
+  await box.locator('.primary').click();
+  await expect(box).toContainText('Use one single word per leaf.');
+  for (const [i, word] of ['Qxzaa', 'Qxzbb', 'Qxzcc', 'Qxzdd'].entries()) {
+    await expect(box.locator('.word-pair b')).toHaveText(String(i + 1));
+    await box.locator('input').fill(word);
+    if (i === 1) await host.screenshot({ path: `.local/farm/kleever-word-${info.project.name}.png` });
+    await box.locator('input').press('Enter');
+  }
+  await expect(box).toHaveCount(0);
+  await expect(sheet.locator('strong')).toHaveText(['Qxzaa', 'Qxzbb', 'Qxzcc', 'Qxzdd']);
+  await host.screenshot({ path: `.local/farm/kleever-list-${info.project.name}.png` });
+  // A word can be changed.
+  await sheet.locator('[data-clue]').nth(2).click();
+  await box.locator('input').fill('Qxzee');
+  await box.locator('input').press('Enter');
+  await expect(sheet.locator('strong').nth(2)).toHaveText('Qxzee');
+  await sheet.getByRole('button', { name: 'Done' }).click();
+  await expect(sheet).toHaveCount(0);
+});
+
+test('Paleo: I ask for help, and a friend accepts', async ({ table }, info) => {
+  const host = await table.host('Thea');
+  await host.click('#add-bot');
+  await table.start(host, 'paleo');
+  // The same table, seen by two players.
+  await host.evaluate(async () => {
+    const at = (path) => import(new URL(path, document.baseURI).href);
+    const [{ mount }, rules, { CARDS, PEOPLE }] = [await at('paleo/game.js'), await at('paleo/rules.js'), await at('paleo/cards.js')];
+    const game = rules.newGame({ players: ['a', 'b'], confirm: true });
+    const names = { a: 'Ana', b: 'Ben' };
+    const seat = (name) => ({ card: CARDS.findIndex((c) => c.name === name), done: false, help: null, used: {}, hurt: 0, heal: 0, craft: 0 });
+    const group = (name) => [{ kind: PEOPLE.findIndex((p) => p.name === name), wounds: 0 }];
+    Object.assign(game, { phase: 'face', table: { a: seat('Deer'), b: seat('Berries') }, groups: { a: group('Weaver'), b: group('Fighter') } });
+    game.decks.a.fill(seat('Berries').card); // no danger to discard
+    // A new, empty table: the real game cannot draw over it.
+    document.querySelector('#table').replaceWith(document.querySelector('#table').cloneNode(false));
+    const root = document.querySelector('#table');
+    root.innerHTML = '<div id="seat-a"></div><div id="seat-b" hidden></div>';
+    const uis = Object.keys(names).map((me) => [me, mount(root.querySelector(`#seat-${me}`), { send(action) { rules.act(game, me, action); show(); } })]);
+    const show = () => uis.forEach(([me, ui]) => ui.update({ game: rules.viewFor(game, me), me, players: Object.entries(names).map(([id, name]) => ({ id, name, online: true })), extras: {} }));
+    window.game = game;
+    window.seat = (me) => { for (const id of ['a', 'b']) root.querySelector(`#seat-${id}`).hidden = id !== me; };
+    show();
+  });
+  const shot = (name) => host.screenshot({ path: `.local/farm/paleo-${name}-${info.project.name}.png` });
+  await expect(host.locator('#seat-a .own .pa-no').first()).toContainText('You need more skills.');
+  const request = async () => {
+    await host.locator('#seat-a .pa-option.no .pa-ask').first().click();
+    const box = host.locator('dialog.modal');
+    await expect(box.locator('.pa-friend')).toContainText('Offers help');
+    await expect(box).toContainText('This is enough.'); // Ben is the only one, so he is chosen
+    await box.locator('.pa-friend').click();
+    await expect(box).toContainText('This is not enough yet.');
+    await expect(box.getByRole('button', { name: 'Send request' })).toBeDisabled();
+    await box.locator('.pa-friend').click();
+    await host.waitForTimeout(400);
+    await shot('request');
+    await box.getByRole('button', { name: 'Send request' }).click();
+    await expect(host.locator('#seat-a .pa-asked')).toContainText('Ben');
+  };
+  await host.evaluate(() => window.seat('b'));
+  await host.locator('#seat-b [data-about]').click();
+  await expect(host.locator('dialog.modal')).toContainText('They can request your help.');
+  await host.locator('dialog.modal').getByRole('button', { name: 'OK' }).click();
+  await host.locator('#seat-b .pa-offer').click();
+  await expect(host.locator('#seat-b .pa-offer')).toHaveClass(/on/);
+  await host.evaluate(() => window.seat('a'));
+  await request();
+  // Ben says no first, then yes.
+  await host.evaluate(() => window.seat('b'));
+  await host.locator('#seat-b .pa-call').getByRole('button', { name: 'Decline' }).click();
+  await expect(host.locator('#seat-b .pa-call')).toHaveCount(0);
+  await host.evaluate(() => window.seat('a'));
+  await request();
+  await expect(host.locator('#seat-a .pa-have')).toHaveCount(2); // one for each group
+  await shot('ask');
+  await host.evaluate(() => window.seat('b'));
+  await expect(host.locator('#seat-b .pa-call')).toContainText('Ana asks you for help');
+  await shot('call');
+  await host.locator('#seat-b .pa-call').getByRole('button', { name: 'Accept' }).click();
+  await host.evaluate(() => window.seat('a'));
+  await expect(host.locator('#seat-a')).toContainText('Ben helps you.');
+  await expect(host.locator('#seat-a .pa-card .pa-have')).toContainText('Together (You, Ben):');
+  await host.locator('#seat-a .own .pa-option').first().click();
+  // This is only a plan. Ben helps, so he answers below the card in his sheet.
+  await expect(host.locator('#seat-a .pa-vote')).toContainText('Waiting for: Ben');
+  await host.evaluate(() => window.seat('b'));
+  await expect(host.locator('#seat-b .pa-card .did')).toHaveCount(1);
+  await shot('vote');
+  await host.locator('#seat-b .pa-vote').getByRole('button', { name: 'Decline' }).click();
+  await host.evaluate(() => window.seat('a'));
+  await expect(host.locator('#seat-a')).toContainText('Ben declined. Choose again.');
+  await host.locator('#seat-a .own .pa-option').first().click();
+  await host.evaluate(() => window.seat('b'));
+  await host.locator('#seat-b .pa-vote').getByRole('button', { name: 'Accept' }).click();
+  expect(await host.evaluate(() => [window.game.phase, window.game.camp.fur])).toEqual(['pick', 1]);
 });
 
 test('Bomb Busters: my yellow and red wires show their exact numbers', async ({ table }) => {
@@ -1170,4 +1297,105 @@ test('Deep Sea: each card of the robot can be reached, also with the own hand in
     return !card.contains(document.elementFromPoint(box.left + 8, box.top + box.height / 2));
   }).length);
   expect(covered).toBe(0);
+});
+
+test('The Game: the own cards lie below the piles and never cover them', async ({ table }, info) => {
+  const host = await table.host('Thea');
+  for (let i = 0; i < 4; i++) await host.click('#add-bot');
+  await table.start(host, 'thegame');
+  const hand = host.locator('#table .own');
+  await expect(hand.locator('.card').first()).toBeVisible();
+  const check = async (when) => {
+    const sizes = await host.locator('#table :is(.tg-pile, .own .card)').evaluateAll((list) => [...new Set(list.map((node) => { const box = node.getBoundingClientRect(); return `${Math.round(box.width)} x ${Math.round(box.height)}`; }))]);
+    expect(sizes, `${when}, cards and piles`).toHaveLength(1);
+    for (const top of [0, 99999]) {
+      await host.evaluate((y) => scrollTo(0, y), top);
+      const gap = await hand.evaluate((node) => node.getBoundingClientRect().top - document.querySelector('#table .tg-piles').getBoundingClientRect().bottom);
+      expect(gap, `${when}, below the piles`).toBeGreaterThanOrEqual(0);
+    }
+  };
+  await check('at the start');
+  await host.screenshot({ path: `.local/farm/hand-${info.project.name}.png` });
+  for (let i = 0; i < 2 && await host.locator('#zoom-in').isEnabled(); i++) await host.click('#zoom-in');
+  await expect(host.locator('#zoom-fit')).toBeVisible();
+  await check('bigger');
+  await host.screenshot({ path: `.local/farm/hand-big-${info.project.name}.png` });
+  await host.click('#zoom-fit');
+  await host.click('#pics-in');
+  await check('bigger pictures');
+});
+
+test('the row of players also shows me, and the active one is green', async ({ table }) => {
+  const host = await table.host('Thea');
+  await host.click('#add-bot');
+  await host.click('#add-bot');
+  for (const id of ['thegame', 'tippitoppi', 'mind', 'belratti']) {
+    await table.start(host, id);
+    const row = host.locator('#table .people');
+    await expect(row, id).toContainText('Players:');
+    await expect(row.locator('.who'), id).toHaveCount(3);
+    await expect(row, id).toContainText('Thea (You)');
+    if (id !== 'mind') await expect(row.locator('.active').first(), id).toHaveCSS('background-color', 'rgb(43, 167, 116)');
+    await host.click('#back');
+    await host.locator('dialog footer button').last().click();
+    await host.locator('#setup').waitFor();
+  }
+});
+
+test('The Game: "I can save!" shows a sign to the others, and the host can turn it off', async ({ table }) => {
+  const host = await table.host('Thea');
+  const guest = await table.join(host, 'Ben');
+  await table.start(host, 'thegame');
+  const buttons = guest.getByRole('button', { name: 'I can save!', exact: true });
+  await expect(buttons).toHaveCount(4);
+  await buttons.nth(2).click();
+  await expect(buttons.nth(2)).toHaveAttribute('aria-pressed', 'true');
+  await expect(host.locator('.tg-stack').nth(2).locator('.tg-tag.save')).toHaveText('Save!');
+  await host.locator('.tg-sign.save').nth(2).click(); // also on the own turn
+  await expect(guest.locator('.tg-stack').nth(2).locator('.tg-tag.save')).toBeVisible();
+  await buttons.nth(2).click();
+  await expect(host.locator('.tg-tag.save')).toHaveCount(0);
+  const stop = guest.getByRole('button', { name: 'Please stop here!', exact: true });
+  await stop.nth(1).click();
+  const tag = host.locator('.tg-stack').nth(1).locator('.tg-tag.stop');
+  await expect(tag).toHaveText('Stop!');
+  await tag.click();
+  const about = host.locator('dialog.modal');
+  await expect(about).toContainText('Please stop here!');
+  await expect(about).toContainText('Ben tapped this at number 1.');
+  await about.getByRole('button', { name: 'OK' }).click();
+  await expect(about).toHaveCount(0);
+  await host.click('#settings');
+  await host.locator('dialog [data-rule=save] label', { hasText: 'Off' }).click();
+  await expect(buttons).toHaveCount(0);
+  await expect(stop).toHaveCount(0);
+  await expect(guest.locator('.tg-tag')).toHaveCount(0);
+  await expect(host.locator('.tg-tag')).toHaveCount(0);
+});
+
+test('The Game: fire cards look hot, and must be covered', async ({ table }, info) => {
+  const host = await table.host('Thea');
+  await host.click('#add-bot');
+  await table.start(host, 'thegame', { fire: 'yes' });
+  await host.evaluate(async () => {
+    const at = (path) => import(new URL(path, document.baseURI).href);
+    const [{ mount }, { newGame, viewFor }] = [await at('thegame/game.js'), await at('thegame/rules.js')];
+    const game = newGame({ players: ['a', 'b', 'c'], fire: true });
+    Object.assign(game, { piles: [33, 41, 77, 60], due: [0], saves: { b: [2], c: [1] }, stops: { b: { 3: 60 }, c: { 2: 77, 3: 71 } } });
+    game.hands.a = [22, 44, 45, 50, 66, 81];
+    document.querySelector('#table').innerHTML = '<div id="look"></div>';
+    document.querySelector('#look').addEventListener('click', (e) => e.stopPropagation()); // the real game must not hear it
+    mount(document.querySelector('#look'), { send() {} }).update({ game: viewFor(game, 'a'), me: 'a', players: [['a', 'Thea'], ['b', 'Ben'], ['c', 'Spicy Llama']].map(([id, name]) => ({ id, name, online: true })), extras: {} });
+  });
+  await expect(host.locator('.tg-pile.fire')).toHaveCount(2);
+  await expect(host.locator('.own .card.fire')).toHaveCount(3);
+  await expect(host.locator('.own')).toContainText('Cover the fire!');
+  await expect(host.locator('.tg-pile').first()).toContainText('Cover it now!');
+  await expect(host.locator('.own .cta button')).toBeDisabled();
+  await host.waitForTimeout(500);
+  await host.screenshot({ path: `.local/farm/fire-${info.project.name}.png` });
+  await host.locator('.tg-stack').nth(3).locator('.tg-tag.stop').click();
+  await expect(host.locator('dialog.modal')).toContainText('Spicy Llama tapped this at number 71.');
+  await expect(host.locator('dialog.modal')).toContainText('The pile shows 60 now.');
+  await host.screenshot({ path: `.local/farm/about-${info.project.name}.png` });
 });

@@ -1,3 +1,4 @@
+import { holder } from '../shared/roles.js';
 import { html, json, mountScreen, nameOf, stat, steps, who } from '../shared/screen.js';
 import { choices, lookOf } from './themes/index.js';
 import { details } from '../shared/viewer.js';
@@ -7,13 +8,16 @@ import { HOURS, KINDS, LEVELS, newGame, wrongOf } from './rules.js';
 export { act, viewFor } from './rules.js';
 export const pack = 'mysterium'; // own pictures, only for older saved games
 export const options = [
-  { name: 'ghost', label: 'Who is the ghost?', choices: 'players' },
   ...(choices.length > 1 ? [{ name: 'pictures', label: 'Pictures', choices }] : []),
   { name: 'level', label: 'Level', choices: LEVELS },
 ];
-export const create = ({ options: { ghost, level, pictures = choices[0][0] }, players, packSize }) => {
+export const roles = (options, count) => [
+  { id: 'ghost', name: 'Ghost', text: 'Knows the truth and sends dreams. Never talks.', picture: './mysterium/art/role-ghost.webp', max: 1, min: 1 },
+  { id: 'seer', name: 'Seer', text: 'Gets dreams and finds the person, the place and the item.', picture: './mysterium/art/role-seer.webp', max: count - 1 },
+];
+export const create = ({ options: { roles: picks, level, pictures = choices[0][0] }, players, packSize }) => {
   const { sizes, visions } = lookOf({ theme: pictures });
-  return newGame({ ghost, players, own: pictures === 'own', theme: pictures, sizes, pictures: pictures === 'own' ? packSize : visions, extra: Number(level ?? 2) });
+  return newGame({ ghost: holder(picks, 'ghost'), players, own: pictures === 'own', theme: pictures, sizes, pictures: pictures === 'own' ? packSize : visions, extra: Number(level ?? 2) });
 };
 export const isOver = (game) => game.phase === 'over';
 export const plays = (game, id) => id === game.ghost || game.cases.some((c) => c.by === id);
@@ -51,7 +55,7 @@ export const tell = ({ id, right }, players) => html`<small>${hourName(id)}</sma
 // The next player is the ghost.
 export function nextOptions(game, before, players) {
   const i = players.findIndex((p) => p.id === game.ghost);
-  return { ...before, ghost: players[(i + 1) % players.length].id };
+  return { ...before, roles: { [players[(i + 1) % players.length].id]: 'ghost' } };
 }
 export const nextLabel = () => 'Next ghost';
 
