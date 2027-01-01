@@ -371,6 +371,7 @@ test('the chat button does not cover the button at the bottom', async ({ table }
   for (let i = 0; i < 2; i++) await host.click('#add-bot');
   const apart = async (button) => {
     await expect(host.locator('#chat')).toBeVisible();
+    await expect(host.locator(button)).toBeVisible();
     for (const at of [0, 1e5]) {
       await host.evaluate((y) => scrollTo(0, y), at);
       const [a, b] = [await host.locator('#chat').boundingBox(), await host.locator(button).boundingBox()];
