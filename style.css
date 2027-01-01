@@ -144,6 +144,8 @@ button.qr { display: block; width: min(100%, 340px); min-height: 0; padding: 0; 
 }
 
 #menu { max-width: 1320px; }
+dialog .game-search { margin-bottom: .6rem; }
+.shelf-none { margin: 0; padding: 3rem 1rem; border: 14px solid #d3a56e; border-radius: 10px; background: url(shared/shelf/back.webp) center / 420px; color: #fff; text-align: center; font-weight: 700; }
 /* The games stand in a shelf. Each place has the cover, a wider box with the text, and the board below. */
 .shelf-case { --wood: url(shared/shelf/wood.webp) center / 420px; }
 .shelf-top { display: flex; justify-content: space-between; align-items: end; gap: .5rem; height: 74px; padding: 0 6%; overflow: hidden; }

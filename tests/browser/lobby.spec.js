@@ -179,13 +179,33 @@ test('the games stand in a shelf, and each box can be opened', async ({ table },
   expect(count).toBeGreaterThan(20);
   await host.waitForTimeout(500);
   await host.screenshot({ path: `.local/farm/shelf-list-${info.project.name}.png` });
-  await host.keyboard.press('Escape');
+  await host.fill('dialog .game-search', 'hanabi');
+  await expect(host.locator('dialog .covers li:visible')).toHaveCount(1);
+  await host.locator('dialog header button').last().click();
   await host.click('#add-bot');
   await host.click('#to-menu');
   const cards = host.locator('#games .game-card');
   await expect(cards).toHaveCount(count);
   await expect(host.locator('.game-card.dixit')).toBeDisabled(); // needs 3 players
   await expect(host.locator('.game-card.dixit small')).toHaveText('3–8 players');
+  // From A to Z, and the search finds names and words of the text.
+  const names = await cards.locator('b').allTextContents();
+  expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
+  await host.fill('#menu .game-search', 'CREW');
+  await expect(host.locator('#games .game-card:visible b')).toHaveText(['The Crew', 'The Crew: Mission Deep Sea']);
+  await host.fill('#menu .game-search', 'fireworks');
+  await expect(host.locator('#games .game-card:visible b')).toHaveText(['Hanabi']);
+  // One more player: the shelf is drawn again, and the search stays.
+  await host.click('#show-players');
+  await host.click('dialog .add-bot');
+  await host.locator('dialog header button').last().click();
+  await expect(host.locator('#games .game-card:visible')).toHaveCount(1);
+  await host.fill('#menu .game-search', 'dixit');
+  await expect(host.locator('.game-card.dixit')).toBeEnabled();
+  await host.fill('#menu .game-search', 'zzz');
+  await expect(host.locator('#menu .shelf-none')).toBeVisible();
+  await host.fill('#menu .game-search', '');
+  await expect(host.locator('#games .game-card:visible')).toHaveCount(count);
   await host.waitForLoadState('networkidle');
   for (const [width, height] of [[390, 760], [320, 600], [844, 390], [820, 1180], [1600, 900]]) {
     await host.setViewportSize({ width, height });

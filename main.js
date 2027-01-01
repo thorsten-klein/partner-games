@@ -22,7 +22,7 @@ import { createBots } from './shared/bots.js';
 import { MAX_LIST, MAX_TEXT, createChat, switchLabel } from './shared/chat.js';
 import { HOST } from './shared/agree.js';
 import { GAMES, playersText } from './games.js';
-import { shelf } from './shared/shelf.js';
+import { searchField, shelf } from './shared/shelf.js';
 
 const $ = (id) => document.getElementById(id);
 const HOST_SESSION = 'host-session';
@@ -239,9 +239,15 @@ $('settings').addEventListener('click', showSettings);
 $('fullscreen').addEventListener('click', toggleFull);
 document.addEventListener('fullscreenchange', drawFull);
 document.addEventListener('webkitfullscreenchange', drawFull);
+function listOfGames() {
+  const search = searchField();
+  return el('div', {}, search, shelf(el('ul', { className: 'covers' }), GAMES, (info, ...content) => el('li', {}, ...content), playersText, search));
+}
+const gameSearch = searchField(); // stays the same when the shelf is drawn again
+$('shelf').before(gameSearch);
 $('all-games').addEventListener('click', () => modal({
   title: `${GAMES.length} games`,
-  body: shelf(el('ul', { className: 'covers' }), GAMES, (info, ...content) => el('li', {}, ...content), playersText),
+  body: listOfGames(),
   actions: [],
   className: 'wide-modal',
 }));
@@ -686,7 +692,7 @@ function runHost() {
     const fits = (info) => players.length >= info.min && players.length <= info.max;
     const list = el('div', { id: 'games' });
     const place = (info, ...content) => el('button', { type: 'button', className: `game-card ${info.id}`, disabled: !fits(info), onclick: () => openSetup(info.id) }, ...content);
-    $('shelf').replaceChildren(shelf(list, GAMES, place, playersText));
+    $('shelf').replaceChildren(shelf(list, GAMES, place, playersText, gameSearch));
     show('menu');
   }
 
@@ -695,7 +701,10 @@ function runHost() {
     for (const p of players.filter((p) => p.gone)) players.splice(players.indexOf(p), 1);
   }
 
-  function openMenu() { closeGame('menu'); }
+  function openMenu() {
+    gameSearch.value = '';
+    closeGame('menu');
+  }
   function closeGame(next) {
     stage = next;
     past = [];
