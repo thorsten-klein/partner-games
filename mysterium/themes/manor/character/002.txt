@@ -1,0 +1,10 @@
+Title: The Stage Magician
+Name: Magician
+German: Magier
+Category: character
+Aspect Ratio: 3:2 (horizontal landscape)
+
+Prompt:
+Horizontal 3:2 landscape illustration for a Mysterium board game suspect/character card. Overhead tabletop dossier flat-lay oil painting in a warm muted 1920s Victorian palette: a slightly tilted vintage illustrated portrait photograph of the suspect resting on a dark desk surrounded by 4-5 distinctive personal belongings and clues of their profession. Full-bleed artwork, NO border, NO frame, NO readable text.
+Color palette: midnight velvet, crimson silk, and ivory.
+Subject: Vintage portrait photo of a sharp-bearded Victorian illusionist surrounded on a desk by white satin gloves, fanned playing cards, an ebony-and-ivory wand, and a red silk handkerchief.

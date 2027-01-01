@@ -1,0 +1,10 @@
+Title: The Ballet Dancer
+Name: Ballet dancer
+German: Balletttänzerin
+Category: character
+Aspect Ratio: 3:2 (horizontal landscape)
+
+Prompt:
+Horizontal 3:2 landscape illustration for a Mysterium board game suspect/character card. Overhead tabletop dossier flat-lay oil painting in a warm muted 1920s Victorian palette: a slightly tilted vintage illustrated portrait photograph of the suspect resting on a dark desk surrounded by 4-5 distinctive personal belongings and clues of their profession. Full-bleed artwork, NO border, NO frame, NO readable text.
+Color palette: faded blush pink, antique ivory, and dusty rose.
+Subject: Vintage portrait photo of a graceful 1920s ballerina surrounded on a vanity by worn satin pointe shoes, silk ribbons, a silver hair comb, and a small rosin box.

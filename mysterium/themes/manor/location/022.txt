@@ -1,0 +1,10 @@
+Title: The Old Boat House
+Name: Boat house
+German: Bootshaus
+Category: location
+Aspect Ratio: 3:2 (horizontal landscape)
+
+Prompt:
+Horizontal 3:2 landscape illustration for a Mysterium board game location card. Moody, atmospheric, dimly lit 1920s Victorian manor / gothic mystery interior or exterior oil painting with rich shadows, warm lantern or candlelight accents, and mysterious ambiance. No people visible. Full-bleed artwork, NO border, NO frame, NO text, NO letters.
+Color palette: dark lake teal, petrol blue, and one small orange lantern. Let these colors rule the whole scene, walls and light included. Avoid an overall brown or sepia tint.
+Subject: A creaking wooden boathouse perched over black foggy lake water, with hanging oars, coiled ropes, and a lantern swaying beside a tied skiff.

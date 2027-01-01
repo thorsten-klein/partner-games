@@ -1,0 +1,10 @@
+Title: The Sunken Garden
+Name: Sunken garden
+German: Senkgarten
+Category: location
+Aspect Ratio: 3:2 (horizontal landscape)
+
+Prompt:
+Horizontal 3:2 landscape illustration for a Mysterium board game location card. Moody, atmospheric, dimly lit 1920s Victorian manor / gothic mystery interior or exterior oil painting with rich shadows, warm lantern or candlelight accents, and mysterious ambiance. No people visible. Full-bleed artwork, NO border, NO frame, NO text, NO letters.
+Color palette: dark pond teal, moss green, and rose pink dusk. Let these colors rule the whole scene, background and light included. Avoid an overall brown or sepia tint.
+Subject: A terraced overgrown estate garden descending to a still dark lily pond flanked by weathered stone urns and weeping willows.

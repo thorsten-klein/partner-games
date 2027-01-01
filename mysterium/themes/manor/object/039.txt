@@ -1,0 +1,10 @@
+Title: Brass Whistle
+Name: Whistle
+German: Trillerpfeife
+Category: object
+Aspect Ratio: 2:3 (vertical portrait)
+
+Prompt:
+Vertical 2:3 portrait illustration for a Mysterium board game object/clue card. Dramatic chiaroscuro oil still-life painting of a single vintage early-20th-century object resting on a dark moody textured surface with ominous atmospheric lighting and a dark vignetted background. Full-bleed artwork, NO border, NO frame, NO text, NO letters.
+Color palette: brass yellow, police navy blue, and fog grey. Let these colors rule the whole scene, background and light included. Avoid an overall brown or sepia tint.
+Subject: A vintage police-style cylindrical brass whistle attached to a frayed dark woven lanyard on a shadowed desk.

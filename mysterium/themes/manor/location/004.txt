@@ -1,0 +1,10 @@
+Title: The Conservatory Greenhouse
+Name: Greenhouse
+German: Gewächshaus
+Category: location
+Aspect Ratio: 3:2 (horizontal landscape)
+
+Prompt:
+Horizontal 3:2 landscape illustration for a Mysterium board game location card. Moody, atmospheric, dimly lit 1920s Victorian manor / gothic mystery interior or exterior oil painting with rich shadows, warm lantern or candlelight accents, and mysterious ambiance. No people visible. Full-bleed artwork, NO border, NO frame, NO text, NO letters.
+Color palette: misty emerald, rusted iron, and twilight blue.
+Subject: An overgrown Victorian glass conservatory at dusk with tangled tropical ferns, cracked glass panes, terracotta pots, and a wrought-iron bench.

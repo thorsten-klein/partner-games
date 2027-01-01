@@ -1,0 +1,10 @@
+Title: Crystal Prism
+Name: Prism
+German: Prisma
+Category: object
+Aspect Ratio: 2:3 (vertical portrait)
+
+Prompt:
+Vertical 2:3 portrait illustration for a Mysterium board game object/clue card. Dramatic chiaroscuro oil still-life painting of a single vintage early-20th-century object resting on a dark moody textured surface with ominous atmospheric lighting and a dark vignetted background. Full-bleed artwork, NO border, NO frame, NO text, NO letters.
+Color palette: clear glass, full rainbow glint, and pure black. Let these colors rule the whole scene, background and light included. Avoid an overall brown or sepia tint.
+Subject: A heavy triangular antique glass optical prism resting on dark wood, splitting a thin beam of pale light into faint muted colors.

@@ -1,0 +1,10 @@
+Title: The Master Bedroom
+Name: Bedroom
+German: Schlafzimmer
+Category: location
+Aspect Ratio: 3:2 (horizontal landscape)
+
+Prompt:
+Horizontal 3:2 landscape illustration for a Mysterium board game location card. Moody, atmospheric, dimly lit 1920s Victorian manor / gothic mystery interior or exterior oil painting with rich shadows, warm lantern or candlelight accents, and mysterious ambiance. No people visible. Full-bleed artwork, NO border, NO frame, NO text, NO letters.
+Color palette: velvet burgundy, dark canopy mahogany, and moonlight.
+Subject: A shadowed Victorian master bedroom with a tall curtained four-poster bed, an ornate vanity mirror, and pale moonlight spilling across a faded Persian rug.

@@ -1,0 +1,10 @@
+Title: The Old Train Platform
+Name: Train platform
+German: Bahnsteig
+Category: location
+Aspect Ratio: 3:2 (horizontal landscape)
+
+Prompt:
+Horizontal 3:2 landscape illustration for a Mysterium board game location card. Moody, atmospheric, dimly lit 1920s Victorian manor / gothic mystery interior or exterior oil painting with rich shadows, warm lantern or candlelight accents, and mysterious ambiance. No people visible. Full-bleed artwork, NO border, NO frame, NO text, NO letters.
+Color palette: steel blue fog, violet night, and a pale green signal light. Let these colors rule the whole scene, walls and light included. Avoid an overall brown or sepia tint.
+Subject: A deserted 1920s countryside railway station platform wrapped in midnight fog, with a glowing station clock, wooden bench, and steel rails vanishing into darkness.

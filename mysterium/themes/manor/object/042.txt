@@ -1,0 +1,10 @@
+Title: Heavy Iron Dumbbell
+Name: Dumbbell
+German: Hantel
+Category: object
+Aspect Ratio: 2:3 (vertical portrait)
+
+Prompt:
+Vertical 2:3 portrait illustration for a Mysterium board game object/clue card. Dramatic chiaroscuro oil still-life painting of a single vintage early-20th-century object resting on a dark moody textured surface with ominous atmospheric lighting and a dark vignetted background. Full-bleed artwork, NO border, NO frame, NO text, NO letters.
+Color palette: circus red, chipped black, and faded cream yellow. Let these colors rule the whole scene, background and light included. Avoid an overall brown or sepia tint.
+Subject: A single vintage round-bell cast-iron circus dumbbell with worn black paint resting on dark wooden floorboards.

@@ -1,0 +1,10 @@
+Title: The Artist's Studio
+Name: Art studio
+German: Atelier
+Category: location
+Aspect Ratio: 3:2 (horizontal landscape)
+
+Prompt:
+Horizontal 3:2 landscape illustration for a Mysterium board game location card. Moody, atmospheric, dimly lit 1920s Victorian manor / gothic mystery interior or exterior oil painting with rich shadows, warm lantern or candlelight accents, and mysterious ambiance. No people visible. Full-bleed artwork, NO border, NO frame, NO text, NO letters.
+Color palette: turpentine ochre, dusty blue skylight, and raw umber.
+Subject: A cluttered loft painting studio with half-finished dark oil canvases on wooden easels, paint-stained rags, plaster busts, and a tall north-facing window.

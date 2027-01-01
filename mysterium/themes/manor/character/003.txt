@@ -1,0 +1,10 @@
+Title: The Quiet Nun
+Name: Nun
+German: Nonne
+Category: character
+Aspect Ratio: 3:2 (horizontal landscape)
+
+Prompt:
+Horizontal 3:2 landscape illustration for a Mysterium board game suspect/character card. Overhead tabletop dossier flat-lay oil painting in a warm muted 1920s Victorian palette: a slightly tilted vintage illustrated portrait photograph of the suspect resting on a dark desk surrounded by 4-5 distinctive personal belongings and clues of their profession. Full-bleed artwork, NO border, NO frame, NO readable text.
+Color palette: charcoal habit, aged parchment, and silver.
+Subject: Vintage portrait photo of a solemn cloistered nun surrounded on a wooden table by a wooden rosary, a small brass cross, a worn leather prayer book, and dried white lilies.

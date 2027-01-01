@@ -1,0 +1,10 @@
+Title: Bottle of Poison
+Name: Poison
+German: Gift
+Category: object
+Aspect Ratio: 2:3 (vertical portrait)
+
+Prompt:
+Vertical 2:3 portrait illustration for a Mysterium board game object/clue card. Dramatic chiaroscuro oil still-life painting of a single vintage early-20th-century object resting on a dark moody textured surface with ominous atmospheric lighting and a dark vignetted background. Full-bleed artwork, NO border, NO frame, NO text, NO letters.
+Color palette: emerald glass, toxic lime glow, and black slate. Let these colors rule the whole scene, background and light included. Avoid an overall brown or sepia tint.
+Subject: A square antique green glass apothecary bottle with a cork stopper and a faded skull-marked parchment label resting on a dark wooden table.

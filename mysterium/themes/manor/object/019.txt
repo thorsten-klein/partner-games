@@ -1,0 +1,10 @@
+Title: Tailor's Shears
+Name: Tailor's shears
+German: Schneiderschere
+Category: object
+Aspect Ratio: 2:3 (vertical portrait)
+
+Prompt:
+Vertical 2:3 portrait illustration for a Mysterium board game object/clue card. Dramatic chiaroscuro oil still-life painting of a single vintage early-20th-century object resting on a dark moody textured surface with ominous atmospheric lighting and a dark vignetted background. Full-bleed artwork, NO border, NO frame, NO text, NO letters.
+Color palette: dark steel, burgundy cloth, and chalk blue. Let these colors rule the whole scene, background and light included. Avoid an overall brown or sepia tint.
+Subject: A heavy pair of antique black-handled iron tailor's scissors resting slightly open on a dark crimson cloth.

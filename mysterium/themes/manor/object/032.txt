@@ -1,0 +1,10 @@
+Title: Iron Hammer
+Name: Hammer
+German: Hammer
+Category: object
+Aspect Ratio: 2:3 (vertical portrait)
+
+Prompt:
+Vertical 2:3 portrait illustration for a Mysterium board game object/clue card. Dramatic chiaroscuro oil still-life painting of a single vintage early-20th-century object resting on a dark moody textured surface with ominous atmospheric lighting and a dark vignetted background. Full-bleed artwork, NO border, NO frame, NO text, NO letters.
+Color palette: dark steel, brick red, and cold grey daylight. Let these colors rule the whole scene, background and light included. Avoid an overall brown or sepia tint.
+Subject: A heavy weathered antique claw hammer with a darkened steel head and worn wooden grip on a shadowy workbench.

@@ -1,0 +1,10 @@
+Title: The Music Room
+Name: Music room
+German: Musikzimmer
+Category: location
+Aspect Ratio: 3:2 (horizontal landscape)
+
+Prompt:
+Horizontal 3:2 landscape illustration for a Mysterium board game location card. Moody, atmospheric, dimly lit 1920s Victorian manor / gothic mystery interior or exterior oil painting with rich shadows, warm lantern or candlelight accents, and mysterious ambiance. No people visible. Full-bleed artwork, NO border, NO frame, NO text, NO letters.
+Color palette: polished ebony, gilded wallpaper, and candlelit gold.
+Subject: An atmospheric manor parlor housing a dark grand piano, a tall gilded harp, antique velvet settees, and tall French windows overlooking a stormy night.

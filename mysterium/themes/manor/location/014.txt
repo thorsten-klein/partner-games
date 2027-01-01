@@ -1,0 +1,10 @@
+Title: The Sea Grotto
+Name: Sea grotto
+German: Meeresgrotte
+Category: location
+Aspect Ratio: 3:2 (horizontal landscape)
+
+Prompt:
+Horizontal 3:2 landscape illustration for a Mysterium board game location card. Moody, atmospheric, dimly lit 1920s Victorian manor / gothic mystery interior or exterior oil painting with rich shadows, warm lantern or candlelight accents, and mysterious ambiance. No people visible. Full-bleed artwork, NO border, NO frame, NO text, NO letters.
+Color palette: abyssal turquoise, wet limestone, and lantern gold.
+Subject: A hidden coastal cavern grotto beneath the estate cliffs where dark ocean water laps against mossy stone steps and a moored wooden rowboat.

@@ -1,0 +1,10 @@
+Title: The Racecar Driver
+Name: Racing driver
+German: Rennfahrer
+Category: character
+Aspect Ratio: 3:2 (horizontal landscape)
+
+Prompt:
+Horizontal 3:2 landscape illustration for a Mysterium board game suspect/character card. Overhead tabletop dossier flat-lay oil painting in a warm muted 1920s Victorian palette: a slightly tilted vintage illustrated portrait photograph of the suspect resting on a dark desk surrounded by 4-5 distinctive personal belongings and clues of their profession. Full-bleed artwork, NO border, NO frame, NO readable text.
+Color palette: burgundy leather, brushed steel, and dusty ochre.
+Subject: Vintage portrait photo of a goggled 1920s motor racer surrounded on a bench by leather driving gloves, a silver stopwatch, a spark plug, and a checkered pennant.

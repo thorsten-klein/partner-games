@@ -1,0 +1,10 @@
+Title: The Alchemy Laboratory
+Name: Alchemy lab
+German: Alchemielabor
+Category: location
+Aspect Ratio: 3:2 (horizontal landscape)
+
+Prompt:
+Horizontal 3:2 landscape illustration for a Mysterium board game location card. Moody, atmospheric, dimly lit 1920s Victorian manor / gothic mystery interior or exterior oil painting with rich shadows, warm lantern or candlelight accents, and mysterious ambiance. No people visible. Full-bleed artwork, NO border, NO frame, NO text, NO letters.
+Color palette: emerald glass, toxic lime glow, and polished copper. Let these colors rule the whole scene, background and light included. Avoid an overall brown or sepia tint.
+Subject: A cluttered Victorian subterranean laboratory filled with glass alembics, copper distillation coils, stone benches, and bubbling dark flasks.

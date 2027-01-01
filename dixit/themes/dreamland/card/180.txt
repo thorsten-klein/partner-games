@@ -1,0 +1,10 @@
+Title: Cloud Sculptor
+Aspect Ratio: 2:3 (vertical portrait)
+
+Prompt:
+Vertical 2:3 portrait illustration for a Dixit board game card. Whimsical, poetic, dreamlike surreal storybook painting in the classic Marie Cardouat Dixit style: soft textured acrylic and gouache brushwork, subtle canvas grain, soft blended edges without harsh black outlines, and gentle fairy-tale proportions. Use the style reference ONLY for painterly texture and brushwork, not its subject. Full-bleed artwork extending to all edges, NO border, NO frame, NO text, NO letters, NO numbers.
+Color palette: soft alabaster white, cerulean sky, and warm terracotta.
+Subject: A whimsical sculptor standing atop a tall wooden scaffolding ladder reaching into the blue sky, using a wooden chisel and mallet to carve a fluffy cumulus cloud into the shape of a leaping whale.
+Extra objects: a bucket of leftover cloud, a bird with a tiny chisel, a sheep cloud escaping, a cup of coffee, a rope, a rain-wet cat below, a finished cloud elephant.
+Surprise objects: a tiny gravestone, a skeleton hand, a metal triangle instrument with its beater. They do not need to fit the scene. Paint them in the same style, as odd little finds.
+Rich in detail: show all the extra and surprise objects clearly and make each one easy to recognize. Spread them over the foreground, middle, and background, with small side stories. Keep the main subject as the clear center. Keep the scene airy and well ordered, not a messy pile.

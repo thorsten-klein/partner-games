@@ -1,0 +1,10 @@
+Title: The Foggy Bridge
+Name: Bridge
+German: Brücke
+Category: location
+Aspect Ratio: 3:2 (horizontal landscape)
+
+Prompt:
+Horizontal 3:2 landscape illustration for a Mysterium board game location card. Moody, atmospheric, dimly lit 1920s Victorian manor / gothic mystery interior or exterior oil painting with rich shadows, warm lantern or candlelight accents, and mysterious ambiance. No people visible. Full-bleed artwork, NO border, NO frame, NO text, NO letters.
+Color palette: petrol blue water, silver granite, and soft yellow halos. Let these colors rule the whole scene, background and light included. Avoid an overall brown or sepia tint.
+Subject: An arched stone estate bridge spanning a dark foggy stream at night, flanked by iron lanterns casting halos in the mist.

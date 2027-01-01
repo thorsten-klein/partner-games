@@ -1,0 +1,10 @@
+Title: The Foggy Courtyard
+Name: Courtyard
+German: Innenhof
+Category: location
+Aspect Ratio: 3:2 (horizontal landscape)
+
+Prompt:
+Horizontal 3:2 landscape illustration for a Mysterium board game location card. Moody, atmospheric, dimly lit 1920s Victorian manor / gothic mystery interior or exterior oil painting with rich shadows, warm lantern or candlelight accents, and mysterious ambiance. No people visible. Full-bleed artwork, NO border, NO frame, NO text, NO letters.
+Color palette: wet cobblestone grey, iron black, and gaslamp amber.
+Subject: A rain-slicked manor stone courtyard at night with a mossy central fountain, ivy-draped arches, and a single glowing wrought-iron gas lamp.

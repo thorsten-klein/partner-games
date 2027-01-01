@@ -1,0 +1,10 @@
+Title: Glass Perfume Flacon
+Name: Perfume
+German: Parfüm
+Category: object
+Aspect Ratio: 2:3 (vertical portrait)
+
+Prompt:
+Vertical 2:3 portrait illustration for a Mysterium board game object/clue card. Dramatic chiaroscuro oil still-life painting of a single vintage early-20th-century object resting on a dark moody textured surface with ominous atmospheric lighting and a dark vignetted background. Full-bleed artwork, NO border, NO frame, NO text, NO letters.
+Color palette: faceted violet crystal, silk purple, and gold. Let these colors rule the whole scene, background and light included. Avoid an overall brown or sepia tint.
+Subject: An antique faceted glass perfume atomizer with a tarnished brass bulb and faded purple silk tassel on a dark vanity.

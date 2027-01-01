@@ -1,0 +1,10 @@
+Title: Wooden Chess Knight
+Name: Chess knight
+German: Schachpferd
+Category: object
+Aspect Ratio: 2:3 (vertical portrait)
+
+Prompt:
+Vertical 2:3 portrait illustration for a Mysterium board game object/clue card. Dramatic chiaroscuro oil still-life painting of a single vintage early-20th-century object resting on a dark moody textured surface with ominous atmospheric lighting and a dark vignetted background. Full-bleed artwork, NO border, NO frame, NO text, NO letters.
+Color palette: ebony black, marble white, and emerald side light. Let these colors rule the whole scene, background and light included. Avoid an overall brown or sepia tint.
+Subject: A single large intricately carved antique ebony chess knight standing alone on a dark shadowed wooden table.
