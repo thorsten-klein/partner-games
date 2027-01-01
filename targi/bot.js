@@ -88,87 +88,109 @@ function goodCost(g, box) {
   return 0.45;
 }
 
-export function think(view, me, { random }) {
-  if (!view.players.includes(me) || view.phase === 'over') return null;
-  const [rows, box] = [view.rows[me], view.box[me]];
-  const most = [...GOODS].sort((a, b) => box[b] - box[a]);
+function payFor(view, me, { box, most }) {
+  const owed = view.owed[me];
+  if (!owed) return null;
+  const raid = BORDER[view.robber];
+  if (raid.gold) return { action: { t: 'pay', with: box.g ? 'g' : 'v' } };
+  // Three goods or two points? Spare goods go first.
+  const pay = owed.goods && (owed.begun || box.v < raid.points || goodsOf(box) >= owed.goods + 3) ? most[0] : 'v';
+  return { action: { t: 'pay', with: pay } };
+}
 
-  if (view.phase === 'raid') {
-    const owed = view.owed[me];
-    if (!owed) return null;
-    const raid = BORDER[view.robber];
-    if (raid.gold) return { action: { t: 'pay', with: box.g ? 'g' : 'v' } };
-    // Three goods or two points? Spare goods go first.
-    const pay = owed.goods && (owed.begun || box.v < raid.points || goodsOf(box) >= owed.goods + 3) ? most[0] : 'v';
-    return { action: { t: 'pay', with: pay } };
-  }
-  if (view.players[view.turn] !== me) return null;
+// Places a figure where it gets the best cards.
+function place(view, me, random) {
+  const enemy = view.players.find((id) => id !== me);
+  const free = BORDER.map((_, i) => i).filter((i) => !canPlace(view, me, i));
+  const before = crossings(view.figures[me]);
+  const rated = free.map((i) => {
+    const now = crossings([...view.figures[me], i]).filter((c) => !before.includes(c));
+    let value = borderValue(view, me, i) + now.reduce((n, c) => n + cellValue(view, me, c), 0);
+    // The first figure looks at the best cards along its line.
+    if (!view.figures[me].length) {
+      const line = free.flatMap((k) => crossings([i, k]));
+      value += Math.max(0, ...line.map((c) => cellValue(view, me, c))) * 0.8;
+    }
+    // Take away what the other tribe wants.
+    const theirs = crossings([...view.figures[enemy], i]).length - crossings(view.figures[enemy]).length;
+    return { i, value: value + theirs * 0.2 + random() * 0.05 };
+  }).sort((a, b) => b.value - a.value);
+  const [a, b] = rated;
+  const close = b && a.value - b.value < 0.12 && BORDER[a.i].name !== BORDER[b.i].name;
+  return {
+    action: { t: 'place', border: a.i },
+    say: close ? ['I had to decide between {0} and {1}. Both were equally good, so I took {0}.', BORDER[a.i].name, BORDER[b.i].name] : null,
+  };
+}
 
-  if (view.phase === 'place') {
-    const enemy = view.players.find((id) => id !== me);
-    const free = BORDER.map((_, i) => i).filter((i) => !canPlace(view, me, i));
-    const before = crossings(view.figures[me]);
-    const rated = free.map((i) => {
-      const now = crossings([...view.figures[me], i]).filter((c) => !before.includes(c));
-      let value = borderValue(view, me, i) + now.reduce((n, c) => n + cellValue(view, me, c), 0);
-      // The first figure looks at the best cards along its line.
-      if (!view.figures[me].length) {
-        const line = free.flatMap((k) => crossings([i, k]));
-        value += Math.max(0, ...line.map((c) => cellValue(view, me, c))) * 0.8;
-      }
-      // Take away what the other tribe wants.
-      const theirs = crossings([...view.figures[enemy], i]).length - crossings(view.figures[enemy]).length;
-      return { i, value: value + theirs * 0.2 + random() * 0.05 };
-    }).sort((a, b) => b.value - a.value);
-    const [a, b] = rated;
-    return {
-      action: { t: 'place', border: a.i },
-      say: b && a.value - b.value < 0.12 && BORDER[a.i].name !== BORDER[b.i].name
-        ? ['I had to decide between {0} and {1}. Both were equally good, so I took {0}.', BORDER[a.i].name, BORDER[b.i].name] : null,
-    };
-  }
+function decideOffer(view, me) {
+  const lay = bestLay(view, me, view.offer);
+  if (lay && lay.value > 0.4) return { action: { t: 'lay', row: lay.row } };
+  if (view.hand === null) return { action: { t: 'keep' }, say: ['I cannot pay for this card yet, so I keep it for the Noble.'] };
+  return { action: { t: 'throw' } };
+}
 
-  if (view.pick) return { action: { t: 'pick', good: most.at(-1) } };
-  if (view.offer !== null) {
-    const lay = bestLay(view, me, view.offer);
-    if (lay && lay.value > 0.4) return { action: { t: 'lay', row: lay.row } };
-    if (view.hand === null) return { action: { t: 'keep' }, say: ['I cannot pay for this card yet, so I keep it for the Noble.'] };
-    return { action: { t: 'throw' } };
-  }
-  if (view.trading) {
-    // Turn many equal goods into what is missing.
-    const need = has(rows, 'trade') ? 1 : 2;
-    if (box[most[0]] >= 5 && box.g < 3) return { action: { t: 'swap', give: most[0], get: 'g' } };
-    if (box[most[0]] - need >= box[most[2]] + 2 && box[most[0]] >= need + 1) return { action: { t: 'swap', give: most[0], get: most[2] } };
-    return { action: { t: 'enough' } };
-  }
-  // First everything that brings goods, then the cards that cost goods.
+// Turns many equal goods into what is missing.
+function trade({ rows, box, most }) {
+  const need = has(rows, 'trade') ? 1 : 2;
+  if (box[most[0]] >= 5 && box.g < 3) return { action: { t: 'swap', give: most[0], get: 'g' } };
+  if (box[most[0]] - need >= box[most[2]] + 2 && box[most[0]] >= need + 1) return { action: { t: 'swap', give: most[0], get: most[2] } };
+  return { action: { t: 'enough' } };
+}
+
+// First everything that brings goods, then the cards that cost goods.
+function useCards(view, me) {
   const goodsFirst = view.figures[me].find((i) => ['take', 'caravan'].includes(BORDER[i].kind));
   if (goodsFirst !== undefined) return { action: { t: 'use', border: goodsFirst } };
   const cells = [...view.markers[me]].sort((a, b) => Number(view.middle[b]?.kind === 'goods') - Number(view.middle[a]?.kind === 'goods') || cellValue(view, me, b) - cellValue(view, me, a));
   const trader = view.figures[me].find((i) => BORDER[i].kind === 'trader');
   if (cells.length && (trader === undefined || view.middle[cells[0]]?.kind === 'goods')) return { action: { t: 'use', cell: cells[0] } };
-  if (trader !== undefined) return { action: { t: 'use', border: trader } };
-  if (cells.length) return { action: { t: 'use', cell: cells[0] } };
-  if (view.hand !== null && has(rows, 'hand')) {
-    const lay = bestLay(view, me, view.hand);
-    if (lay && lay.value > 0.4) return { action: { t: 'hand', row: lay.row } };
-  }
+  return trader === undefined ? null : { action: { t: 'use', border: trader } };
+}
+
+function layFromHand(view, me, rows) {
+  if (view.hand === null || !has(rows, 'hand')) return null;
+  const lay = bestLay(view, me, view.hand);
+  return lay && lay.value > 0.4 ? { action: { t: 'hand', row: lay.row } } : null;
+}
+
+// The last figures at the border.
+const LAST = {
+  noble(view, me) {
+    if (view.hand === null) return { skip: true };
+    const lay = bestLay(view, me, view.hand, true);
+    return lay && lay.value > 0.2 ? { row: lay.row } : { skip: true };
+  },
+  tribe: () => ({}),
+  smith(view, me) {
+    const box = view.box[me];
+    const value = ([g, n, v]) => v - n * goodCost(g, box);
+    const deal = smithDeals(box).sort((a, b) => value(b) - value(a))[0];
+    return deal && value(deal) > 0 ? { deal } : { skip: true };
+  },
+};
+
+function useLast(view, me) {
   const [border] = view.figures[me];
-  if (border !== undefined) {
-    const { kind } = BORDER[border];
-    if (kind === 'noble' && view.hand !== null) {
-      const lay = bestLay(view, me, view.hand, true);
-      return { action: lay && lay.value > 0.2 ? { t: 'use', border, row: lay.row } : { t: 'use', border, skip: true } };
-    }
-    if (kind === 'tribe') return { action: { t: 'use', border } };
-    if (kind === 'smith') {
-      const value = ([g, n, v]) => v - n * goodCost(g, box);
-      const deal = smithDeals(box).sort((a, b) => value(b) - value(a))[0];
-      return { action: deal && value(deal) > 0 ? { t: 'use', border, deal } : { t: 'use', border, skip: true } };
-    }
-    return { action: { t: 'use', border, skip: true } };
-  }
+  if (border === undefined) return null;
+  const how = LAST[BORDER[border].kind]?.(view, me) ?? { skip: true };
+  return { action: { t: 'use', border, ...how } };
+}
+
+function endTurn({ box, most }) {
   if (box.g > 3) return { action: { t: 'return', good: 'g' } };
   return { action: goodsOf(box) > 10 ? { t: 'return', good: most[0] } : { t: 'done' } };
+}
+
+export function think(view, me, { random }) {
+  if (!view.players.includes(me) || view.phase === 'over') return null;
+  const [rows, box] = [view.rows[me], view.box[me]];
+  const own = { rows, box, most: [...GOODS].sort((a, b) => box[b] - box[a]) };
+  if (view.phase === 'raid') return payFor(view, me, own);
+  if (view.players[view.turn] !== me) return null;
+  if (view.phase === 'place') return place(view, me, random);
+  if (view.pick) return { action: { t: 'pick', good: own.most.at(-1) } };
+  if (view.offer !== null) return decideOffer(view, me);
+  if (view.trading) return trade(own);
+  return useCards(view, me) ?? layFromHand(view, me, rows) ?? useLast(view, me) ?? endTurn(own);
 }

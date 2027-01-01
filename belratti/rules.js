@@ -108,86 +108,99 @@ const PLAY = {
   },
 };
 
+function playJoker(state, player, action, random) {
+  const error = useJoker(state, player, action.name) ?? PLAY[action.name](state, action, random);
+  if (!error) state.used.push(action.name);
+  return error ?? null;
+}
+
+const isOver = (state) => state.belratti >= state.limit || (state.master && state.team >= state.goal);
+
+function goOn(state, action, random) {
+  if (['assign', 'decide'].includes(action.t)) return null; // another director was faster
+  if (action.t !== 'next') return 'Unknown action.';
+  if (isOver(state)) state.phase = 'over';
+  else newRound(state, random);
+  return null;
+}
+
+// How many pictures does the museum want?
+function ask(state, role, { t, count }) {
+  if (role !== (state.master ? 'painter' : 'director')) return state.master ? 'The painters pick the number.' : 'The museum directors decide now. No hints!';
+  if (t !== 'ask' || !Number.isInteger(count) || count < ASK[0] || count > ASK[1]) return 'Ask for 3 to 7 pictures.';
+  if (state.master) {
+    if (!state.tokens.includes(count)) return 'This number is gone.';
+    state.tokens = state.tokens.filter((n) => n !== count);
+  }
+  Object.assign(state, { token: count, count, phase: 'paint' });
+  return null;
+}
+
+// The directors say which pictures are real.
+function judge(state, { t, i, to }) {
+  if (t === 'assign') {
+    if (!state.table[i] || ![0, 1, null].includes(to)) return 'Pick a picture and a theme.';
+    state.choice[i] = to;
+    return null;
+  }
+  if (t !== 'decide') return 'Unknown action.';
+  if (state.choice.filter((c) => c !== null).length !== state.count) return `Take exactly ${state.count} pictures.`;
+  evaluate(state);
+  return null;
+}
+
 export function act(state, player, action, random = Math.random) {
   const role = roleOf(state, player);
   if (!role) return 'You can join the next game.';
   if (state.phase === 'over') return 'The game is over.';
-  if (action.t === 'joker') {
-    const error = useJoker(state, player, action.name) ?? PLAY[action.name](state, action, random);
-    if (!error) state.used.push(action.name);
-    return error ?? null;
-  }
-  if (state.phase === 'show') {
-    if (['assign', 'decide'].includes(action.t)) return null; // another director was faster
-    if (action.t !== 'next') return 'Unknown action.';
-    if (state.belratti >= state.limit || (state.master && state.team >= state.goal)) state.phase = 'over';
-    else newRound(state, random);
-    return null;
-  }
-  const asker = state.master ? 'painter' : 'director';
-  if (state.phase === 'ask') {
-    if (role !== asker) return state.master ? 'The painters pick the number.' : 'The museum directors decide now. No hints!';
-    if (action.t !== 'ask' || !Number.isInteger(action.count) || action.count < ASK[0] || action.count > ASK[1]) return 'Ask for 3 to 7 pictures.';
-    if (state.master) {
-      if (!state.tokens.includes(action.count)) return 'This number is gone.';
-      state.tokens = state.tokens.filter((n) => n !== action.count);
-    }
-    state.token = action.count;
-    state.count = action.count;
-    state.phase = 'paint';
-    return null;
-  }
+  if (action.t === 'joker') return playJoker(state, player, action, random);
+  if (state.phase === 'show') return goOn(state, action, random);
+  if (state.phase === 'ask') return ask(state, role, action);
   if (state.phase === 'paint') return role === 'painter' ? paint(state, player, action, random) : 'The painters are at work.';
-  if (role !== 'director') return 'The museum directors decide now. No hints!';
-  if (action.t === 'assign') {
-    if (!state.table[action.i] || ![0, 1, null].includes(action.to)) return 'Pick a picture and a theme.';
-    state.choice[action.i] = action.to;
-    return null;
-  }
-  if (action.t === 'decide') {
-    const taken = state.choice.filter((c) => c !== null).length;
-    if (taken !== state.count) return `Take exactly ${state.count} pictures.`;
-    evaluate(state);
-    return null;
-  }
-  return 'Unknown action.';
+  return role === 'director' ? judge(state, action) : 'The museum directors decide now. No hints!';
 }
 
-function paint(state, player, action, random) {
+function swapCards(state, player, action, random) {
   const hand = state.hands[player];
-  if (action.t === 'swap') {
-    if (!state.swapping.includes(player) || !Array.isArray(action.cards)) return 'You cannot swap now.';
-    const cards = [...new Set(action.cards)];
-    if (!cards.every((c) => hand.includes(c))) return 'Pick cards of your hand.';
-    state.hands[player] = [...hand.filter((c) => !cards.includes(c)), ...cards.map(() => draw(state, random))];
-    state.trash.push(...cards);
-    state.swapping = state.swapping.filter((id) => id !== player);
-    return null;
-  }
-  if (state.swapping.length) return 'First all painters swap their cards.';
-  if (action.t === 'place') {
-    if (!hand.includes(action.card) || ![0, 1].includes(action.theme)) return 'Pick a picture and a theme.';
+  if (!state.swapping.includes(player) || !Array.isArray(action.cards)) return 'You cannot swap now.';
+  const cards = [...new Set(action.cards)];
+  if (!cards.every((c) => hand.includes(c))) return 'Pick cards of your hand.';
+  state.hands[player] = [...hand.filter((c) => !cards.includes(c)), ...cards.map(() => draw(state, random))];
+  state.trash.push(...cards);
+  state.swapping = state.swapping.filter((id) => id !== player);
+  return null;
+}
+
+const PAINT = {
+  place(state, player, { card, theme }) {
+    const hand = state.hands[player];
+    if (!hand.includes(card) || ![0, 1].includes(theme)) return 'Pick a picture and a theme.';
     if (state.placed.length >= state.count) return 'There are enough pictures.';
-    state.hands[player] = hand.filter((c) => c !== action.card);
-    state.placed.push({ by: player, card: action.card, theme: action.theme });
+    state.hands[player] = hand.filter((c) => c !== card);
+    state.placed.push({ by: player, card, theme });
     return null;
-  }
-  if (action.t === 'back') {
-    const mine = state.placed.find((p) => p.by === player && p.card === action.card);
+  },
+  back(state, player, { card }) {
+    const mine = state.placed.find((p) => p.by === player && p.card === card);
     if (!mine) return 'This is not your picture.';
     state.placed = state.placed.filter((p) => p !== mine);
-    hand.push(mine.card);
+    state.hands[player].push(mine.card);
     return null;
-  }
-  if (action.t === 'give') {
+  },
+  give(state, player, action, random) {
     if (state.placed.length !== state.count) return `The museum wants ${state.count} pictures.`;
     const fakes = Array.from({ length: state.fakes }, (_, i) => ({ by: null, card: state.master ? fromHands(state, i, random) : draw(state, random), theme: null }));
     state.table = shuffle([...state.placed, ...fakes], random);
     state.choice = state.table.map(() => null);
     state.phase = 'judge';
     return null;
-  }
-  return 'Unknown action.';
+  },
+};
+
+function paint(state, player, action, random) {
+  if (action.t === 'swap') return swapCards(state, player, action, random);
+  if (state.swapping.length) return 'First all painters swap their cards.';
+  return Object.hasOwn(PAINT, action.t) ? PAINT[action.t](state, player, action, random) : 'Unknown action.';
 }
 
 // "Masterpieces": the fakes come from the hands of the painters, one after the other.

@@ -189,42 +189,57 @@ function goodsNeeded(get, state, id) {
   return 2;
 }
 
-function actTurn(state, id, action, random) {
+function pickGood(state, id, action) {
+  if (action.t !== 'pick' || !EQUAL.includes(action.good)) return 'Pick a good first.';
+  gain(state, id, action.good, 1);
+  state.pick -= 1;
+  return null;
+}
+
+// What to do with the tribe card that was just taken.
+const OFFER = {
+  lay(state, id, { row }) {
+    const card = state.offer;
+    const error = lay(state, id, card, row, false);
+    if (!error) state.news = { id, laid: card };
+    return error;
+  },
+  keep(state, id) {
+    if (state.hand[id] !== null) return 'You can only keep one card.';
+    state.hand[id] = state.offer;
+    return null;
+  },
+  throw(state) {
+    state.tribePile.push(state.offer);
+    return null;
+  },
+};
+
+function decideOffer(state, id, action) {
+  if (!Object.hasOwn(OFFER, action.t)) return 'First decide about the tribe card.';
+  const error = OFFER[action.t](state, id, action);
+  if (!error) state.offer = null;
+  return error || null;
+}
+
+function trade(state, id, { t, give, get }) {
+  if (t === 'enough') {
+    state.trading = false;
+    return null;
+  }
+  if (t !== 'swap') return 'Finish your trade first.';
   const box = state.box[id];
-  if (state.pick) {
-    if (action.t !== 'pick' || !EQUAL.includes(action.good)) return 'Pick a good first.';
-    gain(state, id, action.good, 1);
-    state.pick -= 1;
-    return null;
-  }
-  if (state.offer !== null) {
-    if (action.t === 'lay') {
-      const card = state.offer;
-      const error = lay(state, id, card, action.row, false);
-      if (error) return error;
-      state.news = { id, laid: card };
-    } else if (action.t === 'keep') {
-      if (state.hand[id] !== null) return 'You can only keep one card.';
-      state.hand[id] = state.offer;
-    } else if (action.t === 'throw') state.tribePile.push(state.offer);
-    else return 'First decide about the tribe card.';
-    state.offer = null;
-    return null;
-  }
-  if (state.trading) {
-    if (action.t === 'swap') {
-      const { give, get } = action;
-      const needs = goodsNeeded(get, state, id);
-      if (!EQUAL.includes(give) || ![...EQUAL, 'g'].includes(get) || give === get) return 'Pick what you give and what you get.';
-      if (box[give] < needs) return `You need ${needs} of them.`;
-      box[give] -= needs;
-      box[get] += 1;
-      return null;
-    }
-    if (action.t === 'enough') { state.trading = false; return null; }
-    return 'Finish your trade first.';
-  }
-  if (action.t === 'use') {
+  const needs = goodsNeeded(get, state, id);
+  if (!EQUAL.includes(give) || ![...EQUAL, 'g'].includes(get) || give === get) return 'Pick what you give and what you get.';
+  if (box[give] < needs) return `You need ${needs} of them.`;
+  box[give] -= needs;
+  box[get] += 1;
+  return null;
+}
+
+// The free moves of a turn.
+const TURN = {
+  use(state, id, action, random) {
     const { border, cell, skip } = action;
     if (state.figures[id].includes(border)) {
       const error = skip ? null : USE[BORDER[border].kind](state, id, BORDER[border], action, random);
@@ -232,35 +247,41 @@ function actTurn(state, id, action, random) {
       state.figures[id] = state.figures[id].filter((f) => f !== border);
       return null;
     }
-    if (state.markers[id].includes(cell)) {
-      state.markers[id] = state.markers[id].filter((m) => m !== cell);
-      if (!skip && state.middle[cell]) useMiddle(state, id, cell, random);
-      return null;
-    }
-    return 'Pick one of your cards.';
-  }
-  if (action.t === 'hand') {
+    if (!state.markers[id].includes(cell)) return 'Pick one of your cards.';
+    state.markers[id] = state.markers[id].filter((m) => m !== cell);
+    if (!skip && state.middle[cell]) useMiddle(state, id, cell, random);
+    return null;
+  },
+  hand(state, id, { row }) {
     if (!has(state.rows[id], 'hand') || state.hand[id] === null) return 'You need the Noble for that.';
     const card = state.hand[id];
-    const error = lay(state, id, card, action.row, false);
+    const error = lay(state, id, card, row, false);
     if (!error) { state.hand[id] = null; state.news = { id, laid: card }; }
     return error;
-  }
-  if (action.t === 'return') {
-    const over = action.good === 'g' ? box.g > KEEP_GOLD : EQUAL.includes(action.good) && box[action.good] > 0 && goodsOf(box) > KEEP_GOODS;
+  },
+  return(state, id, { good }) {
+    const box = state.box[id];
+    const over = good === 'g' ? box.g > KEEP_GOLD : EQUAL.includes(good) && box[good] > 0 && goodsOf(box) > KEEP_GOODS;
     if (!over) return 'You do not have to give that back.';
-    box[action.good] -= 1;
+    box[good] -= 1;
     return null;
-  }
-  if (action.t === 'done') {
+  },
+  done(state, id) {
+    const box = state.box[id];
     if (goodsOf(box) > KEEP_GOODS || box.g > KEEP_GOLD) return `You can keep ${KEEP_GOODS} goods and ${KEEP_GOLD} gold. Give the rest back.`;
     state.figures[id] = [];
     state.markers[id] = [];
     if (state.turn === state.start) state.turn = 1 - state.turn;
     else nextRound(state);
     return null;
-  }
-  return 'Unknown action.';
+  },
+};
+
+function actTurn(state, id, action, random) {
+  if (state.pick) return pickGood(state, id, action);
+  if (state.offer !== null) return decideOffer(state, id, action);
+  if (state.trading) return trade(state, id, action);
+  return Object.hasOwn(TURN, action.t) ? TURN[action.t](state, id, action, random) : 'Unknown action.';
 }
 
 // ---- Rounds and raids ----
@@ -287,29 +308,42 @@ function startRaid(state) {
   checkRaid(state);
 }
 
+function payPoints(state, id, owed, { points, gold }) {
+  const box = state.box[id];
+  if (owed.begun) return 'You started to pay with goods.';
+  if (box.v < points && (gold ? box.g : owed.goods)) return 'You do not have enough points.';
+  box.v = Math.max(0, box.v - points);
+  delete state.owed[id];
+  return null;
+}
+
+function payGold(state, id, what, gold) {
+  const box = state.box[id];
+  if (what !== 'g' || !box.g) return 'You cannot pay that.';
+  box.g -= gold;
+  delete state.owed[id];
+  return null;
+}
+
+function payGood(state, id, what, owed) {
+  const box = state.box[id];
+  if (!EQUAL.includes(what) || !box[what] || !owed.goods) return 'You cannot pay that.';
+  box[what] -= 1;
+  owed.goods -= 1;
+  owed.begun = true;
+  if (!owed.goods) delete state.owed[id];
+  return null;
+}
+
 function payRaid(state, id, { with: what }) {
   const owed = state.owed[id];
-  const { points, gold } = BORDER[state.robber];
-  const box = state.box[id];
   if (!owed) return 'You paid already.';
-  if (what === 'v') {
-    if (owed.begun) return 'You started to pay with goods.';
-    if (box.v < points && (gold ? box.g : owed.goods)) return 'You do not have enough points.';
-    box.v = Math.max(0, box.v - points);
-    delete state.owed[id];
-  } else if (gold) {
-    if (what !== 'g' || !box.g) return 'You cannot pay that.';
-    box.g -= gold;
-    delete state.owed[id];
-  } else {
-    if (!EQUAL.includes(what) || !box[what] || !owed.goods) return 'You cannot pay that.';
-    box[what] -= 1;
-    owed.goods -= 1;
-    owed.begun = true;
-    if (!owed.goods) delete state.owed[id];
-  }
-  checkRaid(state);
-  return null;
+  const raid = BORDER[state.robber];
+  let error;
+  if (what === 'v') error = payPoints(state, id, owed, raid);
+  else error = raid.gold ? payGold(state, id, what, raid.gold) : payGood(state, id, what, owed);
+  if (!error) checkRaid(state);
+  return error;
 }
 
 function checkRaid(state) {

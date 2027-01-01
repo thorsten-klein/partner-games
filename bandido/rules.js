@@ -177,25 +177,31 @@ export function mostAway(table) {
 
 function end(state, won, reason) { Object.assign(state, { phase: 'over', won, reason }); }
 
+// Everybody with cards has to throw one away.
+function startAlarm(state) {
+  state.dropped = Object.fromEntries(state.order.filter((p) => !state.hands[p].length).map((p) => [p, true]));
+  state.alarm = true;
+}
+
+// The next five cards are lost, but not the ones that you need to win.
+function losePart(state, random) {
+  const lost = state.deck.filter((c) => !['ladder', 'lover'].includes(c.kind)).slice(0, 5);
+  state.gone.push(...lost);
+  state.deck = shuffle(state.deck.filter((c) => !lost.includes(c)), random);
+}
+
 // Draws up to the size of the hand. Alarms work at once.
 function draw(state, id, count, random) {
-  for (let n = 0; n < count && state.deck.length; n++) {
+  for (let left = count; left > 0 && state.deck.length;) {
     const card = state.deck.shift();
-    if (card.exits) { state.hands[id].push(card); continue; }
-    n -= 1;
-    state.gone.push(card);
-    state.news.push([card.kind]);
-    if (card.kind === 'alarm') {
-      state.dropped = Object.fromEntries(state.order.filter((p) => !state.hands[p].length).map((p) => [p, true]));
-      state.alarm = true;
+    if (card.exits) {
+      state.hands[id].push(card);
+      left -= 1;
     } else {
-      const lost = [];
-      for (let i = 0; i < state.deck.length && lost.length < 5;) {
-        if (['ladder', 'lover'].includes(state.deck[i].kind)) i += 1;
-        else lost.push(...state.deck.splice(i, 1));
-      }
-      state.gone.push(...lost);
-      state.deck = shuffle(state.deck, random);
+      state.gone.push(card);
+      state.news.push([card.kind]);
+      if (card.kind === 'alarm') startAlarm(state);
+      else losePart(state, random);
     }
   }
 }
@@ -260,51 +266,55 @@ function goOn(state, card, random) {
   endTurn(state, random);
 }
 
-export function act(state, player, a, random = Math.random) {
-  if (state.phase === 'over') return 'The game is over.';
-  if (!state.order.includes(player)) return 'You can join the next game.';
+// After an alarm everybody throws one card away.
+function dropCard(state, player, a) {
+  if (a.t !== 'drop' || state.dropped[player]) return 'Wait for the others.';
   const hand = state.hands[player];
-  if (state.phase === 'discard') {
-    if (a.t !== 'drop' || state.dropped[player]) return 'Wait for the others.';
-    const card = hand.find((c) => c.id === a.card);
-    if (!card) return 'Pick one of your cards.';
-    if (['ladder', 'lover'].includes(card.kind)) return 'You need this card to win.';
-    hand.splice(hand.indexOf(card), 1);
-    state.gone.push(card);
-    state.size[player] = Math.max(1, state.size[player] - 1);
-    state.dropped[player] = true;
-    if (state.order.every((id) => state.dropped[id])) { state.dropped = {}; next(state); }
-    return null;
-  }
-  if (player !== turnOf(state)) return 'It is not your turn.';
-  if (state.phase === 'map') {
-    const ids = Array.isArray(a.cards) ? [...new Set(a.cards)] : [];
-    if (a.t !== 'take' || ids.length !== mostAway(state.table)) return 'Pick more cards.';
-    const cards = state.table.filter((c) => ids.includes(c.id));
-    if (cards.length !== ids.length || cards.some(fixed)) return 'These cards must stay.';
-    const rest = state.table.filter((c) => !cards.includes(c));
-    if (!joined(rest)) return 'The tunnels must stay joined.';
-    state.table = rest;
-    state.gone.push(...cards);
-    state.news = [['away', ids.length]];
-    state.phase = 'play';
-    if (!check(state)) goOn(state, { kind: 'map' }, random);
-    return null;
-  }
-  if (a.t === 'swap') {
-    if (canPlace(state, hand)) return 'One of your cards fits. Place it.';
-    if (state.swapped || !state.deck.length) return 'You have new cards already.';
-    const n = hand.length;
-    state.deck.push(...hand.splice(0));
-    state.news = [['swap']];
-    state.last = null;
-    state.swapped = true;
-    draw(state, player, n, random);
-    if (state.alarm) { endTurn(state, random); return null; }
-    if (!canPlace(state, hand)) next(Object.assign(state, { swapped: false }));
-    return null;
-  }
-  if (a.t !== 'place') return 'Unknown action.';
+  const card = hand.find((c) => c.id === a.card);
+  if (!card) return 'Pick one of your cards.';
+  if (['ladder', 'lover'].includes(card.kind)) return 'You need this card to win.';
+  hand.splice(hand.indexOf(card), 1);
+  state.gone.push(card);
+  state.size[player] = Math.max(1, state.size[player] - 1);
+  state.dropped[player] = true;
+  if (state.order.every((id) => state.dropped[id])) { state.dropped = {}; next(state); }
+  return null;
+}
+
+// The map takes cards away from the table.
+function takeCards(state, a, random) {
+  const ids = Array.isArray(a.cards) ? [...new Set(a.cards)] : [];
+  if (a.t !== 'take' || ids.length !== mostAway(state.table)) return 'Pick more cards.';
+  const cards = state.table.filter((c) => ids.includes(c.id));
+  if (cards.length !== ids.length || cards.some(fixed)) return 'These cards must stay.';
+  const rest = state.table.filter((c) => !cards.includes(c));
+  if (!joined(rest)) return 'The tunnels must stay joined.';
+  state.table = rest;
+  state.gone.push(...cards);
+  state.news = [['away', ids.length]];
+  state.phase = 'play';
+  if (!check(state)) goOn(state, { kind: 'map' }, random);
+  return null;
+}
+
+// New cards for a hand where nothing fits.
+function swapHand(state, player, random) {
+  const hand = state.hands[player];
+  if (canPlace(state, hand)) return 'One of your cards fits. Place it.';
+  if (state.swapped || !state.deck.length) return 'You have new cards already.';
+  const n = hand.length;
+  state.deck.push(...hand.splice(0));
+  state.news = [['swap']];
+  state.last = null;
+  state.swapped = true;
+  draw(state, player, n, random);
+  if (state.alarm) endTurn(state, random);
+  else if (!canPlace(state, hand)) next(Object.assign(state, { swapped: false }));
+  return null;
+}
+
+function placeCard(state, player, a, random) {
+  const hand = state.hands[player];
   const card = hand.find((c) => c.id === a.card);
   if (!card) return 'Pick one of your cards.';
   const place = { x: a.x, y: a.y, turn: a.turn };
@@ -318,6 +328,16 @@ export function act(state, player, a, random = Math.random) {
   state.news = [['place', player, card.kind, openExits(state).length]];
   after(state, card, random);
   return null;
+}
+
+export function act(state, player, a, random = Math.random) {
+  if (state.phase === 'over') return 'The game is over.';
+  if (!state.order.includes(player)) return 'You can join the next game.';
+  if (state.phase === 'discard') return dropCard(state, player, a);
+  if (player !== turnOf(state)) return 'It is not your turn.';
+  if (state.phase === 'map') return takeCards(state, a, random);
+  if (a.t === 'swap') return swapHand(state, player, random);
+  return a.t === 'place' ? placeCard(state, player, a, random) : 'Unknown action.';
 }
 
 // The cards of a player who leaves go under the pile.
