@@ -75,10 +75,13 @@ export function mountScreen(root, { send, render, keyOf = () => '' }) {
 
   function draw(keepInputs = true) {
     const inputs = new Map([...root.querySelectorAll('input[id]')].map((i) => [i.id, i.value]));
+    // <details data-fold="name"> stays open, also after the turns of others.
+    const unfolded = [...root.querySelectorAll('details[data-fold][open]')].map((node) => node.dataset.fold);
     const focused = document.activeElement;
     const focusId = root.contains(focused) ? focused.id : '';
     const focusAct = root.contains(focused) ? focused.dataset.send ?? focused.dataset.set : null;
     root.innerHTML = toText(render(view, local));
+    for (const node of root.querySelectorAll('details[data-fold]')) if (unfolded.includes(node.dataset.fold)) node.open = true;
     if (keepInputs) {
       for (const [id, value] of inputs) {
         const input = root.querySelector(`#${id}`);

@@ -58,7 +58,10 @@ function numberMark(card, n) {
 const memory = (card, all) => html`<span class="memory" aria-hidden="true"><span>${all.map((c) => colorDot(c, card))}</span>
   <span>${[1, 2, 3, 4, 5].map((n) => numberMark(card, n))}</span></span>`;
 // The place of an own card. New cards always come to the left.
-const spot = (i) => html`<span class="spot ${i ? '' : 'new'}"><b>${String.fromCodePoint(65 + i)}</b>${i === 0 && html` <small>newest</small>`}</span>`;
+const letter = (i) => html`<b>${String.fromCodePoint(65 + i)}</b>`;
+const spot = (i) => (i ? html`<span class="card-letter">${letter(i)}</span>` : html`<span class="card-letter new">${letter(i)} <small>newest</small></span>`);
+// What throwing away brings.
+const throwWay = (clues) => (clues < MAX_CLUES ? html`<li><b>Throw away</b>+1 :idea:</li>` : html`<li><b>Throw away</b>no :idea: back</li>`);
 const ago = (n) => (n <= 1 ? 'in the last turn' : `${n} turns ago`);
 
 function ratings(points) {
@@ -174,9 +177,9 @@ function render({ me, players, game }, local) {
         ${chosen.clues?.slice(-2).map((c) => html`<p class="hint center clue-by">${nameOf(players, c.by)}: ${c.kind === 'color' ? SIGNS[c.value] : ''} ${c.kind === 'color' ? c.value : numberHint(c)}, ${ago(game.turns - c.turn)}</p>`)}
         ${mine && handButtons(chosen)}`}
       ${mine && !chosen && html`<p class="hint center">Tap one of your cards, or give a clue.</p>
-        <ul class="turn-ways"><li><b>Clue</b>−1 :idea:</li><li><b>Play</b>must fit, or −1 :bomb:</li>${game.clues < MAX_CLUES ? html`<li><b>Throw away</b>+1 :idea:</li>` : html`<li><b>Throw away</b>no :idea: back</li>`}</ul>`}
+        <ul class="turn-ways"><li><b>Clue</b>−1 :idea:</li><li><b>Play</b>must fit, or −1 :bomb:</li>${throwWay(game.clues)}</ul>`}
     </div>`}
-    ${game.trash.length > 0 && html`<details class="trash"><summary>Thrown away (${game.trash.length})</summary>
+    ${game.trash.length > 0 && html`<details class="trash" data-fold="trash"><summary>Thrown away (${game.trash.length})</summary>
       ${colorsOf(game).map((c) => {
     const gone = game.trash.filter((card) => card.color === c).map((card) => card.number).sort();
     return gone.length > 0 && html`<p><span class="pip ${c}">${SIGNS[c]}</span> ${gone.map((n) =>

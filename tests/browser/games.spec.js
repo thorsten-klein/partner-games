@@ -314,13 +314,15 @@ test('Hanabi: the chosen size of the cards stays after the turns of others, and 
   const host = await table.host('Thea');
   await host.click('#add-bot');
   await table.start(host, 'hanabi');
-  await expect(host.locator('.held-own .spot')).toHaveText(['A newest', 'B', 'C', 'D', 'E']);
+  await expect(host.locator('.held-own .card-letter')).toHaveText(['A newest', 'B', 'C', 'D', 'E']);
   // With all tokens there, a card can still be thrown away.
   await host.locator('.held-own .card').nth(2).click();
   await host.getByRole('button', { name: 'Throw away' }).click();
-  await expect(host.locator('.trash summary')).toContainText('Thrown away');
+  await host.locator('.trash summary').click();
+  await expect(host.locator('.trash')).toHaveAttribute('open');
   const mine = host.locator('.own header', { hasText: 'Your turn' });
   await mine.waitFor();
+  await expect(host.locator('.trash')).toHaveAttribute('open'); // it stays open after the turn of another player
   const size = () => host.evaluate(() => Math.round(document.querySelector('.held-own .card').getBoundingClientRect().width));
   const before = await size();
   await host.click('#pics-in');
@@ -333,6 +335,32 @@ test('Hanabi: the chosen size of the cards stays after the turns of others, and 
     await mine.waitFor();
     expect(await size()).toBe(chosen);
   }
+});
+
+test('Hanabi: the cards never change their size by themselves', async ({ table }) => {
+  const host = await table.host('Thea', { viewport: { width: 1280, height: 800 } });
+  await host.click('#add-bot');
+  await table.start(host, 'hanabi');
+  await host.evaluate(() => {
+    window.sizes = new Set();
+    const wide = (name) => Math.round(document.querySelector(name).getBoundingClientRect().width);
+    const look = () => { window.sizes.add(['.held-own .card', '.held .card', '.fire .card'].map(wide).join(' ')); requestAnimationFrame(look); };
+    look();
+  });
+  for (let i = 0; i < 3; i++) {
+    await host.locator('.own header', { hasText: 'Your turn' }).waitFor();
+    await host.locator('.held-own .card').nth(1).click();
+    await host.locator('header .mini:not([disabled])').first().click();
+    await host.locator('.clue-row button').first().click();
+  }
+  await host.setViewportSize({ width: 1280, height: 740 }); // like the bar of a phone
+  await host.waitForTimeout(300);
+  expect(await host.evaluate(() => [...window.sizes])).toHaveLength(1);
+  // More fireworks do not move the cards.
+  const places = () => host.evaluate(() => [...document.querySelectorAll('.fire .card')].map((node) => { const { x, y } = node.getBoundingClientRect(); return [Math.round(x), Math.round(y)]; }));
+  const before = await places();
+  await host.evaluate(() => document.querySelectorAll('.burst').forEach((sky, i) => { sky.innerHTML = document.querySelector('.fire .card .art').outerHTML.repeat(i + 1); }));
+  expect(await places()).toEqual(before);
 });
 
 test('The Game: open cards, new settings in a running game, and a move back', async ({ table }) => {
