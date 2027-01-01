@@ -1017,7 +1017,7 @@ img.art { object-fit: contain; }
 .board-box { min-width: 0; }
 #table.cards-zoom .board-box { overflow: auto; border-radius: 18px; } /* a big board moves inside its box */
 #table.cards-zoom :is(.card, .wire, .chip-face, .kp-card, .note, .pa-avatar, .pa-tool-img, .gear-thumb, .be-joker-art, .prompt, .die-button, .tr-thumb, .burst .art, .pa-camp .art) { zoom: var(--pics); }
-#table.cards-zoom .tt-cards .card { zoom: 1; } /* the small cards only explain the tasks */
+#table.cards-zoom .tt-cards .card { zoom: 1; flex-shrink: 1; } /* the small cards only explain the tasks */
 #table.cards-zoom :is(.row, .hand, .stand, .fires, .robot, .pa-camp, .kp-cards) { flex-wrap: wrap; }
 #table.cards-zoom :is(.card, .wire, .chip-face) { flex-shrink: 0; }
 #table.cards-zoom .fire { flex: none; max-width: none; }
