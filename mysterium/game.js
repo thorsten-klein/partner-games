@@ -4,13 +4,13 @@ import { details } from '../shared/viewer.js';
 import { HOURS, KINDS, LEVELS, act, newGame, viewFor } from './rules.js';
 
 export { act, viewFor };
-export const pack = 'mysterium'; // the host can load own pictures
+export const pack = 'mysterium'; // own pictures, only for older saved games
 export const options = [
   { name: 'ghost', label: 'Who is the ghost?', choices: 'players' },
-  { name: 'pictures', label: 'Pictures', choices },
+  ...(choices.length > 1 ? [{ name: 'pictures', label: 'Pictures', choices }] : []),
   { name: 'level', label: 'Level', choices: LEVELS },
 ];
-export const create = ({ options: { ghost, level, pictures }, players, packSize }) => {
+export const create = ({ options: { ghost, level, pictures = choices[0][0] }, players, packSize }) => {
   const { sizes, visions } = lookOf({ theme: pictures });
   return newGame({ ghost, players, own: pictures === 'own', theme: pictures, sizes, pictures: pictures === 'own' ? packSize : visions, extra: Number(level ?? 2) });
 };

@@ -847,3 +847,20 @@ test('a green check mark shows the missions that are done', async ({ table }, in
   await host.locator('[data-rule=mission]').scrollIntoViewIfNeeded();
   await host.screenshot({ path: `.local/farm/done-${info.project.name}.png` });
 });
+
+test('Mysterium has no own pictures to choose, Dixit has', async ({ table }) => {
+  const host = await table.host('Thea');
+  await host.click('#add-bot');
+  await host.click('#add-bot');
+  await host.evaluate(() => localStorage.setItem('options-mysterium', '{"pictures":"own"}')); // chosen in the past
+  await table.start(host, 'mysterium');
+  await expect(host.locator('#table .dream-card img, #table .part img').first()).toBeVisible();
+  await host.click('#back');
+  await host.locator('dialog footer button').last().click();
+  await expect(host.locator('#setup')).toBeVisible();
+  await expect(host.locator('#options input[value=own]')).toHaveCount(0);
+  await expect(host.locator('#pack')).toBeHidden();
+  await host.click('#back');
+  await host.click('.game-card.dixit');
+  await expect(host.locator('#options input[value=own]')).toHaveCount(1);
+});

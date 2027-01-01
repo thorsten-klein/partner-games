@@ -77,7 +77,7 @@ or export a game as a file and import it on another device.
   smaller.
 - **No agreement?** In games where all pick one field, the host can name a
   player who decides.
-- **Own pictures:** Dixit and Mysterium can use pictures from your device. Only
+- **Own pictures:** Dixit can use pictures from your device. Only
   your players see them. Computer players need our pictures.
 
 ## Run on your computer
