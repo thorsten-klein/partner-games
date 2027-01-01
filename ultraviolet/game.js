@@ -97,7 +97,7 @@ function sidePanel({ phase, game, players, hits, inGame, artist, status, me, tab
             ${Object.entries(game.guesses).map(([id, guess]) => html`<p>${who(players, id)} ${hits(guess)} of 4<br><small>${plain(guess.text)}</small></p>`)}
             ${!game.team && Object.entries(game.gained).map(([id, n]) => html`<p class="${n > 0 ? 'good' : 'bad'}">${nameOf(players, id)} ${n > 0 ? '+' : ''}${n}</p>`)}
             ${inGame && nextButton(game)}</div>`;
-  if (artist) return html`<div class="sheet center"><p class="news uv-text">${plain(game.mine.text)}</p><p>Stay quiet. The others guess.</p></div>${status(game.players.filter((id) => id !== me))}`;
+  if (artist) return html`<div class="sheet center"><p class="news uv-text">${plain(game.mine.text)}</p><p>Stay quiet. The others guess.</p></div>${status(game.players.filter((id) => id !== me))}${table}`;
   return html`${table}${guessing && guessDock(ready, picks)}
             ${!guessing && status(game.players.filter((id) => id !== game.artist))}`;
 }
@@ -121,6 +121,21 @@ function playerStat(players, id) {
 
 function rowGroup(row, picks, part, guessing) {
   return html`<div role="group">${row.map((text, n) => textButton(picks, part, n, guessing, text))}</div>`;
+}
+
+const wordTable = (rows, picks, guessing = false) => html`<div class="uv-parts">${rows.map((row, part) => rowGroup(row, picks, part, guessing))}</div>`;
+
+// Which words are marked: the answer, the own sentence of the artist, or the own guess.
+function shownPicks(game, artist) {
+  if (game.phase === 'show') return game.answer.picks;
+  return artist ? game.mine.picks : game.myGuess;
+}
+
+// A round button shows all words of this round, also while drawing.
+export function lookUp({ game }) {
+  if (game.phase === 'over') return null;
+  const own = game.phase === 'draw' && game.mine;
+  return { title: 'All words', body: html`${wordTable(game.rows, own ? own.picks : [])}<p class="hint center">${own ? 'The purple ones are yours. The others must not mix them up with the rest.' : 'One of each column is in the sentence.'}</p>` };
 }
 
 export function mount(root, { send }) {
@@ -159,11 +174,11 @@ export function mount(root, { send }) {
           <div class="cta"><button data-uv="undo">Undo line</button><button class="primary" data-uv="done">Done <span class="uv-time"></span></button></div></div></div></div></div>`;
     }
     const artist = me === game.artist;
-    const mine = phase === 'show' ? game.answer.picks : game.myGuess;
     const guessing = phase === 'guess' && inGame && !artist && !game.myGuess;
+    const mine = shownPicks(game, artist);
     const picks = [0, 1, 2, 3].map((part) => mine?.[part] ?? local[`p${part}`]);
     const ready = picks.every((n) => n !== undefined);
-    const table = html`<div class="uv-parts">${game.rows.map((row, part) => rowGroup(row, picks, part, guessing))}</div>`;
+    const table = wordTable(game.rows, picks, guessing);
     const hits = (guess) => guess.picks.filter((n, i) => n === game.answer.picks[i]).length;
     return html`<div class="felt wide-felt">${stats}
       <p class="center">Lamp on! Drawing by ${who(players, game.artist)}</p>

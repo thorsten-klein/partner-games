@@ -147,6 +147,13 @@ function checkButton(full, active, held) {
   return html`<button class="primary" data-send="${json({ t: 'check' })}" ${full && active ? '' : 'disabled'}>${checkLabel(full, held)}</button>`;
 }
 
+const PICK_HINT = html`<p class="hint center pick-hint">Tap another place to move the card, or tap the card again to let it go.</p>`;
+
+function pickedButtons(place) {
+  return html`<button data-send="${json({ t: 'back', place })}" data-set="${json({ place: null })}">Take out</button>
+            <button class="primary" data-send="${json({ t: 'turn', place })}">Turn :turn:</button>`;
+}
+
 function sidePanel({ phase, game, size, loose, owner, held, active, picked, full }) {
   if (phase === 'show') return html`<div class="sheet center">
         <p class="result ${game.gained >= size ? 'good' : ''}">${game.gained > size ? `Perfect! ${game.gained} points` : `${game.gained} of ${size} cards right`}</p>
@@ -155,11 +162,8 @@ function sidePanel({ phase, game, size, loose, owner, held, active, picked, full
   if (owner) return html`<div class="sheet center"><p class="result">Your clover</p><p>Watch and stay quiet.</p>
           <details><summary>Show my cards</summary>${board(size, game.clues, loose(game.solution))}</details></div>`;
   return html`<div class="tray">${game.loose.map((card) => trayCard(card, held, active))}</div>
-          <div class="cta tray-buttons">${picked !== null ? html`
-            <button data-send="${json({ t: 'back', place: picked })}" data-set="${json({ place: null })}">Take out</button>
-            <button class="primary" data-send="${json({ t: 'turn', place: picked })}">Turn :turn:</button>`
-          : checkButton(full, active, held)}</div>
-          ${picked !== null && html`<p class="hint center pick-hint">Tap another place to move the card, or tap the card again to let it go.</p>`}`;
+          <div class="cta tray-buttons">${picked === null ? checkButton(full, active, held) : pickedButtons(picked)}</div>
+          ${picked !== null && PICK_HINT}`;
 }
 
 function scoreRow(players, id, n) {

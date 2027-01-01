@@ -1132,6 +1132,39 @@ test('So Kleever: a card is not selected after it was placed', async ({ table })
   await expect(chosen).toHaveCount(0);
 });
 
+test('Ultraviolet: all words of the round can be looked up', async ({ table }) => {
+  const host = await table.host('Thea');
+  await host.click('#add-bot');
+  await table.start(host, 'ultraviolet');
+  const words = host.locator('dialog .uv-parts button');
+  // While drawing: the lines stay.
+  const pad = await host.locator('.uv-pad').boundingBox();
+  await host.mouse.move(pad.x + 30, pad.y + 30);
+  await host.mouse.down();
+  await host.mouse.move(pad.x + 90, pad.y + 90, { steps: 5 });
+  await host.mouse.up();
+  await host.click('#look-up');
+  await expect(words).toHaveCount(24);
+  await expect(host.locator('dialog .uv-parts .chosen')).toHaveCount(4);
+  await host.keyboard.press('Escape');
+  await expect(host.locator('.uv-pad')).toHaveClass(/used/);
+  await host.click('[data-uv="done"]');
+  // While the others look at my picture, I see all words below it.
+  const mine = host.getByText('Stay quiet. The others guess.');
+  while (!await mine.isVisible()) {
+    const next = host.locator('#table [data-send*="next"]');
+    const guess = host.locator('#table .uv-parts button:enabled').first();
+    await expect(mine.or(next).or(guess).first()).toBeVisible({ timeout: 60000 });
+    if (await next.isVisible()) await next.click();
+    else if (await guess.isVisible()) {
+      for (const part of [1, 2, 3, 4]) await host.locator(`#table .uv-parts > div:nth-child(${part}) button`).first().click();
+      await host.locator('#table .dock .primary').click();
+    }
+  }
+  await expect(host.locator('#table .uv-parts button')).toHaveCount(24);
+  await expect(host.locator('#table .uv-parts .chosen')).toHaveCount(4);
+});
+
 test('Paleo: I ask for help, and a friend accepts', async ({ table }, info) => {
   const host = await table.host('Thea');
   await host.click('#add-bot');

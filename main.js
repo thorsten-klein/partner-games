@@ -10,6 +10,7 @@ import { createExtras, extraData, isOn, switches, waits } from './shared/extras.
 import { askFirst, bigPictures, setting, signal } from './shared/device.js';
 import { getAllFresh } from './shared/fresh.js';
 import { doneLevels, keepLevels } from './shared/levels.js';
+import { createLookUp } from './shared/lookup.js';
 import { createNotes } from './shared/notes.js';
 import { createViewer } from './shared/viewer.js';
 import { createTips } from './shared/tips.js';
@@ -385,6 +386,7 @@ const extras = createExtras({ bar: $('extras'), onUndo: () => table?.sendNow({ t
 bigPictures($('table'));
 createViewer($('table'));
 createTips($('table'));
+const lookUp = createLookUp({ button: $('look-up') });
 const notes = createNotes({ button: $('notes'), table: $('table') });
 
 let sendChat = () => {};
@@ -446,6 +448,7 @@ function drawTools() {
   if (!latest || !table) return;
   const { module } = table;
   const view = latest;
+  lookUp.update(module.lookUp?.(view) ?? null);
   story.update(setting('show-story') === 'no' ? null : { module, story: view.story, players: view.players, me: view.me });
   notes.update({ kind: setting('show-notes') === 'no' ? null : module.notes?.(view.game) ?? null, play: view.play });
 }
@@ -456,6 +459,7 @@ function closeView() {
   table = null;
   help = null;
   zoom.stop();
+  lookUp.update(null);
   story.update(null);
   notes.update(null);
   extras.update(null);
