@@ -117,7 +117,7 @@ test('a German host and an English guest', async ({ table }) => {
   await host.click('dialog label:has-text("Deutsch")');
   await expect(host.locator('html')).toHaveAttribute('lang', 'de');
   await expect(host.locator('#lobby')).toContainText('Wer spielt mit?');
-  await expect(host.locator('.player-list').first()).toContainText('Hunter (du)');
+  await expect(host.locator('.player-list').first()).toContainText('Hunter (Du)');
   await isIn(guest);
   await table.start(host, 'paleo');
   await inGame(guest);

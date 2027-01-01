@@ -32,7 +32,7 @@ function painted(theme) {
     picture: vision ? (n) => theme.picture('vision', n) : drawn.picture,
     eye: vision ? (n) => seeCard(vision[n]) : drawn.eye,
     name: (kind, i) => own(kind)?.[i].name ?? drawn.name(kind, i),
-    face: (kind, i) => (own(kind) ? html`<span class="my-face photo">${theme.picture(FOLDERS[kind], i)}${own(kind)[i].name}</span>` : drawn.face(kind, i)),
+    face: (kind, i) => (own(kind) ? html`<span class="my-face photo ${FOLDERS[kind] === 'object' ? 'upright' : ''}">${theme.picture(FOLDERS[kind], i)}${own(kind)[i].name}</span>` : drawn.face(kind, i)),
     cardEye: (kind, i) => (own(kind) ? seeCard(own(kind)[i]) : drawn.cardEye(kind, i)),
   };
 }

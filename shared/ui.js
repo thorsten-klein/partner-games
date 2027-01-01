@@ -33,8 +33,15 @@ export function modal({ title, body = '', actions = [{ label: 'OK', value: true,
         }))));
     }
     close.onclick = () => dialog.close();
-    // A click on the dark area around the modal closes it.
-    dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
+    // A click on the dark area around the modal closes it. It must also start there:
+    // people who select text often let go somewhere else.
+    const outside = (e) => {
+      const box = dialog.getBoundingClientRect();
+      return e.target === dialog && (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom);
+    };
+    let started = false;
+    dialog.addEventListener('pointerdown', (e) => { started = outside(e); });
+    dialog.addEventListener('click', (e) => { if (started && outside(e)) dialog.close(); });
     dialog.addEventListener('close', () => { dialog.remove(); done(result); });
     document.body.append(dialog);
     dialog.showModal();
@@ -87,6 +94,8 @@ export function badge(players, player) {
 
 const ICONS = {
   back: 'M15 5l-7 7 7 7',
+  'pics-in': 'M13 5H3v15h18v-9M3 17l5-5 4 4 3-3 6 5M19 1.5v7M15.500 5h7',
+  'pics-out': 'M13 5H3v15h18v-9M3 17l5-5 4 4 3-3 6 5M15.500 5h7',
   close: 'M6 6l12 12M18 6 6 18',
   help: 'M9 9a3 3 0 1 1 4.200 2.700c-.900.400-1.200 1-1.200 2M12 17v.010M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',
   players: 'M9 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM2.500 20c0-3.500 2.500-6 6.500-6s6.500 2.500 6.500 6M19 8v6M16 11h6',

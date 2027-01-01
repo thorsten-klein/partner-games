@@ -41,7 +41,7 @@ async function play(id, pages) {
           if (await target.count()) throw new Error(`cannot tap "${did}": ${error.message}`);
         });
       }
-      expect(await page.locator('dialog.modal').allInnerTexts()).toEqual([]); // no complaint after a normal step
+      expect(await page.locator('dialog.modal:not(.viewer)').allInnerTexts()).toEqual([]); // no complaint after a normal step
       expect(await page.evaluate(() => document.documentElement.scrollWidth), 'the page is too wide').toBeLessThanOrEqual(page.viewportSize().width);
     }
     if (steps > 12 && !refreshed) {
@@ -168,4 +168,444 @@ test('a rule that is fixed in a running game is grey', async ({ table }) => {
   await host.locator('dialog [data-rule=memory] label').nth(1).click();
   await host.click('dialog footer .primary');
   await expect(host.locator('.memory')).toHaveCount(0);
+});
+
+test('Mysterium: look at the pictures in full size and select them there', async ({ table }) => {
+  const host = await table.host('Thea');
+  await host.click('#add-bot');
+  await table.start(host, 'mysterium');
+  const cards = host.locator('.dream-card');
+  const viewer = host.locator('dialog.viewer');
+  const [select, apply, next] = ['footer button:not(.primary, .viewer-step)', '.primary', '.viewer-step >> nth=1'].map((name) => viewer.locator(name));
+  await cards.first().tap(); // a tap on the table still selects
+  await expect(cards.first()).toHaveClass(/chosen/);
+  await host.click('[data-details]');
+  const size = await viewer.locator('.viewer-picture').boundingBox();
+  const view = host.viewportSize();
+  expect(size.width * size.height).toBeGreaterThan(view.width * view.height * 0.65);
+  // The header and the footer are on the screen, and nothing scrolls.
+  for (const part of ['header', 'footer']) await expect(viewer.locator(part)).toBeInViewport({ ratio: 1 });
+  expect(await viewer.evaluate((node) => node.scrollHeight - node.clientHeight)).toBe(0);
+  await expect(select).toHaveText('Deselect (1)');
+  // The frame is around the picture only, and a badge is on it.
+  await expect(viewer.locator('.viewer-badge')).toHaveText('Selected');
+  const frame = await viewer.locator('.viewer-frame.chosen').boundingBox();
+  expect(frame.width / frame.height).toBeCloseTo(2 / 3, 1);
+  await next.tap();
+  await expect(viewer.locator('img')).toHaveAttribute('src', await cards.nth(1).locator('img').getAttribute('src'));
+  // A tap on the black area goes back and on, a tap on the picture selects it.
+  const name = viewer.locator('header small');
+  const dark = (x) => viewer.locator('.viewer-picture').tap({ position: { x: size.width * x, y: 12 } });
+  await dark(0.05);
+  await expect(name).toHaveText('1 / 7');
+  await expect(viewer.locator('.viewer-badge')).toBeVisible();
+  await dark(0.95);
+  await expect(name).toHaveText('2 / 7');
+  await viewer.locator('.viewer-frame').tap();
+  await expect(name).toHaveText('2 / 7');
+  await expect(select).toHaveText('Deselect (2)');
+  await viewer.locator('.icon-button').tap(); // closing changes nothing
+  await expect(host.locator('.dream-card.chosen')).toHaveCount(1);
+  await host.click('[data-details]');
+  await next.tap();
+  await select.tap();
+  await apply.tap();
+  await expect(viewer).toHaveCount(0);
+  await expect(host.locator('.dream-card.chosen')).toHaveCount(2);
+  // The ghost cannot select the person, the place and the item. One click opens them, a double click, too.
+  for (const kind of ['character', 'location', 'object']) {
+    for (const way of ['click', 'dblclick']) {
+      const face = host.locator(`.part img[src*="/${kind}/"]`).first();
+      await face[way]();
+      await expect(viewer.locator('img')).toHaveAttribute('src', await face.getAttribute('src'));
+      await host.waitForTimeout(400);
+      await expect(viewer.locator('img')).toHaveAttribute('src', await face.getAttribute('src')); // still the same one
+      await viewer.locator('.icon-button').click();
+      await expect(viewer).toHaveCount(0);
+    }
+  }
+  await host.locator('.part .photo').first().click();
+  await host.waitForTimeout(400);
+  const [number, cross] = [await viewer.locator('header small').boundingBox(), await viewer.locator('.icon-button').boundingBox()];
+  expect(number.x + number.width <= cross.x + 1 || number.y >= cross.y + cross.height, 'the number is on the cross').toBe(true);
+  await expect(apply).toHaveCount(0);
+  await viewer.locator('.icon-button').tap();
+  await expect(viewer).toHaveCount(0);
+});
+
+test('zooming in wraps the game, nobody scrolls to the side', async ({ table }) => {
+  test.slow();
+  const host = await table.host('Thea');
+  await host.click('#add-bot');
+  await host.click('#add-bot');
+  for (const id of ['mysterium', 'hanabi', 'crew', 'bombbusters', 'paleo', 'sokleever', 'landmarks']) {
+    await table.start(host, id);
+    const size = () => host.evaluate(() => ({
+      zoom: Number(document.querySelector('#table').style.zoom),
+      wide: Math.max(...['html', '#stage', '#table'].map((name) => { const node = document.querySelector(name); return node.scrollWidth - node.clientWidth; })),
+    }));
+    const before = await size();
+    for (let i = 0; i < 3; i++) {
+      const bigger = host.locator('#zoom-in');
+      if (await bigger.isEnabled()) await bigger.click();
+      expect((await size()).wide, `${id} is too wide`).toBeLessThanOrEqual(2);
+    }
+    expect((await size()).zoom, id).toBeGreaterThanOrEqual(before.zoom * (id === 'mysterium' || id === 'hanabi' ? 1.1 : 1));
+    await host.click('#back');
+    await host.locator('dialog footer button').last().click();
+    await host.locator('.game-card').first().waitFor();
+  }
+});
+
+test('the button "Fit to screen" comes last, the other zoom buttons stay in place', async ({ table }) => {
+  const host = await table.host('Thea');
+  await host.click('#add-bot');
+  await table.start(host, 'hanabi');
+  const box = (id) => host.locator(id).boundingBox();
+  const before = [await box('#zoom-in'), await box('#zoom-out')];
+  await host.click('#zoom-out');
+  expect([await box('#zoom-in'), await box('#zoom-out')]).toEqual(before);
+  const fit = await box('#zoom-fit');
+  const view = host.viewportSize();
+  if (view.width > view.height) expect(fit.y).toBeGreaterThanOrEqual(before[1].y + before[1].height - 1); // below
+  else expect(fit.x).toBeGreaterThanOrEqual(before[0].x + before[0].width - 1); // at the end of the bar
+  expect(fit.y + fit.height).toBeLessThanOrEqual(view.height);
+  await host.click('#zoom-fit');
+  await expect(host.locator('#zoom-fit')).toBeHidden();
+});
+
+test('the round buttons never overlap, and the pictures have their own size', async ({ table }) => {
+  test.slow();
+  const host = await table.host('Thea');
+  await host.click('#add-bot');
+  await host.click('#add-bot');
+  const apart = async (id) => {
+    const bad = await host.evaluate(() => {
+      const shown = [...document.querySelectorAll('#rail button, #crew .chip')].filter((node) => node.offsetWidth && node.checkVisibility());
+      const crew = document.querySelector('#crew').getBoundingClientRect(); // it can scroll, so parts are cut off
+      const boxes = shown.map((node) => {
+        const { left, right, top, bottom } = node.getBoundingClientRect();
+        return node.id ? [node.id, { left, right, top, bottom }] : ['player', { left: Math.max(left, crew.left), right: Math.min(right, crew.right), top, bottom }];
+      }).filter(([, x]) => x.right > x.left);
+      const chat = document.querySelector('#chat').getBoundingClientRect();
+      if (innerWidth - chat.right > 20 || innerHeight - chat.bottom > 20) return ['the chat is not in the corner'];
+      const hits = boxes.flatMap(([a, x], i) => boxes.slice(i + 1).filter(([, y]) => x.left < y.right - 1 && y.left < x.right - 1 && x.top < y.bottom - 1 && y.top < x.bottom - 1).map(([b]) => `${a} on ${b}`));
+      return [...hits, ...boxes.filter(([, x]) => x.left < 0 || x.top < 40 || x.right > innerWidth || x.bottom > innerHeight).map(([a]) => `${a} is outside`)];
+    });
+    expect(bad, id).toEqual([]);
+  };
+  const upright = host.viewportSize().height > host.viewportSize().width;
+  for (const id of ['mysterium', 'hanabi', 'dixit', 'belratti', 'memes']) {
+    await table.start(host, id);
+    await host.evaluate(() => { for (const name of ['story', 'notes']) document.getElementById(name).hidden = false; }); // all of them at once
+    await apart(id);
+    await host.click('#zoom-in');
+    await expect(host.locator('#zoom-fit')).toBeVisible();
+    await apart(`${id}, zoomed`);
+    const [width, height] = upright ? [360, 640] : [667, 331]; // a small phone
+    const view = host.viewportSize();
+    await host.setViewportSize({ width, height });
+    await apart(`${id} on a small phone`);
+    await host.setViewportSize(view);
+    await host.click('#zoom-fit');
+    if (id === 'hanabi') await expect(host.locator('#pics')).toBeHidden();
+    else if (id !== 'memes') {
+      const sizes = () => host.evaluate(() => [document.querySelector('#table :is(.dream-card, .be-card, .be-theme)').getBoundingClientRect().width, document.querySelector('#table').style.zoom, document.querySelector('#table').scrollWidth - document.querySelector('#table').clientWidth]);
+      const before = await sizes();
+      // The first click makes each group of pictures bigger, never smaller. Also on a wide screen.
+      const widths = () => host.evaluate(() => ['.dreams .dream-card', '.part', '.my-row button', '.be-themes', '.be-hand > *'].map((name) => document.querySelector(`#table ${name}`)?.getBoundingClientRect().width ?? 0));
+      for (const wide of [view, { width: 1400, height: 900 }]) {
+        await host.setViewportSize(wide);
+        await host.waitForTimeout(250); // the page takes its new size
+        const start = await widths();
+        await host.click('#pics-in');
+        (await widths()).forEach((now, i) => { if (start[i]) expect(now, `${id} at ${wide.width}, group ${i}`).toBeGreaterThan(start[i] * 1.1); });
+        await host.click('#pics-out');
+      }
+      await host.setViewportSize(view);
+      await host.waitForTimeout(250);
+      const photo = () => host.locator('.part .photo img').first().evaluate((node) => node.getBoundingClientRect().width);
+      const small = id === 'mysterium' ? await photo() : 0;
+      for (let i = 0; i < 3; i++) await host.click('#pics-in');
+      if (small) expect(await photo()).toBeGreaterThan(small * 1.5);
+      const after = await sizes();
+      expect(after[0], id).toBeGreaterThan(before[0] * 1.2);
+      expect(after[1], 'the text keeps its size').toBe(before[1]);
+      expect(after[2]).toBeLessThanOrEqual(2);
+      await host.click('#zoom-in');
+      await host.click('#zoom-fit'); // resets the text and the pictures
+      await expect(host.locator('#zoom-fit')).toBeHidden();
+      await expect(host.locator('#table')).not.toHaveClass(/pics|zoomed/);
+      expect((await sizes())[0], id).toBeCloseTo(before[0], 0);
+    }
+    await host.click('#back');
+    await host.locator('dialog footer button').last().click();
+    await host.locator('.game-card').first().waitFor();
+  }
+});
+
+test('Mysterium: all pictures can get a private note', async ({ table }) => {
+  const seer = await table.host('Thea');
+  await seer.click('#add-bot');
+  const mark = async (place, words) => {
+    await seer.locator('#notes').tap();
+    await expect(seer.locator('#noting-bar')).toBeVisible();
+    // New pictures may come at any time. So stay with this one.
+    const key = await seer.locator(place).first().evaluate((it) => it.dataset.note);
+    const node = seer.locator(`#table [data-note="${key}"]`).first();
+    await node.evaluate((it) => it.scrollIntoView({ block: 'center' }));
+    const box = await node.boundingBox();
+    await seer.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2); // a real finger on this place
+    await expect(seer.locator('dialog.viewer')).toHaveCount(0);
+    await seer.fill('dialog input', words);
+    await seer.click('dialog footer .primary');
+    await expect(node.locator('.note-flag')).toHaveText(words);
+    await seer.click('#noting-bar button');
+  };
+  // The ghost marks an own picture and a person.
+  await table.start(seer, 'mysterium');
+  const shape = (kind) => seer.locator(`.part img[src*="/${kind}/"]`).first().evaluate((node) => { const box = node.getBoundingClientRect(); return box.width / box.height; });
+  expect(await shape('object')).toBeCloseTo(2 / 3, 1); // the whole picture, not cut
+  expect(await shape('character')).toBeCloseTo(3 / 2, 1);
+  const high = (kind) => seer.locator(`.part img[src*="/${kind}/"]`).first().evaluate((node) => node.getBoundingClientRect().height);
+  const even = async () => expect(Math.abs(await high('object') - await high('character'))).toBeLessThan(2.5);
+  await even();
+  await seer.click('#pics-in');
+  await even();
+  await seer.click('#zoom-fit');
+  await mark('.hand-strip .dream-card', 'For later');
+  await mark('.part [data-note]', 'Is hard');
+  await expect(seer.locator('.dream-card.chosen')).toHaveCount(0);
+  // A seer marks a card to guess and a vision.
+  await seer.click('#back');
+  await seer.locator('dialog footer button').last().click();
+  await seer.click('.game-card.mysterium');
+  await seer.locator('#options .field').first().locator('label').nth(1).click();
+  await seer.click('#start');
+  await seer.locator('.my-row + .row [data-details]').first().waitFor({ timeout: 20000 });
+  await mark('.my-row [data-note]', 'Not this one');
+  await mark('.vision', 'Blue');
+});
+
+test('a double click on a picture opens it, and selects nothing', async ({ table }) => {
+  const host = await table.host('Thea');
+  await host.click('#add-bot');
+  await host.click('#add-bot');
+  const viewer = host.locator('dialog.viewer');
+  await table.start(host, 'mysterium');
+  const card = host.locator('.hand-strip .dream-card').nth(1);
+  await card.dblclick();
+  await expect(viewer.locator('img')).toHaveAttribute('src', await card.locator('img').getAttribute('src'));
+  await expect(viewer.locator('footer button')).toHaveCount(4); // here people can select it, too
+  await viewer.locator('.icon-button').click();
+  await expect(host.locator('.dream-card.chosen')).toHaveCount(0);
+  const leave = async () => { await host.click('#back'); await host.locator('dialog footer button').last().click(); };
+  await leave();
+  // A seer: one click guesses, two clicks only look.
+  await host.click('.game-card.mysterium');
+  await host.locator('#options .field').first().locator('label').nth(1).click();
+  await host.click('#start');
+  await host.locator('.my-row + .row [data-details]').first().waitFor({ timeout: 20000 });
+  const face = host.locator('.my-row:has(button:enabled) button').first();
+  await face.dblclick();
+  await expect(viewer).toBeVisible();
+  await viewer.locator('.icon-button').click();
+  await host.waitForTimeout(500);
+  await expect(host.locator('.seat.turn .my-row .chosen')).toHaveCount(0); // only the own cases
+  await expect(face).toBeEnabled();
+});
+
+test('the picture window zooms with buttons, two fingers and the wheel', async ({ table }) => {
+  const host = await table.host('Thea');
+  await host.click('#add-bot');
+  await table.start(host, 'mysterium');
+  await host.click('[data-details]');
+  const viewer = host.locator('dialog.viewer');
+  const frame = viewer.locator('.viewer-frame');
+  const wide = async () => (await frame.boundingBox()).width;
+  await expect.poll(wide).toBeGreaterThan(100); // the picture is loaded
+  const normal = await wide();
+  const [smaller, bigger] = [0, 1].map((i) => viewer.locator('.viewer-zoom button').nth(i));
+  await expect(smaller).toBeDisabled();
+  await bigger.tap();
+  await bigger.tap();
+  expect(await wide()).toBeCloseTo(normal * 2.25, 0);
+  // One finger moves the big picture. It selects nothing and does not go to the next one.
+  const stage = await viewer.locator('.viewer-picture').boundingBox();
+  const [x, y] = [stage.x + stage.width / 2, stage.y + stage.height / 2];
+  const client = await host.context().newCDPSession(host);
+  const touch = (type, ...points) => client.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([px, py], id) => ({ x: px, y: py, id })) });
+  const before = await frame.boundingBox();
+  await touch('touchStart', [x, y]);
+  for (let i = 1; i < 6; i++) await touch('touchMove', [x, y - i * 12]);
+  await touch('touchEnd');
+  expect((await frame.boundingBox()).y).toBeLessThan(before.y - 20);
+  await expect(viewer.locator('header small')).toHaveText('1 / 7');
+  await expect(viewer.locator('.viewer-badge')).toBeHidden();
+  // In a zoomed picture, a tap does nothing. The buttons below still work.
+  await host.waitForTimeout(400);
+  for (const part of [0.05, 0.5, 0.95]) await host.touchscreen.tap(stage.x + stage.width * part, y);
+  await expect(viewer.locator('header small')).toHaveText('1 / 7');
+  await expect(viewer.locator('.viewer-badge')).toBeHidden();
+  const select = viewer.locator('footer button:not(.primary, .viewer-step)');
+  await select.tap();
+  await expect(viewer.locator('.viewer-badge')).toBeInViewport({ ratio: 1 });
+  await select.tap();
+  await expect(viewer.locator('.viewer-badge')).toBeHidden();
+  await viewer.locator('.viewer-step').last().tap();
+  await expect(viewer.locator('header small')).toHaveText('2 / 7');
+  await viewer.locator('.viewer-step').first().tap();
+  await expect(viewer.locator('header small')).toHaveText('1 / 7');
+  await bigger.tap();
+  await bigger.tap();
+  // Two fingers.
+  await host.waitForTimeout(400); // the browser still looks for a fling
+  await smaller.tap();
+  await expect.poll(wide).toBeCloseTo(normal * 1.5, 0);
+  await smaller.tap();
+  await expect.poll(wide).toBeCloseTo(normal, 0);
+  await touch('touchStart', [x - 30, y], [x + 30, y]);
+  for (let i = 1; i < 6; i++) await touch('touchMove', [x - 30 - i * 10, y], [x + 30 + i * 10, y]);
+  await touch('touchEnd');
+  expect(await wide()).toBeGreaterThan(normal * 2);
+  await expect(viewer.locator('.viewer-badge')).toBeHidden();
+  expect(await host.evaluate(() => visualViewport.scale), 'the page itself does not zoom').toBe(1);
+  // The next picture starts in its normal size. Then the wheel.
+  await host.waitForTimeout(400);
+  await viewer.locator('.viewer-step').last().tap();
+  expect(await wide()).toBeCloseTo(normal, 0);
+  await host.mouse.move(x, y);
+  await host.mouse.wheel(0, -300);
+  await expect.poll(wide).toBeGreaterThan(normal * 1.5);
+});
+
+test('Sky Team: each part has a short help, and flaps show their order', async ({ table }) => {
+  const host = await table.host('Thea');
+  await host.click('#add-bot');
+  await table.start(host, 'skyteam');
+  const box = host.locator('#tip-box');
+  const titles = host.locator('.cockpit .tip, .flight-plan .tip');
+  expect(await titles.count()).toBeGreaterThanOrEqual(9);
+  for (const title of await titles.all()) {
+    await title.scrollIntoViewIfNeeded();
+    await host.waitForTimeout(80); // scrolling closes the help
+    await title.click();
+    await expect(box).toBeVisible();
+    await expect(box).toHaveText(/\w.{20}/);
+    await expect(box).toBeInViewport({ ratio: 1 });
+  }
+  await host.locator('.stats').first().click({ position: { x: 2, y: 2 } });
+  await expect(box).toBeHidden();
+  await expect(host.locator('.gauge', { hasText: 'Flaps' }).locator('.later')).toHaveCount(3);
+  await expect(host.locator('.gauge', { hasText: 'Gear' }).locator('.later')).toHaveCount(0);
+});
+
+test('old files in the browser: the page gets the new ones by itself', async ({ table }) => {
+  const host = await table.host('Thea');
+  await host.click('#add-bot');
+  let old = true;
+  await host.route('**/skyteam/rules.js', async (route) => {
+    if (!old) return route.continue();
+    old = false; // an old file without a part that the new game needs
+    const answer = await route.fetch();
+    return route.fulfill({ response: answer, body: (await answer.text()).replace('export function flightPlan', 'function flightPlan') });
+  });
+  await host.click('#to-menu');
+  const again = host.waitForEvent('load');
+  await host.click('.game-card.skyteam');
+  await again;
+  await host.click('.game-card.skyteam');
+  await expect(host.locator('#start')).toBeVisible();
+  await expect(host.locator('dialog')).toHaveCount(0);
+});
+
+test('selecting text does not close a modal, a click next to it does', async ({ table }) => {
+  const host = await table.host('Thea');
+  await host.click('#settings');
+  const modal = host.locator('dialog.modal');
+  const middle = async (part) => { const box = await modal.locator(part).first().boundingBox(); return [box.x + box.width / 2, box.y + box.height / 2]; };
+  const box = await modal.boundingBox();
+  const body = await middle('.modal-body label');
+  const title = await middle('header h2');
+  // From the text to the title, back, and out of the modal.
+  for (const [from, to] of [[body, title], [title, body], [title, [box.x + box.width / 2, 2]], [body, [1, 1]]]) {
+    await host.mouse.move(...from);
+    await host.mouse.down();
+    await host.mouse.move(...to, { steps: 5 });
+    await host.mouse.up();
+    await expect(modal).toBeVisible();
+  }
+  await host.mouse.click(1, 1);
+  await expect(modal).toHaveCount(0);
+});
+
+test('The Crew: the own cards have a title, and the robot is explained', async ({ table }) => {
+  const host = await table.host('Thea');
+  await host.click('#add-bot');
+  await table.start(host, 'crew');
+  await expect(host.locator('.seat.mine > header b').first()).toHaveText('Your cards');
+  await expect(host.locator('.seat.mine .count')).toHaveText(/^\(1[34] cards\)$/);
+  await expect(host.locator('.seat.mine .to-do')).not.toBeEmpty();
+  await expect(host.locator('.crew-seat > .third')).toContainText('The robot is the third player');
+  // The own cards are at the bottom, in sight, and as wide as the table.
+  const own = host.locator('.seat.mine');
+  await expect(own).toBeInViewport({ ratio: 0.99 });
+  const [cards, all] = [await own.boundingBox(), await host.locator('#table').boundingBox()];
+  expect(cards.width).toBeGreaterThan(all.width * 0.9);
+  expect(cards.y).toBeGreaterThan(host.viewportSize().height * 0.4);
+});
+
+test('the own player has "(You)" behind the name, on each device', async ({ table }) => {
+  const host = await table.host('Thea');
+  const guest = await table.join(host, 'Ben');
+  await expect(host.locator('.player-list').first()).toContainText('Thea (You)');
+  await table.start(host, 'mind');
+  for (const [page, me, other] of [[host, 'Thea', 'Ben'], [guest, 'Ben', 'Thea']]) {
+    await expect(page.locator('#crew .you')).toHaveCount(1);
+    // A phone on its side has no footer.
+    if (await page.locator('#footer').isVisible()) await expect(page.locator('#crew .you')).toBeVisible();
+    await expect(page.locator('#crew .chip', { has: page.locator('.you') })).toContainText(me);
+    await expect(page.locator('#crew')).not.toContainText(`${other} (You)`);
+    await expect(page.locator('#table')).not.toContainText(`${other} (You)`);
+  }
+});
+
+test('The Crew: the robot keeps its cards after the first trick', async ({ table }) => {
+  const host = await table.host('Thea');
+  await host.click('#add-bot');
+  await table.start(host, 'crew');
+  const robot = host.locator('.crew-seat', { has: host.locator('.robot') });
+  await expect(robot).toContainText('7 open, 7 hidden');
+  const go = host.locator('button.task:not(:disabled), .hand button:not(:disabled), .robot button:not(:disabled)').first();
+  await expect.poll(async () => {
+    await go.click({ timeout: 300 }).catch(() => {});
+    return host.locator('.stats').textContent();
+  }, { timeout: 25000 }).toMatch(/Tricks left\s*12/);
+  await expect(robot).toContainText('7 open, 6 hidden');
+  await expect(robot.locator('.robot .card')).toHaveCount(7);
+  await expect(robot.locator('.third')).toHaveCount(0);
+});
+
+test('The Crew: won tasks have a big tick, for all players', async ({ table }) => {
+  const host = await table.host('Thea');
+  await host.click('#add-bot');
+  await table.start(host, 'crew');
+  // Draw a game where some tasks are won. Real play would need luck for it.
+  await host.evaluate(async () => {
+    const at = (path) => import(new URL(path, document.baseURI).href);
+    const [{ mount }, { newGame, viewFor }] = [await at('crew/game.js'), await at('crew/rules.js')];
+    const game = newGame({ players: ['a', 'b', 'c'], mission: 4 });
+    Object.assign(game, { phase: 'play', question: null, turn: 'a' });
+    game.tasks.forEach((task, i) => Object.assign(task, { owner: i < 2 ? 'a' : 'b', done: i !== 1 }));
+    const players = ['a', 'b', 'c'].map((id) => ({ id, name: `Player ${id}`, online: true }));
+    document.querySelector('#table').innerHTML = '<div id="look"></div>';
+    mount(document.querySelector('#look'), { send() {} }).update({ game: viewFor(game, 'a'), me: 'a', players, extras: {} });
+  });
+  await expect(host.locator('.mine .task')).toHaveCount(2);
+  await expect(host.locator('.mine .task .tick')).toHaveCount(1);
+  await expect(host.locator('.mine .must-win')).toHaveText('You must win');
+  const other = host.locator('.crew-seat', { hasText: 'Player b' });
+  await expect(other.locator('.task .tick')).toHaveCount(1);
+  await expect(other.locator('.must-win')).toHaveText('all won');
+  expect((await other.locator('.tick').boundingBox()).width).toBeGreaterThan(25);
 });

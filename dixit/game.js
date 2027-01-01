@@ -1,5 +1,6 @@
 import { html, json, mountScreen, nameOf, plain, stat, steps, who } from '../shared/screen.js';
 import { choices, lookOf } from './themes/index.js';
+import { details } from '../shared/viewer.js';
 import { act, newGame, removePlayer, viewFor } from './rules.js';
 
 export { act, removePlayer, viewFor };
@@ -43,7 +44,7 @@ function render({ me, players, game }, local) {
   const waiting = html`<div class="row center">${others.map((id) => html`<span class="stat">${who(players, id)}</span>`)}</div>`;
   const picked = hand?.includes(local.card) ? local.card : null;
   const cards = (active) => html`<div class="dreams">${hand?.map((card) => html`<button class="dream-card ${card === picked ? 'chosen' : ''}" ${active ? '' : 'disabled'}
-    data-set="${json({ card })}">${picture(card)}</button>`)}</div>`;
+    data-set="${json({ card })}">${picture(card)}</button>`)}</div>${active && html`<div class="row center">${details('.dreams')}</div>`}`;
   const clue = game.clue && html`<p class="big-word center">“${plain(game.clue)}”</p>`;
 
   let body;
@@ -75,7 +76,7 @@ function render({ me, players, game }, local) {
         ${voting && !card.mine ? '' : 'disabled'} data-set="${json({ i })}">${picture(card.card)}
         ${card.mine && html`<small>Yours</small>`}
         ${show && html`<small>${nameOf(players, card.by)}</small><span class="voters">${Object.entries(game.votes).filter(([, v]) => v === i).map(([id]) => who(players, id))}</span>`}</button>`)}</div>
-      ${voting ? html`<div class="dock cta"><button class="primary" ${choice === undefined ? 'disabled' : ''} data-send="${json({ t: 'vote', i: choice })}">${choice === undefined ? 'Tap a picture' : 'Vote'}</button></div>`
+      ${voting ? html`<div class="row center">${details('.dreams')}</div><div class="dock cta"><button class="primary" ${choice === undefined ? 'disabled' : ''} data-send="${json({ t: 'vote', i: choice })}">${choice === undefined ? 'Tap a picture' : 'Vote'}</button></div>`
       : show ? hand && html`<div class="dock cta"><button class="primary" data-send='{"t":"next"}'>Next round</button></div>` : waiting}`;
   }
   return html`<div class="felt wide-felt"><div class="stats">${stat('Round', game.round)}${stat('Points to win', game.goal)}${phase !== 'over' && steps(['Story', 'Add pictures', 'Vote', 'Points'], ['tell', 'hide', 'vote', 'show'].indexOf(phase))}</div>${body}${phase === 'show' || phase === 'tell' ? points : ''}</div>`;

@@ -90,18 +90,25 @@
     <div id="extras" role="group" aria-label="Extra help" hidden></div>
     <div id="stage"><div id="table"></div></div>
     <div id="after" class="cta" hidden></div>
-    <div id="zoom" role="group" aria-label="Size">
-      <button id="zoom-in" type="button" aria-label="Bigger"></button>
-      <button id="zoom-fit" type="button" aria-label="Fit to screen" hidden></button>
-      <button id="zoom-out" type="button" aria-label="Smaller"></button>
-    </div>
   </main>
 
   <button id="chat-bubble" type="button" aria-label="Open the chat" hidden></button>
-  <button id="chat" type="button" aria-label="Chat" hidden></button>
-
-  <button id="story" class="tool" type="button" aria-label="What happened so far" hidden></button>
-  <button id="notes" class="tool" type="button" aria-label="Private notes" aria-pressed="false" hidden></button>
+  <!-- All round buttons of a game. They share one bar, so they never overlap. -->
+  <div id="rail">
+    <div id="zoom" role="group" aria-label="Size">
+      <button id="zoom-in" type="button" aria-label="Bigger"></button>
+      <button id="zoom-out" type="button" aria-label="Smaller"></button>
+      <button id="zoom-fit" type="button" aria-label="Fit to screen" hidden></button>
+    </div>
+    <div id="pics" role="group" aria-label="Size of the pictures" hidden>
+      <button id="pics-in" type="button" aria-label="Bigger pictures"></button>
+      <button id="pics-out" type="button" aria-label="Smaller pictures"></button>
+    </div>
+    <span></span>
+    <button id="notes" class="tool" type="button" aria-label="Private notes" aria-pressed="false" hidden></button>
+    <button id="story" class="tool" type="button" aria-label="What happened so far" hidden></button>
+    <button id="chat" type="button" aria-label="Chat" hidden></button>
+  </div>
 
   <footer id="footer">
     <div id="crew" aria-label="Players"></div>

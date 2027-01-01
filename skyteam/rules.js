@@ -392,3 +392,21 @@ export function viewFor(state, player, now = Date.now()) {
     marks: { low: lowMark(state), high: highMark(state), brake: brakeMark(state) },
   };
 }
+
+// How high and how far away is the plane, and how should it be?
+// The plan is a straight line: from 6000 ft at the start down to the airport in round 7.
+export const START_HEIGHT = 6000; // ft
+export function flightPlan({ round, speed, position, planes }) {
+  const all = planes.length - 1;
+  const now = Math.min(ROUNDS, speed === null ? round : round + 1); // after the engines, the plane is on its new space
+  const left = (ROUNDS - now) / (ROUNDS - 1); // 1 at the start, 0 at the end
+  const distance = all - position;
+  const behind = distance - all * left;
+  return {
+    height: Math.round(START_HEIGHT * left),
+    distance,
+    planHeight: Math.round((START_HEIGHT * distance) / all / 100) * 100,
+    planDistance: Math.round(all * left),
+    state: Math.abs(behind) < 1 ? 'good' : behind > 0 ? 'late' : 'early',
+  };
+}

@@ -126,6 +126,7 @@ export function step(id) {
       return !form && main.length ? tap(main[0], 'ok') : tap(any(pictures), 'picture');
     },
     mysterium() {
+      if (document.querySelector('#table.waits')) return null; // the last tap still waits
       const next = main.find((button) => /Next hour|Go on/.test(button.textContent));
       if (next) return tap(next, 'next');
       if (open('.dreams .dream-card').length) {

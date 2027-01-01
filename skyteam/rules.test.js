@@ -263,3 +263,13 @@ test('people can play it', (t) => {
     report(t, `airport ${airport}: ${wins} of 60 landed ${JSON.stringify(reasons)}`);
   }
 });
+
+test('the flight plan shows if the plane is too far away or too close', () => {
+  const planes = Array(7).fill(0); // the airport is 6 spaces away
+  const at = (round, position, speed = null) => rules.flightPlan({ round, position, speed, planes });
+  assert.deepEqual(at(1, 0), { height: 6000, distance: 6, planHeight: 6000, planDistance: 6, state: 'good' });
+  assert.deepEqual(at(3, 1), { height: 4000, distance: 5, planHeight: 5000, planDistance: 4, state: 'late' });
+  assert.equal(at(3, 3).state, 'early');
+  assert.equal(at(3, 3, 7).state, 'good'); // after the engines the next round counts
+  assert.deepEqual(at(7, 6, 5), { height: 0, distance: 0, planHeight: 0, planDistance: 0, state: 'good' });
+});

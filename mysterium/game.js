@@ -1,5 +1,6 @@
 import { html, json, mountScreen, nameOf, stat, steps, who } from '../shared/screen.js';
 import { choices, lookOf } from './themes/index.js';
+import { details } from '../shared/viewer.js';
 import { HOURS, KINDS, LEVELS, act, newGame, viewFor } from './rules.js';
 
 export { act, viewFor };
@@ -46,16 +47,16 @@ export const rules = `
 function render({ me, players, game }, local) {
   const { phase, cases } = game;
   const { picture, face } = lookOf(game);
-  const visions = (list) => html`<div class="visions">${list.map((n) => picture(n))}</div>`;
+  const visions = (list) => html`<div class="visions">${list.map((n) => html`<span class="vision" data-note="v${n}">${picture(n)}</span>`)}</div>`;
   const ghost = me === game.ghost;
   const title = (c, i) => html`${who(players, c.by)}${cases.filter((x) => x.by === c.by).length > 1 ? html`<span class="case">${` case ${i + 1}`}</span>` : ''}`;
   const story = (c) => html`<div class="row story">${KINDS.map((kind, k) => html`<div class="part ${k === c.step && phase !== 'over' ? 'now' : ''}"><small>${kind}</small>${(c.answer[k] !== undefined && (ghost || phase === 'over' || k < c.step)
-    ? html`<span class="${k < c.step ? 'found' : ''}">${face(k, c.answer[k])}</span>` : html`<span class="my-face open"><i>?</i></span>`)}</div>`)}</div>`;
+    ? html`<span data-note="c${k}-${c.answer[k]}" class="${k < c.step ? 'found' : ''}">${face(k, c.answer[k])}</span>` : html`<span class="my-face open"><i>?</i></span>`)}</div>`)}</div>`;
   const cards = (game.hand ?? []).filter((n) => (local.cards ?? []).includes(n));
   const toggled = (n) => (cards.includes(n) ? cards.filter((x) => x !== n) : [...cards, n]);
   const hand = (label) => html`<section class="sheet hand-strip"><p class="center">${label}</p><div class="dreams">${game.hand.map((n) => html`
-      <button class="dream-card ${cards.includes(n) ? 'chosen' : ''}" data-put="${json({ cards: toggled(n) })}">${picture(n)}</button>`)}</div>
-    ${game.swaps > 0 && html`<button class="quiet" data-send='{"t":"swap"}'>New hand (${game.swaps} left)</button>`}</section>`;
+      <button data-note="v${n}" class="dream-card ${cards.includes(n) ? 'chosen' : ''}" data-put="${json({ cards: toggled(n) })}">${picture(n)}</button>`)}</div>
+    <div class="row center">${details('.hand-strip .dreams')}${game.swaps > 0 && html`<button class="quiet" data-send='{"t":"swap"}'>New hand (${game.swaps} left)</button>`}</div></section>`;
 
   let body;
   if (phase === 'over') {
@@ -87,8 +88,8 @@ function render({ me, players, game }, local) {
           <small class="${morning && !done ? (game.right.includes(i) ? 'good' : 'bad') : ''}">${state}</small></header>
         ${(ghost || c.step > 0) && story(c)}
         ${c.visions.length > 0 && visions(c.visions)}
-        ${!done && (!ghost || c.guess !== null) && (mine || c.guess !== null) && html`<div class="my-row">${game.rows[c.step].map((n) => html`<button data-note="c${c.step}-${n}" class="${pick === n ? 'chosen' : ''}" ${mine && c.given ? '' : 'disabled'}
-          data-send="${json({ t: 'guess', case: i, card: n })}">${face(c.step, n)}</button>`)}</div>`}
+        ${!done && (!ghost || c.guess !== null) && (mine || c.guess !== null) && html`<div class="my-row" data-case="${i}">${game.rows[c.step].map((n) => html`<button data-note="c${c.step}-${n}" class="${pick === n ? 'chosen' : ''}" ${mine && c.given ? '' : 'disabled'}
+          data-send="${json({ t: 'guess', case: i, card: n })}">${face(c.step, n)}</button>`)}</div>${mine && c.given && game.theme && game.theme !== 'drawn' && html`<div class="row center">${details(`.my-row[data-case="${i}"]`)}</div>`}`}
         ${ghost && !morning && !done && !c.given && html`<div class="cta"><button class="primary" ${cards.length ? '' : 'disabled'} data-put='{"cards":[]}'
           data-send="${json({ t: 'give', case: i, cards })}">${cards.length ? `Send ${cards.length} to ${nameOf(players, c.by)}` : 'Tap pictures below'}</button></div>`}</section>`;
     };

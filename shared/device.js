@@ -40,7 +40,7 @@ export const askFirst = (send, risky = []) => async (action) => {
 
 // ---- Press long on a picture to see it big ----
 
-const PICTURES = ['.dream-card', '.visions > *', '.dream-big', '.my-face.photo', '.be-card', '.be-picture', '.be-theme', '.meme'].join();
+const PICTURES = ['.be-card', '.be-picture', '.be-theme', '.pa-back', '.pa-card', '.kp-mission', '.ta-cell', '.gear'].join(); // the others open with a tap, see viewer.js
 
 export function bigPictures(table) {
   let timer = 0;

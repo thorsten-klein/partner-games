@@ -33,9 +33,9 @@
 .seat > header { display: flex; align-items: center; gap: .5rem; margin-bottom: .6rem; font-weight: 700; }
 .seat > header small { margin-left: auto; color: var(--dim); font-weight: 600; }
 
-.card { position: relative; flex: none; display: grid; place-items: center; width: 54px; height: 76px; min-height: 0; padding: 0; border: 2px solid #0d2b3322; border-radius: 12px; background: #fffaf0; color: #0d2b33; font-size: 1.7rem; font-weight: 800; line-height: 1; }
+.card { position: relative; flex: none; display: grid; place-items: center; width: 54px; height: 76px; min-height: 0; padding: 0; border: 2px solid #0d2b3326; border-radius: 12px; background: linear-gradient(165deg, #ffffff, #fff7e6); color: #0d2b33; font-size: 1.7rem; font-weight: 800; line-height: 1; box-shadow: inset 0 1px 0 #ffffffcc, 0 3px 7px -3px #0d2b3345; }
 .card.small { width: 42px; height: 58px; border-radius: 9px; font-size: 1.25rem; }
-.card.back { background: #2b6f78 repeating-linear-gradient(45deg, #ffffff18 0 6px, transparent 6px 12px); color: #fff; }
+.card.back { background: radial-gradient(circle at 50% 50%, #3aa3ad 0 18%, transparent 19%), repeating-linear-gradient(45deg, #ffffff1c 0 5px, transparent 5px 10px), linear-gradient(145deg, #2f7d87, #194a52); color: #fff; box-shadow: inset 0 0 0 3px #ffffff33, 0 3px 7px -3px #0d2b3355; }
 .card.chosen { border-color: var(--main); box-shadow: 0 0 0 3px var(--main); transform: translateY(-6px); }
 .card:disabled { opacity: 1; }
 .card.dull { opacity: .45; }
@@ -46,15 +46,28 @@
 
 /* Size of the game, see zoom.js */
 #stage { display: flex; align-items: start; min-width: 0; }
-#stage.zoomed { overflow-x: auto; }
 #table { flex: none; margin-inline: auto; }
-#zoom { position: fixed; z-index: 4; left: max(.5rem, env(safe-area-inset-left)); bottom: calc(max(.3rem, env(safe-area-inset-bottom)) + 50px); display: flex; flex-direction: row-reverse; overflow: hidden; border-radius: 14px; background: color-mix(in srgb, var(--panel) 90%, transparent); box-shadow: 0 2px 10px #0003; }
-#zoom button { display: grid; place-items: center; width: 44px; min-height: 40px; padding: 0; border-radius: 0; background: none; color: var(--ink); box-shadow: none; }
-#zoom button[hidden] { display: none; }
-#zoom svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+#rail { --size: 44px; position: fixed; }
+#rail :is(#zoom, #pics) { display: flex; flex: none; overflow: hidden; border-radius: 14px; background: color-mix(in srgb, var(--panel) 90%, transparent); box-shadow: 0 2px 10px #0003; }
+#rail #pics[hidden], body:has(#game[hidden]) :is(#zoom, #pics) { display: none; }
+#rail :is(#zoom, #pics) button { display: grid; place-items: center; width: var(--size); height: var(--size); min-height: 0; padding: 0; border-radius: 0; background: none; color: var(--ink); box-shadow: none; }
+#rail #zoom button[hidden] { display: none; }
+#rail :is(#zoom, #pics) button:disabled { opacity: .35; }
+#rail :is(#zoom, #pics) svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+#rail #pics svg { stroke-width: 2; }
+body:has(#game:not([hidden])) #rail { z-index: 4; display: flex; gap: 5px; pointer-events: none; }
+#rail > * { pointer-events: auto; } #rail > span { flex: 1; pointer-events: none; }
+body:has(#game:not([hidden])) #rail :is(.tool, #chat) { position: relative; inset: auto; flex: none; width: var(--size); height: var(--size); min-height: 0; }
 #game { padding-bottom: 46px; } /* room for the buttons */
 @media (orientation: landscape) {
   /* Here the height is precious, so the buttons get a strip on the left. */
-  #zoom { flex-direction: column; }
+  /* All buttons together are never higher than the screen. */
+  #rail { --size: min(44px, (100dvh - 84px) / 8); --low: calc(max(.3rem, env(safe-area-inset-bottom)) + 50px); left: max(.4rem, env(safe-area-inset-left)); bottom: var(--low); flex-direction: column-reverse; align-items: center; }
+  #rail :is(#zoom, #pics) { flex-direction: column; } #rail > span { display: none; }
+  /* The chat is always in the right bottom corner. */
+  body:has(#game:not([hidden])) #rail #chat { position: fixed; right: max(.4rem, env(safe-area-inset-right)); bottom: max(.3rem, env(safe-area-inset-bottom)); width: 44px; height: 44px; }
+  body:has(#game:not([hidden])) #footer { padding-right: 62px; }
+  /* The third button comes below. Its place is kept free, so the others do not move. */
+  #rail #zoom:has(#zoom-fit[hidden]) { margin-bottom: var(--size); }
   #game { padding: 0 0 .2rem calc(max(.5rem, env(safe-area-inset-left)) + 46px); }
 }

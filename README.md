@@ -70,6 +70,8 @@ or export a game as a file and import it on another device.
 - **Take back a move:** the host can turn this on.
 - **Settings in a game:** the settings button shows the rules of this game. Grey
   rules can only change before a new game.
+- **Show details:** in Dixit and Mysterium you can see each picture as big as
+  the screen, and select it there.
 - **Language:** English or German, in the settings. Each player can choose.
 - **Zoom:** the buttons in the left bottom corner make the board bigger or
   smaller.

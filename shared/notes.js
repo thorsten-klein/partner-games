@@ -4,7 +4,7 @@
 // A game marks things with data-note="key" and exports
 //   notes(game)   'text', 'color' or null
 import { tr } from './lang.js';
-import { el, iconSvg, modal, toast } from './ui.js';
+import { el, iconSvg, modal } from './ui.js';
 
 const KEY = 'notes';
 const SVG = 'http://www.w3.org/2000/svg';
@@ -57,8 +57,15 @@ export function createNotes({ button, table }) {
     watcher.observe(table, { childList: true, subtree: true });
   }
 
+  // While this is on, a line above the table says what to do.
+  const bar = el('div', { id: 'noting-bar', hidden: true },
+    el('p', { textContent: 'Your private notes. Tap a card or picture to give it a color and a few words.' }),
+    el('button', { type: 'button', className: 'primary', textContent: 'Done', onclick: () => setMode(false) }));
+  table.parentElement.before(bar);
+
   function setMode(next) {
     on = next;
+    bar.hidden = !on;
     table.classList.toggle('noting', on);
     button.setAttribute('aria-pressed', String(on));
   }
@@ -77,7 +84,7 @@ export function createNotes({ button, table }) {
     }
     const pick = () => { for (const dot of row.children) dot.setAttribute('aria-pressed', String(dot.dataset.color === color)); };
     pick();
-    const text = el('input', { maxLength: MAX_NOTE, autocomplete: 'off', value: old.text ?? '', placeholder: 'Short note' });
+    const text = el('input', { maxLength: MAX_NOTE, autocomplete: 'off', value: old.text ?? '', placeholder: 'For example: not this one' });
     text.setAttribute('aria-label', tr('Short note'));
     const answer = await modal({
       title: 'Your note',
@@ -91,18 +98,15 @@ export function createNotes({ button, table }) {
     draw();
   }
 
-  button.addEventListener('click', () => {
-    setMode(!on);
-    if (on) toast('Tap what you want to mark.');
-  });
+  button.addEventListener('click', () => setMode(!on));
   // In this mode a tap writes a note and does not play. Disabled buttons count, too.
   table.addEventListener('click', (e) => {
     if (!on) return;
     e.stopPropagation();
     e.preventDefault();
-    table.classList.remove('noting');
+    table.classList.replace('noting', 'peek');
     const node = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-note], #board .cell');
-    table.classList.add('noting');
+    table.classList.replace('peek', 'noting');
     if (node && table.contains(node)) edit(keyOf(node));
   }, true);
 

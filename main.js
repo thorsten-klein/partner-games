@@ -9,6 +9,8 @@ import { joinRoom, roomFromUrl } from './shared/room.js';
 import { createExtras, extraData, isOn, switches, waits } from './shared/extras.js';
 import { askFirst, bigPictures, setting, signal } from './shared/device.js';
 import { createNotes } from './shared/notes.js';
+import { createViewer } from './shared/viewer.js';
+import { createTips } from './shared/tips.js';
 import { createStory, keepStory } from './shared/story.js';
 import { choice, badge, closeModals, el, iconSvg, modal, toast } from './shared/ui.js';
 import { dropGame, keepGame, listGames, matchSeats, packGame, resultText, sendFile, swapIds, unpackGame } from './shared/saves.js';
@@ -73,13 +75,20 @@ function show(screen, { info = null, back = true } = {}) {
 
 // `decided` is true or false when all choose at the same time, else null.
 // Who is done gets a tick, who still thinks turns grey. Also inside the game.
+// The own name gets "(You)" behind it, on this device only.
+function withYou(players, me) {
+  keepNames(players);
+  return players.map((p) => (p.id === me ? { ...p, name: tr(`${p.name} (You)`), plain: p.name } : p));
+}
+
 function showCrew(players, tag = () => '', decided = () => null) {
   keepNames(players);
   $('decided').textContent = players.map((p) => [`[data-who="${CSS.escape(p.id)}"]`, decided(p.id)])
     .map(([who, done]) => (done === true ? `${who}::before{display:block}` : done === false ? `${who}{opacity:.5;filter:grayscale(1)}` : '')).join('');
   $('crew').replaceChildren(...players.map((p) => who(p.id, el('span', { className: p.online ? 'chip' : 'chip away' },
     badge(players, p),
-    el('span', { textContent: `${p.name}${p.gone ? ' (free place)' : p.online ? '' : ' (offline)'}` }),
+    el('span', { textContent: `${p.plain ?? p.name}${p.gone ? ' (free place)' : p.online ? '' : ' (offline)'}` }),
+    ...(p.plain ? [el('b', { className: 'you', textContent: '(You)' })] : []),
     ...(tag(p.id) ? [el('small', { textContent: tag(p.id) })] : [])))));
 }
 function who(id, node) {
@@ -178,7 +187,7 @@ async function showSettings() {
       el('div', { className: 'field' }, el('span', { textContent: 'Signal when it is your turn' }), bell),
       deviceSwitch('awake', 'Keep the screen on', 'yes', keepAwake),
       deviceSwitch('ask', 'Ask me before I play', 'no'),
-      deviceSwitch('big', 'Press long on a picture to see it big', 'no'),
+      ...(table?.gameId === 'belratti' ? [deviceSwitch('big', 'Press long on a picture to see it big', 'no')] : []),
       deviceSwitch('show-story', 'Button for the history', 'yes', redraw),
       deviceSwitch('show-notes', 'Button for private notes', 'yes', redraw)),
     actions: [{ label: 'Done', value: true, primary: true }],
@@ -243,6 +252,18 @@ addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
 
 const loaded = new Map(); // game id -> promise of its module
 
+// After an update, the browser may still keep some old files. They do not fit the new ones.
+// Then get all files again and refresh the page. Players keep their places.
+async function getNewFiles(error, id) {
+  if (!(error instanceof SyntaxError) || Date.now() - Number(sessionStorage.getItem('new-files')) < 60000) return false;
+  sessionStorage.setItem('new-files', Date.now());
+  const used = performance.getEntriesByType('resource').map((entry) => entry.name).filter((url) => url.startsWith(location.origin) && /\.(js|css)$/.test(url));
+  const own = ['game', 'rules', 'bot'].map((name) => new URL(`./${id}/${name}.js`, document.baseURI).href);
+  await Promise.all([...new Set([...used, ...own])].map((url) => fetch(url, { cache: 'reload' }).catch(() => null)));
+  location.reload();
+  return true;
+}
+
 function loadGame(id) {
   if (!loaded.has(id)) {
     const info = GAMES.find((g) => g.id === id);
@@ -257,21 +278,25 @@ function loadGame(id) {
 let table = null; // { gameId, ui }
 let latest = null; // newest view; older ones are skipped
 
-for (const [id, icon] of [['zoom-in', 'plus'], ['zoom-fit', 'full'], ['zoom-out', 'minus']]) $(id).innerHTML = iconSvg(icon);
+for (const [id, icon] of [['zoom-in', 'plus'], ['zoom-fit', 'full'], ['zoom-out', 'minus'], ['pics-in', 'pics-in'], ['pics-out', 'pics-out']]) $(id).innerHTML = iconSvg(icon);
 const zoom = createZoom({
   stage: $('stage'), table: $('table'), buttons: { bigger: $('zoom-in'), fit: $('zoom-fit'), smaller: $('zoom-out') },
+  pictures: { bar: $('pics'), bigger: $('pics-in'), smaller: $('pics-out') },
 });
 
 const story = createStory({ button: $('story') });
 let myTurn = null; // does the table wait for me? null: not known yet
 const extras = createExtras({ bar: $('extras'), onUndo: () => table?.sendNow({ t: 'take-back' }) });
 bigPictures($('table'));
+createViewer($('table'));
+createTips($('table'));
 const notes = createNotes({ button: $('notes'), table: $('table') });
 
 let sendChat = () => {};
 const chat = createChat({ button: $('chat'), bubble: $('chat-bubble'), send: (msg) => sendChat(msg) });
 
-async function showView(view, send) {
+async function showView(from, send) {
+  const view = { ...from, players: withYou(from.players, from.me) };
   latest = view;
   const module = await loadGame(view.gameId);
   if (latest !== view) return;
@@ -355,7 +380,7 @@ function runHost() {
 
   function sendMessages() {
     for (const line of lines.values()) line.send({ t: 'chat', messages, players });
-    chat.update({ messages, players, me: HOST });
+    chat.update({ messages, players: withYou(players, HOST), me: HOST });
     chat.show(stage !== 'lobby' && players.length > 1);
   }
   function talk(id, text) {
@@ -414,7 +439,7 @@ function runHost() {
     }
     const next = stage === 'setup' ? infoOf(gameId).name : null;
     for (const line of lines.values()) line.send({ t: 'wait', players, stage, next });
-    showCrew(players);
+    showCrew(withYou(players, HOST));
     sendMessages();
     if (stage === 'lobby') drawLobby();
     if (stage === 'menu') drawMenu();
@@ -570,7 +595,7 @@ function runHost() {
     for (const list of document.querySelectorAll('.player-list')) {
       list.replaceChildren(...players.map((p) => {
         const item = el('li', { className: p.online ? '' : 'away' }, badge(players, p),
-          el('span', { textContent: `${p.name}${p.id === HOST ? ' (you)' : ''}` }),
+          el('span', { textContent: `${p.name}${p.id === HOST ? ' (You)' : ''}` }),
           el('small', { textContent: p.gone ? 'Left, free place' : p.bot ? 'Computer' : p.online ? '' : 'Reconnecting…' }));
         if (p.id !== HOST && !p.gone) {
           const remove = el('button', { type: 'button', className: 'icon-button', innerHTML: iconSvg('close') });
@@ -652,7 +677,8 @@ function runHost() {
       help = { name: infoOf(id).name, rules: module.rules };
       $('options').replaceChildren();
       publish();
-    } catch {
+    } catch (error) {
+      if (await getNewFiles(error, id)) return;
       modal({ title: 'The game did not load', body: 'Check your internet connection and try again.' });
     }
   }
@@ -959,7 +985,7 @@ function runGuest(offer, room = null) {
     line.onmessage = (msg) => {
       if (msg.t === 'view') {
         showView(msg, (action) => current.send(action))
-          .catch(() => modal({ title: 'The game did not load', body: 'Refresh this page to try again.' }));
+          .catch(async (error) => await getNewFiles(error, msg.gameId) || modal({ title: 'The game did not load', body: 'Refresh this page to try again.' }));
         $('after').hidden = !msg.over;
         $('after').replaceChildren(el('p', { textContent: 'The host starts the next game.' }));
       }
@@ -967,11 +993,11 @@ function runGuest(offer, room = null) {
         const text = msg.next ? `Next game: ${msg.next}` : msg.stage === 'menu'
           ? 'The host is choosing a game.' : 'Waiting for more players.';
         status('You are in!', text);
-        showCrew(msg.players);
+        showCrew(withYou(msg.players, id));
       }
       if (msg.t === 'picture') gotPicture(msg.n, msg.url);
       if (msg.t === 'chat') {
-        chat.update({ messages: msg.messages, players: msg.players, me: id });
+        chat.update({ messages: msg.messages, players: withYou(msg.players, id), me: id });
         chat.show(true);
       }
       if (msg.t === 'toast') toast(msg.text);
