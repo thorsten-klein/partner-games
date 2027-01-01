@@ -199,7 +199,7 @@ export function hostPanel({ onPeer, room = null }) {
       isOpen = true;
       say('');
       current = null;
-      await void showWay();
+      await showWay();
     },
     close() { isOpen = false; },
   };
