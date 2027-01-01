@@ -1,10 +1,10 @@
 import { html, json, mountScreen, nameOf, plain, stat, steps, who } from '../shared/screen.js';
-import { WORDS, WORD_LISTS, homeLanguage } from '../shared/words.js';
+import { LANGUAGES, WORDS, homeLanguage } from '../shared/words.js';
 import { cluesEach, newGame } from './rules.js';
 
 export { act, removePlayer, viewFor } from './rules.js';
 export const options = [
-  { name: 'lang', label: 'Words', choices: WORD_LISTS, preset: homeLanguage },
+  { name: 'lang', label: 'Words', choices: LANGUAGES, preset: homeLanguage },
   { name: 'cards', label: 'Cards', choices: [[13, '13'], [9, '9'], [5, '5, short']] },
 ];
 export const create = ({ options: { lang, cards }, players }) =>

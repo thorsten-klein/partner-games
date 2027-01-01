@@ -14,7 +14,7 @@ test('Landmarks', async (t) => {
   }
 });
 test('Codenames Duet', async (t) => {
-  for (const lang of ['en', 'big']) {
+  for (const lang of ['en', 'de']) {
     await run(t, 'duet', {
       counts: [2, 4], games: 12, create: (r, players, random) => r.newGame({ players, words: WORDS[lang], random }),
       note: (list) => `${lang}: ${share(list, (s) => s.won)} won, ${mean(list, (s) => s.found.filter(Boolean).length)} of 15 agents`,
@@ -30,7 +30,7 @@ test('Just One', async (t) => {
   }
 });
 test('So Kleever', async (t) => {
-  for (const [lang, size] of [['en', 4], ['big', 6]]) {
+  for (const [lang, size] of [['en', 4], ['de', 6]]) {
     await run(t, 'sokleever', {
       counts: [3], games: 4, human: next('show'), create: (r, players, random) => r.newGame({ players, size, words: WORDS[lang], random }),
       note: (list) => `${lang}, ${size} cards: ${mean(list, (s) => s.score / 3)} of ${size + 2} points per clover`,

@@ -54,6 +54,26 @@ export function modal({ title, body = '', actions = [{ label: 'OK', value: true,
   });
 }
 
+// The keyboard of a phone lies on top of the page, and the page does not get smaller.
+// So this tells style.css which part is still free. Open windows move up there.
+const KEYBOARD = 120; // px, the bars of a browser are smaller
+export function watchKeyboard() {
+  const seen = window.visualViewport;
+  if (!seen) return;
+  const look = (e) => {
+    const open = seen.scale < 1.05 && innerHeight - seen.height > KEYBOARD;
+    const page = document.documentElement;
+    page.classList.toggle('keyboard', open);
+    if (!open) return;
+    page.style.setProperty('--free-top', `${seen.offsetTop}px`);
+    page.style.setProperty('--free-high', `${seen.height}px`);
+    // Only when the keyboard opens, so nobody is stopped from scrolling.
+    if (e.type === 'resize' && document.activeElement?.closest('dialog')) document.activeElement.scrollIntoView({ block: 'center' });
+  };
+  seen.addEventListener('resize', look);
+  seen.addEventListener('scroll', look);
+}
+
 // Shows a short message for a moment.
 export function toast(text) {
   document.querySelector('.toast')?.remove();

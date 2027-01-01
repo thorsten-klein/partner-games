@@ -139,6 +139,8 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 #lobby-hint { margin: 0; text-align: center; font-weight: 600; }
 #lobby-hint:empty { display: none; }
 :is(#lobby > .cta:has(:enabled), #setup-form > .cta, #roles > .cta) { position: sticky; bottom: .8rem; z-index: 2; }
+/* The chat button has its own place next to the button at the bottom. */
+@media (max-width: 1200px) { body:has(#chat:not([hidden])) :is(#setup-form, #roles) > .cta { padding-inline: 56px; } }
 @media (min-width: 820px) {
   #lobby { max-width: 1080px; grid-template-columns: 1.3fr 1fr; align-items: start; }
   .lobby-scene, #lobby-hint, #lobby > .tools, #lobby > .cta { grid-column: 1 / -1; }
@@ -223,6 +225,11 @@ dialog.modal.wide-modal { width: min(1280px, calc(100vw - 2rem)); }
 
 /* Modals */
 dialog.modal { width: min(520px, calc(100vw - 1.2rem)); max-height: calc(100dvh - 1.2rem); padding: 0; border: 0; border-radius: 24px; background: var(--panel); color: var(--ink); }
+/* The keyboard is open: windows move into the free part above it, see watchKeyboard in ui.js. */
+.keyboard dialog.modal:not(.viewer, .qr-modal) { top: var(--free-top); bottom: auto; margin-block: .6rem; max-height: calc(var(--free-high) - 1.2rem); }
+/* A phone on its side has little room left. So the head and the foot scroll away too. */
+@media (max-height: 500px) { .keyboard dialog.modal > :is(header, footer) { position: static; } }
+.keyboard .chat-list { height: max(60px, calc(var(--free-high) - 300px)); }
 dialog.modal::backdrop { background: rgb(4 24 30 / .6); }
 dialog.modal > header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .9rem .8rem .5rem 1.3rem; background: var(--panel); }
 .modal-body { padding: .3rem 1.3rem .8rem; }

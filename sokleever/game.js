@@ -1,5 +1,5 @@
 import { dots, html, json, mountScreen, nameOf, plain, stat, steps, who } from '../shared/screen.js';
-import { WORDS, WORD_LISTS, homeLanguage } from '../shared/words.js';
+import { LANGUAGES, WORDS, homeLanguage } from '../shared/words.js';
 import { tr } from '../shared/lang.js';
 import { el, modal } from '../shared/ui.js';
 import { cellOf, checkWord, edgesOf, newGame, pairsOf } from './rules.js';
@@ -9,7 +9,7 @@ export const options = [
   { name: 'size', label: 'Cards per clover', choices: [[4, '4'], [6, '6'], [8, '8, long']] },
   { name: 'extra', label: 'Extra cards (decoys)', choices: [[1, '1'], [0, 'None'], [2, '2'], [3, '3']] },
   { name: 'write', label: 'Write clues', choices: [['together', 'All at the same time'], ['turns', 'One after another']] },
-  { name: 'lang', label: 'Words', choices: WORD_LISTS, preset: () => (homeLanguage() === 'de' ? 'big' : 'en') },
+  { name: 'lang', label: 'Words', choices: LANGUAGES, preset: homeLanguage },
 ];
 export const create = ({ options: { size, extra, write, lang }, players }) =>
   newGame({ players, words: WORDS[lang], size: Number(size), extra: Number(extra), together: write !== 'turns' });
