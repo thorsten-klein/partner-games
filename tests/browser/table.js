@@ -4,8 +4,9 @@ import { readFile } from 'node:fs/promises';
 import http from 'node:http';
 import { PeerServer } from 'peer';
 
-// Firefox writes this when a spare link is not needed any more.
-const NORMAL = /WebRTC: ICE failed/;
+// Firefox writes the first one when a spare link is not needed any more.
+// Safari writes the second one when the other side reloads its page while a message leaves.
+const NORMAL = /WebRTC: ICE failed|Error sending string through RTCDataChannel/;
 const HARMLESS = /ResizeObserver loop/; // the page got a new size twice in a row
 const ROOT = new URL('../../', import.meta.url).pathname;
 const TYPES = { html: 'text/html', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', woff2: 'font/woff2' };
