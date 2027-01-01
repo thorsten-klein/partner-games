@@ -19,7 +19,7 @@ import { dropGame, keepGame, listGames, matchSeats, packGame, resultText, sendFi
 import { withArt } from './shared/art.js';
 import { LANGUAGES, keepNames, lang, setLang, tr, translatePage } from './shared/lang.js';
 import { createBots } from './shared/bots.js';
-import { MAX_LIST, MAX_TEXT, createChat } from './shared/chat.js';
+import { MAX_LIST, MAX_TEXT, createChat, switchLabel } from './shared/chat.js';
 import { HOST } from './shared/agree.js';
 import { GAMES, playersText } from './games.js';
 
@@ -385,6 +385,7 @@ function runHost() {
   let game = null; // state of the running game
   let module = null; // code of the chosen game
   let messages = saved?.messages ?? []; // the chat
+  let chatOff = Boolean(saved?.chatOff); // the host can turn the chat off for all
 
   let past = []; // { id, game } before the last moves of people, for taking back
 
@@ -393,7 +394,7 @@ function runHost() {
 
   function save() {
     const tickets = Object.fromEntries([...lines].map(([id, line]) => [id, line.tickets]));
-    writeSession(HOST_SESSION, { stage, gameId, options, playId, game, players, tickets, keys: Object.fromEntries(keys), messages, memories: bots.memories(), room: panel.room() });
+    writeSession(HOST_SESSION, { stage, gameId, options, playId, game, players, tickets, keys: Object.fromEntries(keys), messages, chatOff, memories: bots.memories(), room: panel.room() });
   }
 
   function saveHistory() {
@@ -407,11 +408,28 @@ function runHost() {
   // ---- Chat and computer players ----
 
   function sendMessages() {
-    for (const line of lines.values()) line.send({ t: 'chat', messages, players });
+    for (const line of lines.values()) line.send({ t: 'chat', messages, players, off: chatOff });
     chat.update({ messages, players: withYou(players, HOST), me: HOST });
-    chat.show(stage !== 'lobby' && players.length > 1);
+    const here = stage !== 'lobby' && players.length > 1;
+    chat.show(here && !chatOff);
+    const label = switchLabel(!chatOff);
+    chat.power({ on: !chatOff, toggle: switchChat });
+    $('chat-switch').hidden = !here;
+    $('chat-switch').innerHTML = iconSvg(chatOff ? 'chat-off' : 'chat');
+    $('chat-switch').title = label;
+    $('chat-switch').setAttribute('aria-label', label);
   }
+  function switchChat() {
+    chatOff = !chatOff;
+    const text = chatOff ? 'The chat is off.' : 'The chat is on.';
+    for (const line of lines.values()) line.send({ t: 'toast', text });
+    toast(text);
+    save();
+    sendMessages();
+  }
+  $('chat-switch').onclick = switchChat;
   function talk(id, text) {
+    if (chatOff) return;
     const name = players.find((p) => p.id === id)?.name ?? '';
     messages = [...messages, { n: (messages.at(-1)?.n ?? 0) + 1, id, name, text }].slice(-MAX_LIST);
     save();
@@ -1034,7 +1052,7 @@ function runGuest(offer, room = null) {
       if (msg.t === 'picture') gotPicture(msg.n, msg.url);
       if (msg.t === 'chat') {
         chat.update({ messages: msg.messages, players: withYou(msg.players, id), me: id });
-        chat.show(true);
+        chat.show(!msg.off);
       }
       if (msg.t === 'toast') toast(msg.text);
       if (msg.t === 'error') table?.ui.error(msg.text);

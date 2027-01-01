@@ -1089,22 +1089,30 @@ img.art { object-fit: contain; }
 @media (min-width: 760px) and (min-height: 560px) { #table.cards-zoom .ad-board { zoom: min(2.1, calc(1.3 * var(--pics))); } }
 
 /* ---- Bandido and Bandida ---- */
+/* The box of the board keeps its place on the screen, at any zoom. Else the page would shrink when the board grows. */
+.bd-table { --tall: calc(58dvh / var(--zoom, 1)); --hand: 1; } .bd-box { display: flex; overflow: auto; height: var(--tall); }
 .bd-table { --tunnel: #2a120b; --edge: #6b3420; --soil: #a9563a; } .bd-table.bandida { --tunnel: #0c1626; --edge: #2e5b73; --soil: #24566b; }
 .bd-box { border-radius: 16px; background: var(--soil); box-shadow: inset 0 0 40px #0006; }
-.bd-board { position: relative; margin: auto; aspect-ratio: var(--cols) / var(--rows); width: min(100%, calc(var(--cols) * 52px), calc(58dvh * var(--cols) / var(--rows))); }
-.bd-card { position: absolute; aspect-ratio: 2; min-height: 0; padding: 0; border-radius: 0; background: none; transform: translate(-50%, -50%) rotate(var(--turn)); box-shadow: 0 0 0 .5px #0006; }
-.bd-face { display: block; width: 100%; height: 100%; border-radius: 3%; } .bd-face path { fill: none; stroke-linecap: butt; stroke-linejoin: round; } .bd-face .bd-edge { stroke: var(--edge); stroke-width: 42; } .bd-face .bd-hole { stroke: var(--tunnel); stroke-width: 32; }
+.bd-box { position: relative; } .bd-box.zoomed { cursor: grab; } .bd-box.pulled, .bd-box.pulled * { cursor: grabbing; user-select: none; } .bd-box { overscroll-behavior: contain; touch-action: pan-x pan-y; }
+.bd-zoom { display: inline-flex; gap: 2px; border-radius: 999px; background: var(--panel); } .bd-zoom button { display: grid; place-items: center; width: 40px; min-height: 40px; padding: 0; border-radius: 50%; background: none; color: var(--ink); box-shadow: none; } .bd-zoom button:disabled { opacity: .35; } .bd-zoom svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.bd-board { position: relative; margin: auto; aspect-ratio: var(--cols) / var(--rows); --fit: min(100% * var(--own, 1), var(--cols) * 80px, (var(--tall) * var(--own, 1) - 2px) * var(--cols) / var(--rows)); width: var(--fit); flex: none; }
+.bd-card { position: absolute; aspect-ratio: 2; min-height: 0; padding: 0; border-radius: 0; background: none; transform: translate(-50%, -50%) rotate(var(--turn)); }
+.bd-face { display: block; width: 100%; height: 100%; } .bd-face path { fill: none; stroke-linecap: round; stroke-linejoin: round; } .bd-face .bd-edge { stroke: var(--edge); stroke-width: 42; } .bd-face .bd-hole { stroke: var(--tunnel); stroke-width: 32; } .bd-face .bd-floor { stroke: var(--edge); stroke-width: 17; opacity: .3; }
 .bd-wall { fill: none; stroke: #0008; stroke-width: 3; } .bd-disc { fill: #f6ead0; stroke: #2a120b; stroke-width: 4; }
 .bd-card.new { box-shadow: 0 0 0 2px #ffe27a; z-index: 1; } .bd-card.ghost { z-index: 2; pointer-events: none; opacity: .92; box-shadow: 0 0 0 3px var(--main), 0 4px 14px #000a; }
 button.bd-card { z-index: 1; outline: 2px dashed #ffe27a; outline-offset: -3px; } .bd-card.gone { opacity: .3; }
 .bd-exit { position: absolute; aspect-ratio: 1; min-height: 0; padding: 0; transform: translate(-50%, -50%); background: none; border-radius: 30%; } .bd-exit::before { content: ''; position: absolute; inset: 32%; border-radius: 50%; background: #ffb08a; opacity: .8; } .bd-exit.no::before { opacity: .3; }
 .bd-exit.can { z-index: 1; box-shadow: inset 0 0 0 2px #ffe27a; background: #ffe27a55; } .bd-exit.can::before { background: #ffe27a; opacity: 1; } .bd-exit.can::after { content: ''; position: absolute; inset: -6px; } .bd-exit.now { z-index: 3; background: none; }
-.bd-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: .45rem; margin-top: .5rem; } .bd-hand { flex: 0 1 132px; min-width: 76px; min-height: 0; padding: 3px; border-radius: 10px; background: var(--soft); color: var(--ink); } .bd-hand .bd-face { border-radius: 8px; aspect-ratio: 2; height: auto; } .bd-hand.chosen { box-shadow: 0 0 0 4px var(--main); } .bd-hand:disabled { opacity: 1; } .bd-hand.dull { opacity: .4; } .bd-hand small { display: block; line-height: 1.2; }
-.bd-players { display: flex; flex-wrap: wrap; justify-content: center; gap: .4rem 1rem; } .bd-players .now { border-radius: 10px; box-shadow: 0 0 0 3px var(--main); padding-inline: .4rem; }
+.bd-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: .45rem; margin-top: .5rem; } .bd-hand { flex: 0 1 calc(132px * var(--hand)); min-width: 76px; min-height: 0; padding: 3px; border-radius: 10px; background: var(--soft); color: var(--ink); } .bd-hand .bd-face { border-radius: 8px; aspect-ratio: 2; height: auto; } .bd-hand.chosen { box-shadow: 0 0 0 4px var(--main); } .bd-hand:disabled { opacity: 1; } .bd-hand.dull { opacity: .4; } .bd-hand small { display: block; line-height: 1.2; }
 .bd-table .own .cta { margin-top: .3rem; } .bd-objects li { display: flex; gap: .6rem; align-items: center; } .bd-objects img { flex: none; object-fit: contain; }
-@media (orientation: portrait) and (max-width: 560px) { .bd-table > .sheet { padding: .55rem; } .bd-hand { flex-basis: 104px; } .bd-board { width: min(100%, calc(var(--cols) * 52px), calc(48dvh * var(--cols) / var(--rows))); } }
-@media (orientation: landscape) { .bd-hand { flex-basis: 92px; } .bd-table:has(> .own) { grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); } .bd-board { width: min(100%, calc(var(--cols) * 52px), calc(74dvh * var(--cols) / var(--rows))); } }
-#table.cards-zoom .bd-board { width: calc(min(100%, var(--cols) * 52px, 58dvh * var(--cols) / var(--rows)) * var(--pics)); } #table.cards-zoom .bd-hand { flex-basis: calc(118px * min(1.6, var(--pics))); }
+@media (orientation: portrait) and (max-width: 560px) { .bd-table > .sheet { padding: .55rem; } .bd-hand { flex-basis: calc(104px * var(--hand)); } .bd-table { --tall: calc(48dvh / var(--zoom, 1)); } }
+/* Sideways, the own cards lie in one column. So the board gets more room. */
+@media (orientation: landscape) { .bd-table:has(> .own) { grid-template-columns: minmax(0, 1fr) calc(66px + 124px * var(--hand)); } .bd-table > .own { padding: .5rem; } .bd-table .own p { margin-block: 0 .3rem; font-size: .92rem; line-height: 1.2; }
+  .bd-cards { flex-direction: column; flex-wrap: nowrap; align-items: center; gap: .35rem; margin-top: .3rem; } .bd-hand { flex: none; width: calc(124px * var(--hand)); } .bd-table .own .cta { flex-direction: column; align-items: stretch; gap: .3rem; } .bd-table .own .cta button { width: 100%; min-height: 40px; padding: .3rem; font-size: .95rem; }
+  .bd-table { --tall: calc(72dvh / var(--zoom, 1)); } }
+/* A phone held sideways: two buttons and three cards fit below each other. */
+@media (orientation: landscape) and (max-height: 500px) { .bd-hand { width: calc(108px * var(--hand)); } .bd-cards { gap: .25rem; } .bd-table .own .cta { margin: 0; } .bd-table .own .cta button { min-height: 34px; padding-block: 0; } .bd-table > .own { padding: .4rem; } }
+#table.cards-zoom .bd-board { width: calc(var(--fit) * var(--pics)); } #table.cards-zoom .bd-hand { flex-basis: calc(118px * min(1.6, var(--pics)) * var(--hand)); } @media (orientation: landscape) { #table.cards-zoom .bd-hand { flex-basis: auto; width: min(100%, calc(124px * min(1.35, var(--pics)) * var(--hand))); } }
 
 /* ---- The Crew: Mission Deep Sea ---- it uses the styles of The Crew */
 .sea .card.pink { background-image: url(../deepsea/art/card-pink.webp); } .sea .card.blue { background-image: url(../deepsea/art/card-blue.webp); }

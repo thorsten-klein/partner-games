@@ -123,6 +123,161 @@ test('a new chat preview does not take the tap of a player', async ({ table }) =
   expect(opened).toEqual([false, false, true]); // seen at once, tapped a moment later
 });
 
+test('Bandido: the board gets bigger, and stays so after a card', async ({ table }, info) => {
+  const host = await table.host('Thea');
+  await host.click('#add-bot');
+  await table.start(host, 'bandido');
+  const size = () => host.evaluate(() => { const box = document.querySelector('.bd-box'); return { card: document.querySelector('.bd-card').offsetWidth, out: box.scrollWidth - box.clientWidth, page: document.querySelector('#table').scrollWidth - document.querySelector('#table').clientWidth }; });
+  const before = await size();
+  await expect(host.locator('[data-board=fit]')).toBeDisabled();
+  for (let i = 0; i < 4; i++) await host.click('[data-board=in]:not([disabled])', { timeout: 1000 }).catch(() => {});
+  const big = await size();
+  expect(big.card).toBeGreaterThan(before.card * 1.2);
+  expect(big.out).toBeGreaterThan(20);
+  expect(big.page).toBeLessThanOrEqual(2);
+  for (let i = 0; i < 30 && await host.locator('.bd-card').count() < 3; i++) {
+    const did = await host.evaluate(step, 'bandido');
+    if (did) await host.locator('[data-tap]').first().click({ timeout: 1500 }).catch(() => {});
+    await host.waitForTimeout(150);
+  }
+  expect(await host.locator('.bd-card').count()).toBeGreaterThan(2);
+  expect((await size()).card).toBeCloseTo(big.card, -1);
+  const seen = await host.evaluate(() => {
+    const [box, card] = ['.bd-box', '.bd-card.new'].map((s) => document.querySelector(s).getBoundingClientRect());
+    const [x, y] = [card.left + card.width / 2, card.top + card.height / 2];
+    return x > box.left && x < box.right && y > box.top && y < box.bottom;
+  });
+  expect(seen, 'the new card is in sight').toBe(true);
+  await host.screenshot({ path: `.local/farm/board-${info.project.name}.png` });
+  await host.click('[data-board=fit]');
+  expect((await size()).out).toBeLessThanOrEqual(1);
+});
+
+test('Bandido: the wheel zooms, the mouse pulls the board, and the picture buttons never shrink it', async ({ table }) => {
+  const host = await table.host('Thea');
+  await host.click('#add-bot');
+  await table.start(host, 'bandido');
+  const look = () => host.evaluate(() => { const box = document.querySelector('.bd-box'); return { card: document.querySelector('.bd-card').offsetWidth, left: box.scrollLeft, top: box.scrollTop }; });
+  const first = await look();
+  await host.click('#pics-in');
+  expect((await look()).card).toBeGreaterThan(first.card);
+  await host.click('#zoom-fit');
+  // The wheel, as if the mouse were over the board. WebKit on phones has no wheel.
+  const wheel = (deltaY) => host.evaluate((y) => {
+    const box = document.querySelector('.bd-box');
+    const { left, top, width, height } = box.getBoundingClientRect();
+    box.dispatchEvent(new WheelEvent('wheel', { deltaY: y, clientX: left + width / 2, clientY: top + height / 2, bubbles: true, cancelable: true }));
+  }, deltaY);
+  for (let i = 0; i < 8; i++) await wheel(-120);
+  const big = await look();
+  expect(big.card).toBeGreaterThan(first.card * 1.2);
+  const box = await host.locator('.bd-box').boundingBox();
+  const [x, y] = [box.x + box.width / 2, box.y + Math.min(box.height / 2, 90)];
+  await host.mouse.move(x, y);
+  await host.mouse.down();
+  await host.mouse.move(x - 20, y - 10, { steps: 3 });
+  await host.mouse.move(x - 40, y - 20, { steps: 3 });
+  await host.mouse.up();
+  const moved = await look();
+  expect(Math.abs(moved.left - big.left) + Math.abs(moved.top - big.top)).toBeGreaterThan(10);
+  for (let i = 0; i < 12; i++) await wheel(120);
+  expect((await look()).card).toBeCloseTo(first.card, 0);
+});
+
+test('Bandido: sideways, the own cards lie in one column', async ({ table }, info) => {
+  const host = await table.host('Thea');
+  await host.click('#add-bot');
+  await table.start(host, 'bandido');
+  const cards = await host.locator('.bd-hand').evaluateAll((list) => list.map((n) => { const r = n.getBoundingClientRect(); return [r.left, r.bottom]; }));
+  if (info.project.name === 'landscape') {
+    expect(new Set(cards.map(([left]) => Math.round(left))).size).toBe(1);
+    for (const [, bottom] of cards) expect(bottom).toBeLessThanOrEqual(await host.evaluate(() => innerHeight));
+  }
+  for (let i = 0; i < 60 && await host.locator('.bd-card.ghost').count() === 0; i++) {
+    const did = await host.evaluate(step, 'bandido');
+    if (did) await host.locator('[data-tap]').first().click({ timeout: 1500 }).catch(() => {});
+    await host.waitForTimeout(100);
+  }
+  await expect(host.locator('.own .cta .primary')).toBeInViewport();
+  for (const card of await host.locator('.bd-hand').all()) await expect(card).toBeInViewport({ ratio: 0.95 });
+  await host.screenshot({ path: `.local/farm/column-${info.project.name}.png` });
+});
+
+for (const [width, height] of [[1920, 950], [1366, 650], [820, 1180], [844, 390], [390, 760]]) {
+  test(`Bandido: no zoom step makes anything smaller, ${width} x ${height}`, async ({ table }, info) => {
+    const host = await table.host('Thea');
+    await host.setViewportSize({ width, height });
+    await host.click('#add-bot');
+    await table.start(host, 'bandido');
+    for (let i = 0; i < 60 && await host.locator('.bd-card').count() < 6; i++) {
+      const did = await host.evaluate(step, 'bandido');
+      if (did) await host.locator('[data-tap]').first().click({ timeout: 1500 }).catch(() => {});
+      await host.waitForTimeout(100);
+    }
+    // The real size on the screen: a card on the table, a card in the hand, and the text.
+    const look = () => host.evaluate(() => {
+      const long = (s) => { const r = document.querySelector(s).getBoundingClientRect(); return Math.round(Math.max(r.width, r.height)); };
+      return [long('.bd-card'), long('.bd-hand'), Math.round(parseFloat(getComputedStyle(document.querySelector('.bd-table .stat')).fontSize) * document.querySelector('#table').style.zoom)];
+    });
+    for (const button of ['#zoom-in', '#pics-in', '[data-board=in]', 'wheel']) {
+      let before = await look();
+      const rows = [before.join()];
+      for (let i = 0; i < 3; i++) {
+        if (button === 'wheel') {
+          await host.evaluate(() => {
+            const box = document.querySelector('.bd-box');
+            const { left, top, width: w, height: h } = box.getBoundingClientRect();
+            box.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, clientX: left + w / 2, clientY: top + h / 2, bubbles: true, cancelable: true }));
+          });
+        } else if (await host.locator(button).isEnabled()) await host.click(button);
+        await host.waitForTimeout(250);
+        const now = await look();
+        rows.push(now.join());
+        now.forEach((size, k) => expect(size, `${button}, step ${i + 1}, ${['table', 'hand', 'text'][k]}: ${rows.join(' ')}`).toBeGreaterThanOrEqual(before[k] - 1));
+        if (!i) expect(now[0], `${button}: ${rows.join(' ')}`).toBeGreaterThan(before[0]);
+        before = now;
+      }
+      if (button === 'wheel') await host.screenshot({ path: `.local/farm/steps-${width}-${info.project.name}.png` });
+      if (await host.locator('[data-board=fit]').isEnabled()) await host.click('[data-board=fit]');
+      if (await host.locator('#zoom-fit').isVisible()) await host.click('#zoom-fit');
+      await host.waitForTimeout(250);
+    }
+  });
+}
+
+test('the host turns the chat off and on for all', async ({ table }, info) => {
+  const host = await table.host('Thea');
+  const guest = await table.join(host, 'Ben');
+  await table.start(host, 'hanabi');
+  await expect(guest.locator('#chat')).toBeVisible();
+  await expect(guest.locator('#chat-switch')).toBeHidden();
+  await guest.click('#chat');
+  await expect(guest.locator('dialog.chat-modal')).toBeVisible();
+  await host.click('#chat-switch');
+  await expect(guest.locator('dialog.chat-modal')).toHaveCount(0);
+  for (const page of [host, guest]) await expect(page.locator('#chat')).toBeHidden();
+  await host.reload();
+  await expect(host.locator('#chat-switch')).toHaveAttribute('aria-label', 'Turn the chat on for all');
+  await expect(host.locator('#chat')).toBeHidden();
+  await host.click('#chat-switch');
+  for (const page of [host, guest]) await expect(page.locator('#chat')).toBeVisible();
+
+  // The host has the same switch next to the title of the chat.
+  await guest.click('#chat');
+  await expect(guest.locator('dialog.chat-modal')).toBeVisible();
+  await expect(guest.locator('.chat-power')).toHaveCount(0);
+  await host.click('#chat');
+  await host.screenshot({ path: `.local/farm/chat-on-${info.project.name}.png` });
+  await host.click('.chat-power');
+  await expect(guest.locator('dialog.chat-modal')).toHaveCount(0);
+  await expect(host.locator('.chat-is-off')).toBeVisible();
+  await expect(host.locator('.chat .send')).toBeHidden();
+  await host.screenshot({ path: `.local/farm/chat-off-${info.project.name}.png` });
+  await host.click('.chat-power');
+  await expect(host.locator('.chat .send')).toBeVisible();
+  await expect(guest.locator('#chat')).toBeVisible();
+});
+
 test('The Mind counts down, then the pile shows who played what', async ({ table }) => {
   const host = await table.host('Thea');
   await host.click('#add-bot');

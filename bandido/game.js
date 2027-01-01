@@ -1,4 +1,6 @@
 import { html, json, mountScreen, nameOf, raw, stat, who } from '../shared/screen.js';
+import { iconSvg } from '../shared/ui.js';
+import { withBoardZoom } from './zoom.js';
 import { SUPER, act, canPlace, cellsOf, exitsOf, joined, key, mapOf, mostAway, newGame, openExits, placesFor, removePlayer, viewFor } from './rules.js';
 
 export { act, viewFor };
@@ -34,9 +36,26 @@ export const rules = `
 
 const SPOT = [[0, 50], [50, 0], [150, 0], [200, 50], [150, 100], [50, 100]];
 const hub = (i) => (i === 2 || i === 3 || i === 4 ? 150 : 50);
+const INTO = [[1, 0], [0, 1], [0, 1], [-1, 0], [0, -1], [0, -1]];
+// A soft curve from one exit to another.
+function curve(a, b) {
+  const [p, q] = [SPOT[a], SPOT[b]];
+  const reach = Math.hypot(p[0] - q[0], p[1] - q[1]) * 0.55;
+  const bend = (i) => SPOT[i].map((v, k) => v + INTO[i][k] * reach).join();
+  return `M${p.join()}C${bend(a)} ${bend(b)} ${q.join()}`;
+}
 function tunnel(exits) {
-  const lines = exits.map((i) => `M${SPOT[i].join()}L${hub(i)},50`);
-  if (new Set(exits.map(hub)).size > 1) lines.push('M50,50L150,50');
+  if (exits.length === 2) return curve(...exits);
+  const lines = [];
+  // Each half has a spot where its tunnels meet. All corners there are round.
+  for (const x of new Set(exits.map(hub))) {
+    const ends = exits.filter((i) => hub(i) === x).map((i) => SPOT[i]);
+    if (exits.some((i) => hub(i) !== x)) ends.push([100, 50]);
+    const flat = ends.filter((e) => e[1] === 50);
+    const steep = ends.filter((e) => e[1] !== 50);
+    if (ends.length !== 2 || flat.length !== 1) lines.push(...ends.map((e) => `M${e.join()}L${x},50`));
+    for (const e of flat) for (const u of steep) lines.push(`M${e.join()}Q${x},50 ${u.join()}`);
+  }
   return lines.join('');
 }
 const at = (folder, name) => `./${folder}/art/${name}.webp`;
@@ -54,7 +73,7 @@ function face(card, skin, turn = 0) {
       : card.kind !== 'plain' ? `<circle cx="100" cy="50" r="29" class="bd-disc"/>${image(at('bandida', card.kind), 100, 50, 44)}`
         : card.exits.length === 1 ? image(at('bandido', 'lamp'), end, 50, 46) : '';
   return raw(`<svg class="bd-face" viewBox="0 0 200 100" aria-hidden="true"><image href="${at(own, `earth-${1 + (card.id % 3)}`)}" width="200" height="100" preserveAspectRatio="none"/>
-    <path d="${path}" class="bd-edge"/><path d="${path}" class="bd-hole"/>${extra}</svg>`);
+    <path d="${path}" class="bd-edge"/><path d="${path}" class="bd-hole"/><path d="${path}" class="bd-floor"/>${extra}</svg>`);
 }
 
 const OBJECTS = {
@@ -129,7 +148,9 @@ function render({ me, players, game }, local) {
     return n ? html`<button class="bd-exit can ${now ? 'now' : ''}" style="${style}" data-put="${json({ cell: k, n: now ? (local.n ?? 0) + 1 : 0 })}" aria-label="Exit, the card fits"></button>`
       : html`<span class="bd-exit ${card ? 'no' : ''}" style="${style}"></span>`;
   };
-  const board = html`<div class="board-box bd-box"><div class="bd-board" style="${raw(`--cols:${cols};--rows:${rows}`)}">
+  const newest = table.find((c) => c.id === game.last);
+  const size = { cols, rows, left, top, id: newest ? newest.id : null, last: newest ? middle(newest) : null };
+  const board = html`<div class="board-box bd-box"><div class="bd-board" style="${raw(`--cols:${cols};--rows:${rows}`)}" data-size="${json(size)}">
     ${table.map((c) => lay(c))}${!over && cells.map(exit)}${place && lay({ ...card, ...place }, 'ghost')}</div></div>`;
 
   // ---- The own part ----
@@ -161,17 +182,19 @@ function render({ me, players, game }, local) {
         ${send('Place it here', { t: 'place', card: card.id, ...place, ...(card.kind === 'lover' ? { side: card.exits.length } : {}) })}</div>`}`;
   }
   const open = openExits(game).length;
+  // The open exits are at the top already. So only special events are told here.
+  const events = over ? [] : game.news.filter(([kind, , card]) => kind !== 'place' || OBJECTS[card]);
   return html`<div class="felt wide-felt bd-table ${skin}">
-    <div class="stats">${stat('Open exits', open)}${stat('Cards left', game.deck)}</div>
+    <div class="stats">${stat('Open exits', open)}${stat('Cards left', game.deck)}
+      <span class="bd-zoom" role="group" aria-label="Size of the board">${[['in', 'Bigger board', 'plus'], ['out', 'Smaller board', 'minus'], ['fit', 'Show the whole board', 'small']].map(([name, label, icon]) => html`<button type="button" data-board="${name}" aria-label="${label}" title="${label}">${raw(iconSvg(icon))}</button>`)}</span></div>
     ${game.mode !== 'bandido' && !over && html`<p class="hint center">${GOALS[game.mode]}</p>`}
     ${game.quiet && !over && html`<p class="news center">${OBJECTS.bottle[1]}</p>`}
     ${board}
-    ${game.news.length > 0 && html`<p class="news center">${game.news.map((n) => html`${newsText(n, players)} `)}</p>`}
-    <div class="bd-players">${game.order.filter((id) => id !== me).map((id) => html`<span class="${id === turn && !over ? 'now' : ''}">${who(players, id)} <small>${game.counts[id] === 1 ? '1 card' : `${game.counts[id]} cards`}</small></span>`)}</div>
+    ${events.length > 0 && html`<p class="news center">${events.map((n) => html`${n[0] === 'place' ? html`<b>${OBJECTS[n[2]][0]}:</b> ${OBJECTS[n[2]][1]}` : newsText(n, players)} `)}</p>`}
     <div class="sheet dock own ${mine || dropping ? 'my-turn' : ''}">${bar}${game.hand.length > 0 && !over && html`<div class="bd-cards">${game.hand.map(handCard)}</div>`}</div>
   </div>`;
 }
 
 export { extras } from './extras.js';
 export { OBJECTS };
-export const mount = (root, { send }) => mountScreen(root, { send, render, keyOf: (g) => `${g.turn}${g.phase}${g.table.length}${g.hand.map((c) => c.id)}` });
+export const mount = (root, { send }) => withBoardZoom(root, mountScreen(root, { send, render, keyOf: (g) => `${g.turn}${g.phase}${g.table.length}${g.hand.map((c) => c.id)}` }));

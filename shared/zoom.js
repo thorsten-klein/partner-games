@@ -25,6 +25,7 @@ export function createZoom({ stage, table, buttons, pictures }) {
     table.style.width = `${Math.floor((stage.clientWidth - 1) / size)}px`;
     table.style.zoom = size;
     table.style.setProperty('--zoom', size);
+    table.style.setProperty('--own', size / fitted); // what the player adds to the size that fits
     table.classList.toggle('zoomed', own > 1);
     table.classList.toggle('slim', own > 1 && stage.clientWidth / size < 320); // fewer parts in a row, see games.css
     table.classList.toggle('narrow', own > 1 && innerWidth > innerHeight && stage.clientWidth / size < 640); // one column
