@@ -120,7 +120,7 @@ function praiseFor(game, best) {
 
 function placeAction(active, locked, held, i, picked, card) {
   if (!active || locked) return null;
-  if (held) return html`data-send="${json({ t: 'put', card: held.id, place: i })}" data-set="${json({ card: null, place: i })}"`;
+  if (held) return html`data-send="${json({ t: 'put', card: held.id, place: i })}" data-set="${json({ card: null, place: null })}"`; // nothing is selected afterwards
   if (picked !== null && picked !== i) return html`data-send="${json({ t: 'swap', place: picked, with: i })}" data-set="${json({ place: null })}"`;
   if (card) return html`data-set="${json({ place: i })}"`;
   return null;
@@ -158,7 +158,8 @@ function sidePanel({ phase, game, size, loose, owner, held, active, picked, full
           <div class="cta tray-buttons">${picked !== null ? html`
             <button data-send="${json({ t: 'back', place: picked })}" data-set="${json({ place: null })}">Take out</button>
             <button class="primary" data-send="${json({ t: 'turn', place: picked })}">Turn :turn:</button>`
-          : checkButton(full, active, held)}</div>`;
+          : checkButton(full, active, held)}</div>
+          ${picked !== null && html`<p class="hint center pick-hint">Tap another place to move the card, or tap the card again to let it go.</p>`}`;
 }
 
 function scoreRow(players, id, n) {
@@ -268,7 +269,7 @@ function render({ me, players, game }, local) {
       const card = game.places[i];
       const locked = game.locked.includes(i);
       const action = placeAction(active, locked, held, i, picked, card);
-      return html`<button ${card && cardNote(card)} class="kcard ${card ? '' : 'empty'} ${locked ? 'locked' : ''} ${picked === i ? 'chosen' : ''} ${held && !locked ? 'target' : ''}"
+      return html`<button ${card && cardNote(card)} class="kcard ${card ? '' : 'empty'} ${locked ? 'locked' : ''} ${picked === i ? 'chosen' : ''} ${(held || picked !== null) && !locked && picked !== i ? 'target' : ''}"
         ${action ? '' : 'disabled'} ${action} aria-label="${card ? plain(card.words.join(', ')) : freePlace(i)}">${placeContent(card, held)}</button>`;
     };
     const full = game.places.every(Boolean);

@@ -1038,6 +1038,40 @@ test('So Kleever: the words are typed in a window, one after the other', async (
   await expect(sheet).toHaveCount(0);
 });
 
+test('So Kleever: a card is not selected after it was placed', async ({ table }) => {
+  const host = await table.host('Thea');
+  await host.click('#add-bot');
+  await table.start(host, 'sokleever');
+  for (const [i, word] of ['Qxzaa', 'Qxzbb', 'Qxzcc', 'Qxzdd'].entries()) {
+    if (!i) await host.locator('[data-clue]').first().click();
+    await host.locator('dialog.word-modal input').fill(word);
+    await host.locator('dialog.word-modal input').press('Enter');
+  }
+  await host.locator('.clue-list').getByRole('button', { name: 'Done' }).click();
+  // The own clover comes sooner or later. Then the other one is for us.
+  const tray = host.locator('.tray .kcard:enabled');
+  while (!await tray.count()) {
+    await expect(host.locator('.tray .kcard:enabled, button:has-text("Next clover")').first()).toBeVisible({ timeout: 60000 });
+    if (!await tray.count()) await host.getByRole('button', { name: 'Next clover' }).click();
+  }
+  const chosen = host.locator('.kcard.chosen');
+  await tray.first().click();
+  await expect(chosen).toHaveCount(1);
+  await expect(host.locator('.clover .kcard.target')).toHaveCount(4);
+  await host.locator('.clover .kcard').nth(0).click();
+  await expect(host.locator('.clover .kcard.empty')).toHaveCount(3);
+  await expect(chosen).toHaveCount(0);
+  // A tap selects it, so it can be turned. It stays selected until the next tap.
+  const top = (await tray.first().boundingBox()).y;
+  await host.locator('.clover .kcard').nth(0).click();
+  await expect(chosen).toHaveCount(1);
+  expect((await tray.first().boundingBox()).y, 'the loose cards do not jump').toBeCloseTo(top, 0);
+  await host.getByRole('button', { name: 'Turn' }).click();
+  await expect(chosen).toHaveCount(1);
+  await chosen.click();
+  await expect(chosen).toHaveCount(0);
+});
+
 test('Paleo: I ask for help, and a friend accepts', async ({ table }, info) => {
   const host = await table.host('Thea');
   await host.click('#add-bot');

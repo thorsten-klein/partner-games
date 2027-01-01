@@ -188,7 +188,12 @@ button.task { box-shadow: 0 0 0 3px var(--main); }
 .kcard:disabled { opacity: 1; }
 .kcard.empty { place-items: center; border: 2px dashed #0d4a2299; background: #fff8; color: #0d4a22; display: grid; grid-template: 1fr / 1fr; }
 .kcard.locked { background: #dff5d3; border-color: #0c7a57; }
-.kcard.chosen { border-color: var(--main); box-shadow: 0 0 0 3px var(--main); }
+/* The selected card is lifted and has a check mark. All others are paler, and places for it have an orange frame. */
+.kcard.target { outline: 2px dashed var(--main); outline-offset: -2px; } .kcard.empty.target { border-color: transparent; background: #fff; font-weight: 800; }
+:is(.clover, .tray):has(.chosen) .kcard:not(.chosen, .empty) { opacity: .68; }
+.clover .kcard.chosen, .kcard.chosen { z-index: 3; border-color: var(--main); background: #fff1ea; box-shadow: 0 0 0 4px var(--main), 0 10px 22px #12361f99; scale: 1.07; }
+.kcard.chosen::after { content: '✓'; display: grid; place-items: center; width: 1.7em; height: 1.7em; border-radius: 50%; background: var(--main); color: #26120a; box-shadow: none; }
+.pick-hint { margin: 0; }
 .kw { display: grid; place-items: center; white-space: nowrap; }
 .kw.long { font-size: .8em; }
 .kw.top { grid-area: 1 / 1 / 2 / 4; }
