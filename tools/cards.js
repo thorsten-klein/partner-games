@@ -1,7 +1,7 @@
 // Makes the cards of a theme. Each card is a picture and a text with the same name: vision/001.webp, vision/001.txt
 //   node tools/cards.js mysterium/themes/manor                   reads the texts again and writes cards.js
-//   node tools/cards.js mysterium/themes/manor <folder> [texts]  first shrinks all pictures like vision-001.jpg in the folder
-// To shrink pictures you need ImageMagick.
+//   node tools/cards.js mysterium/themes/manor <folder> [texts]  first converts all pictures like vision-001.jpg in the folder
+// The pictures keep their full size. To convert them you need ImageMagick.
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -9,7 +9,6 @@ import { promisify } from 'node:util';
 import { readCard } from './words.js';
 
 const run = promisify(execFile);
-const SIZE = '768x768>'; // the longer side
 const [theme, from, texts = from && join(from, '.prompts/done')] = process.argv.slice(2);
 if (!theme) throw new Error('Which theme? For example mysterium/themes/manor');
 
@@ -25,15 +24,15 @@ function cleanText(text, old) {
 if (from) {
   const pictures = [from, ...folders(from).filter((name) => name !== 'bak' && !name.startsWith('.')).map((name) => join(from, name))]
     .flatMap((dir) => readdirSync(dir).filter((file) => /^[a-z]+-\d+\.(jpe?g|png|webp)$/.test(file)).map((file) => join(dir, file)));
-  const shrink = async (file) => {
+  const convert = async (file) => {
     const id = basename(file).replace(/\.\w+$/, '');
     const [kind, number] = id.split('-');
     const to = join(theme, kind, number);
     mkdirSync(join(theme, kind), { recursive: true });
-    await run('convert', [file, '-resize', SIZE, '-strip', '-define', 'webp:method=6', '-quality', '70', `${to}.webp`]);
+    await run('convert', [file, '-strip', '-define', 'webp:method=6', '-quality', '70', `${to}.webp`]);
     writeFileSync(`${to}.txt`, cleanText(readFileSync(join(texts, `${id}.txt`), 'utf8'), existsSync(`${to}.txt`) ? readFileSync(`${to}.txt`, 'utf8') : ''));
   };
-  await Promise.all(Array.from({ length: 4 }, async () => { while (pictures.length) await shrink(pictures.pop()); }));
+  await Promise.all(Array.from({ length: 4 }, async () => { while (pictures.length) await convert(pictures.pop()); }));
 }
 
 const kinds = folders(theme).map((kind) => {
