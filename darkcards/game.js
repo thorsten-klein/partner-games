@@ -1,6 +1,6 @@
 import { html, plain } from '../shared/screen.js';
 import { newGame } from '../shared/judge.js';
-import { judgeOptions, judgeRules, judgeStory, judgeTell, mountJudge } from '../shared/judge-screen.js';
+import { judgeOptions, judgeRules, judgeTell, mountJudge } from '../shared/judge-screen.js';
 import { LANGUAGES, homeLanguage } from '../shared/words.js';
 import { CARDS } from './cards.js';
 
@@ -37,6 +37,6 @@ function drawPrompt({ text }, answers) {
   return html`<p>${parts.map((part, i) => textPart(part, i, parts, answers))}</p>`;
 }
 
-export const story = judgeStory;
+export { judgeStory as story } from '../shared/judge-screen.js';
 export const tell = judgeTell(drawPrompt);
 export const mount = (root, { send }) => mountJudge(root, { send, drawPrompt });

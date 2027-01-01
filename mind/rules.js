@@ -63,72 +63,83 @@ function putAway(state, test) {
   return cards.sort((a, b) => a.card - b.card);
 }
 
+function beReady(state, player, now) {
+  if (state.phase !== 'ready') return 'Not now.';
+  if (!state.ready.includes(player)) state.ready.push(player);
+  if (state.ready.length === state.players.length) {
+    Object.assign(state, { phase: state.count ? 'count' : 'play', startAt: now + (state.count ?? 0), ready: [], votes: [], news: null });
+  }
+  return null;
+}
+
+// Face down: nobody knows if the card fits. All cards are turned over at the end of the level.
+function playDown(state, player, card, random) {
+  note(state, { type: 'play', by: player, card, cards: [] });
+  state.news = { type: 'down', by: player };
+  if (state.players.some((id) => state.hands[id].length)) return;
+  // Each card after a higher one costs a life.
+  const wrong = state.pile.filter((c, i) => state.pile.slice(0, i).some((before) => before > c));
+  state.news = { type: 'open', order: state.pile, wrong };
+  state.lives = Math.max(0, state.lives - wrong.length);
+  if (!state.lives) state.phase = 'over';
+  else checkLevel(state, random);
+}
+
+function playOpen(state, player, card, random) {
+  const cards = putAway(state, (c) => c < card);
+  state.news = { type: cards.length ? 'miss' : 'play', by: player, card, cards };
+  note(state, { ...state.news });
+  if (cards.length) {
+    state.lives -= 1;
+    if (state.lives === 0) {
+      state.phase = 'over';
+      return;
+    }
+    state.phase = 'ready'; // take a breath
+  }
+  checkLevel(state, random);
+}
+
+function playLowest(state, player, random) {
+  if (state.phase !== 'play') return 'Not now.';
+  const hand = state.hands[player];
+  if (!hand.length) return 'You have no cards.';
+  const card = hand.shift();
+  state.pile.push(card);
+  state.votes = [];
+  if (state.blind) playDown(state, player, card, random);
+  else playOpen(state, player, card, random);
+  return null;
+}
+
+function voteForStar(state, player, random) {
+  if (state.phase !== 'play') return 'Not now.';
+  if (!state.stars) return 'There is no star left.';
+  const i = state.votes.indexOf(player);
+  if (i >= 0) state.votes.splice(i, 1);
+  else state.votes.push(player);
+  if (state.votes.length < state.players.length) return null;
+  const lowest = Object.fromEntries(state.players.map((id) => [id, state.hands[id][0]]));
+  const cards = putAway(state, (c, id) => c === lowest[id]);
+  state.stars -= 1;
+  state.votes = [];
+  state.phase = 'ready';
+  state.news = { type: 'star', cards };
+  note(state, { ...state.news });
+  checkLevel(state, random);
+  return null;
+}
+
 export function act(state, player, action, random = Math.random, now = Date.now()) {
   // The devices tell when their clock is at zero. Only the clock of the host counts.
   if (state.phase === 'count' && now >= state.startAt) state.phase = 'play';
   if (action.t === 'time') return null;
   if (!state.players.includes(player)) return 'You can join the next game.';
-  const hand = state.hands[player];
   switch (action.t) {
-    case 'ready':
-      if (state.phase !== 'ready') return 'Not now.';
-      if (!state.ready.includes(player)) state.ready.push(player);
-      if (state.ready.length === state.players.length) {
-        Object.assign(state, { phase: state.count ? 'count' : 'play', startAt: now + (state.count ?? 0), ready: [], votes: [], news: null });
-      }
-      return null;
-    case 'play': {
-      if (state.phase !== 'play') return 'Not now.';
-      if (!hand.length) return 'You have no cards.';
-      const card = hand.shift();
-      state.pile.push(card);
-      state.votes = [];
-      if (state.blind) {
-        note(state, { type: 'play', by: player, card, cards: [] });
-        state.news = { type: 'down', by: player };
-        if (state.players.some((id) => state.hands[id].length)) return null;
-        // Now all cards are turned over. Each card after a higher one costs a life.
-        const wrong = state.pile.filter((c, i) => state.pile.slice(0, i).some((before) => before > c));
-        state.news = { type: 'open', order: state.pile, wrong };
-        state.lives = Math.max(0, state.lives - wrong.length);
-        if (!state.lives) state.phase = 'over';
-        else checkLevel(state, random);
-        return null;
-      }
-      const cards = putAway(state, (c) => c < card);
-      state.news = { type: cards.length ? 'miss' : 'play', by: player, card, cards };
-      note(state, { ...state.news });
-      if (cards.length) {
-        state.lives -= 1;
-        if (state.lives === 0) {
-          state.phase = 'over';
-          return null;
-        }
-        state.phase = 'ready'; // take a breath
-      }
-      checkLevel(state, random);
-      return null;
-    }
-    case 'star': {
-      if (state.phase !== 'play') return 'Not now.';
-      if (!state.stars) return 'There is no star left.';
-      const i = state.votes.indexOf(player);
-      if (i >= 0) state.votes.splice(i, 1);
-      else state.votes.push(player);
-      if (state.votes.length === state.players.length) {
-        const lowest = Object.fromEntries(state.players.map((id) => [id, state.hands[id][0]]));
-        const cards = putAway(state, (c, id) => c === lowest[id]);
-        state.stars -= 1;
-        state.votes = [];
-        state.phase = 'ready';
-        state.news = { type: 'star', cards };
-        note(state, { ...state.news });
-        checkLevel(state, random);
-      }
-      return null;
-    }
-    default:
-      return 'Unknown action.';
+    case 'ready': return beReady(state, player, now);
+    case 'play': return playLowest(state, player, random);
+    case 'star': return voteForStar(state, player, random);
+    default: return 'Unknown action.';
   }
 }
 

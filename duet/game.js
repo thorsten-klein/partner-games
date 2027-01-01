@@ -129,64 +129,86 @@ function deciderRow(local, game, players) {
   return html`<div class="row center">${deciderPanel(local, game, players)}</div>`;
 }
 
-function render({ me, players, game }, local) {
-  const { side, phase, giver } = game;
-  const over = phase === 'over';
-  const myKey = side === null ? null : game.keys[side];
-  const guessing = side !== null && (phase === 'sudden' || (phase === 'guess' && side !== giver));
-  const pick = game.picks[me];
-  const open = guessing && pick !== undefined ? missing(game, me, pick) : [];
-  const mine = guessing ? sideOf(game, me).length : 0;
-  const canName = me === HOST && guessers(game).length > 1;
-  const found = game.found.filter(Boolean).length;
+function cellClass({ game, myKey, pick, over }, i) {
+  const classes = ['word-card', `p${i % 4}`];
+  if (game.found[i]) classes.push('found');
+  else if (over) classes.push('open', `key-${keyColor(game, i)}`);
+  else if (myKey) classes.push(`key-${myKey[i]}`);
+  if (pick === i) classes.push('chosen');
+  return classes.join(' ');
+}
 
-  const cell = (word, i) => {
-    const marks = Object.entries(game.picks).filter(([, n]) => n === i).map(([id]) => id);
-    const classes = ['word-card', `p${i % 4}`];
-    if (game.found[i]) classes.push('found');
-    else if (over) classes.push('open', `key-${keyColor(game, i)}`);
-    else if (myKey) classes.push(`key-${myKey[i]}`);
-    if (pick === i) classes.push('chosen');
-    const can = guessing && canGuess(game, side, i);
-    // A closed word that was already guessed wrong, per side that guessed.
-    const missed = [1, 0].filter((g) => game.missed[1 - g][i] && !game.found[i]).map((g) => 'AB'[g]);
-    return html`<button class="${classes.join(' ')}" data-note="w${i}" data-send="${json({ t: 'pick', i })}" ${can ? '' : 'disabled'} aria-pressed="${pick === i}">
+function wordCell(seat, word, i) {
+  const { players, game, side, guessing, pick } = seat;
+  const marks = Object.entries(game.picks).filter(([, n]) => n === i).map(([id]) => id);
+  const can = guessing && canGuess(game, side, i);
+  // A closed word that was already guessed wrong, per side that guessed.
+  const missed = [1, 0].filter((g) => game.missed[1 - g][i] && !game.found[i]).map((g) => 'AB'[g]);
+  return html`<button class="${cellClass(seat, i)}" data-note="w${i}" data-send="${json({ t: 'pick', i })}" ${can ? '' : 'disabled'} aria-pressed="${pick === i}">
       <span class="${lengthClass(word)}">${plain(word)}</span>
       <span class="marks">${missed.length > 0 && html`<small>${missed.join('+')} :cross:</small>`}${marks.map((id) =>
     markDot(players, id))}</span></button>`;
-  };
+}
 
-  let task;
-  if (over) {
-    task = html`<p class="result ${game.won ? 'good' : 'bad'}">${endText(game)}</p>
-      <p>${found} of ${AGENTS} agents found.</p>`;
-  } else if (phase === 'clue') {
-    task = side === giver ? html`<p>Your clue. Which green words fit together?</p>
+function clueTask({ game, side }, local) {
+  if (side !== game.giver) return html`<p>${SIDE[game.giver]} is thinking of a clue for you.</p>`;
+  return html`<p>Your clue. Which green words fit together?</p>
       <form class="send" data-form="clue">
         <input id="duet-clue" name="word" aria-label="Clue" placeholder="One word" maxlength="24" autocomplete="off" autocapitalize="words">
         <input type="hidden" name="number" value="${local.number ?? 2}">
         <button class="primary">Send</button></form>
-      <div class="numbers" role="group" aria-label="Number of words">${[0, 1, 2, 3, 4, 5, 6].map((n) => countButton(n, local))}</div>`
-      : html`<p>${SIDE[giver]} is thinking of a clue for you.</p>`;
-  } else {
-    task = html`
+      <div class="numbers" role="group" aria-label="Number of words">${[0, 1, 2, 3, 4, 5, 6].map((n) => countButton(n, local))}</div>`;
+}
+
+function guessTask({ me, players, game, guessing, pick }, local) {
+  const { phase, giver } = game;
+  const open = guessing && pick !== undefined ? missing(game, me, pick) : [];
+  const mine = guessing ? sideOf(game, me).length : 0;
+  const canName = me === HOST && guessers(game).length > 1;
+  return html`
       ${game.clue ? html`<p class="big-word">${plain(game.clue.word)} <span class="count">${game.clue.number}</span></p>`
-      : html`<p class="result bad">Last chance</p><p>No more clues. Every mistake is the end.</p>`}
+    : html`<p class="result bad">Last chance</p><p>No more clues. Every mistake is the end.</p>`}
       ${guessPanel({ guessing, phase, game, pick, open, players, mine, giver })}
       ${canName && deciderRow(local, game, players)}`;
-  }
-  const n = game.news;
-  return html`<div class="felt wide-felt">
-    <div class="stats">
+}
+
+function taskFor(seat, local) {
+  const { game, found } = seat;
+  if (game.phase === 'over') return html`<p class="result ${game.won ? 'good' : 'bad'}">${endText(game)}</p>
+      <p>${found} of ${AGENTS} agents found.</p>`;
+  return game.phase === 'clue' ? clueTask(seat, local) : guessTask(seat, local);
+}
+
+function statsRow({ game, side, over, found }) {
+  const { phase, giver } = game;
+  return html`<div class="stats">
       ${stat('Agents', `${found} of ${AGENTS}`)}
       ${side !== null && !over && stat(`You: ${SIDE[side]}, to find`, game.left[1 - side])}
       ${dots('Turns', game.turns, game.maxTurns, 'var(--sun)')}
       ${!over && phase !== 'sudden' && steps([`Clue: ${SIDE[giver]}`, `Guess: ${SIDE[1 - giver]}`], phase === 'clue' ? 0 : 1)}
-    </div>
-    <div class="word-grid">${game.words.map(cell)}</div>
+    </div>`;
+}
+
+function newsRow(players, n) {
+  return html`<p class="news center ${n.type === 'a' ? 'good' : ''}">${nameOf(players, n.by)}: “${plain(n.word)}” is ${n.type === 'a' ? 'an agent!' : 'nobody.'}</p>`;
+}
+
+function render({ me, players, game }, local) {
+  const { side, phase, giver } = game;
+  const over = phase === 'over';
+  const seat = {
+    me, players, game, side, over,
+    myKey: side === null ? null : game.keys[side],
+    guessing: side !== null && (phase === 'sudden' || (phase === 'guess' && side !== giver)),
+    pick: game.picks[me],
+    found: game.found.filter(Boolean).length,
+  };
+  return html`<div class="felt wide-felt">
+    ${statsRow(seat)}
+    <div class="word-grid">${game.words.map((word, i) => wordCell(seat, word, i))}</div>
     ${side !== null && !over && html`<ul class="key-legend"><li class="a">For your clues</li><li class="n">Nobody</li><li class="k">Killer, game over</li></ul>`}
-    ${n && !over && html`<p class="news center ${n.type === 'a' ? 'good' : ''}">${nameOf(players, n.by)}: “${plain(n.word)}” is ${n.type === 'a' ? 'an agent!' : 'nobody.'}</p>`}
-    <div class="sheet own">${task}</div>
+    ${game.news && !over && newsRow(players, game.news)}
+    <div class="sheet own">${taskFor(seat, local)}</div>
     <div class="row center sides">${[0, 1].map((s) => html`<div>${SIDE[s]}: ${Object.keys(game.sides).filter((id) => game.sides[id] === s).map((id) => who(players, id))}</div>`)}</div>
   </div>`;
 }

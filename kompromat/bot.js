@@ -41,52 +41,64 @@ function fearOf(view, me) {
   return 1;
 }
 
+const itemFor = (view, me, use) => view.won[me].find((c) => MISSIONS[c].use === use && !view.used.includes(c));
+
+// Items that are good at any time.
+function useItem(view, me, enemy) {
+  const [calm, leak] = [itemFor(view, me, 'calm'), itemFor(view, me, 'leak')];
+  if (calm !== undefined && view.fame[me] >= 5) return { action: { t: 'item', card: calm } };
+  if (leak !== undefined && view.fame[enemy] >= 8) return { action: { t: 'item', card: leak }, say: ['One more notoriety, and you are done.'] };
+  return null;
+}
+
+function pickMission(view, me, enemy) {
+  const free = view.row.map((_, m) => m).filter((m) => !view.tries[me][m].length);
+  // Strong first cards go where it pays most.
+  const strong = strengthOf(view.turn.card);
+  const rate = (m) => worth(view, me, m) * (1 + strong) - (view.tries[enemy][m].length ? 0.4 : 0);
+  const [a, b] = free.sort((x, y) => rate(y) - rate(x));
+  return {
+    action: { t: 'go', mission: a },
+    say: b !== undefined && rate(a) - rate(b) < 0.3
+      ? ['I had to decide between {0} and {1}. Both looked equally good. I go for {0}.', MISSIONS[view.row[a].card].name, MISSIONS[view.row[b].card].name] : null,
+  };
+}
+
+function afterBust(view, me, mine) {
+  const undo = itemFor(view, me, 'undo');
+  if (undo !== undefined && mine.length > 1) return { action: { t: 'item', card: undo }, say: ['That card was a mistake. I use Second Thoughts.'] };
+  return { action: { t: 'stop' } };
+}
+
+// How likely I win with this sum. The other agent may have shown everything through a wiretap.
+function winChance(view, enemy, mission) {
+  const theirs = view.tries[enemy][mission];
+  const known = theirs.length && theirs.every((c) => c !== null) && view.tapped?.includes?.(mission);
+  return known ? (n) => Number(n <= LIMIT && n > total(theirs)) : chance;
+}
+
+function drawOrStop(view, me, enemy) {
+  const { mission } = view.turn;
+  const mine = view.tries[me][mission];
+  if (isBust(mine)) return afterBust(view, me, mine);
+  if (!view.decks[me]) return { action: { t: 'stop' } };
+  const next = view.peeked[0] === undefined ? cardsLeft(view, me) : [view.peeked[0]];
+  const value = Math.max(1, worth(view, me, mission));
+  const fear = fearOf(view, me);
+  const win = winChance(view, enemy, mission);
+  const sums = next.map((c) => total([...mine, c]));
+  const draw = sums.reduce((n, t) => n + (t > LIMIT ? -0.8 * fear : win(t) * value), 0) / next.length;
+  const bust = sums.filter((t) => t > LIMIT).length / next.length;
+  // The other agent reads the chat too, so I do not tell my numbers.
+  if (draw > win(total(mine)) * value) return { action: { t: 'draw' }, say: bust >= 0.35 ? ['No risk, no fun.'] : null };
+  return { action: { t: 'stop' }, say: bust > 0.4 ? ['That is enough for me.'] : null };
+}
+
 export function think(view, me) {
   if (view.phase === 'reveal') return view.reveal.perfect.includes(me) && view.fame[me] ? { action: { t: 'calm' }, say: ['Exactly 21! I give back one notoriety.'] } : null;
   if (view.phase !== 'play') return null;
-  const item = (use) => view.won[me].find((c) => MISSIONS[c].use === use && !view.used.includes(c));
   const enemy = view.players.find((id) => id !== me);
-  if (item('calm') !== undefined && view.fame[me] >= 5) return { action: { t: 'item', card: item('calm') } };
-  if (item('leak') !== undefined && view.fame[enemy] >= 8) return { action: { t: 'item', card: item('leak') }, say: ['One more notoriety, and you are done.'] };
-  if (view.turn.id !== me) return null;
-  const { mission } = view.turn;
-
-  if (mission === null) {
-    const { card } = view.turn;
-    const free = view.row.map((_, m) => m).filter((m) => !view.tries[me][m].length);
-    // Strong first cards go where it pays most.
-    const strong = strengthOf(card);
-    const rate = (m) => worth(view, me, m) * (1 + strong) - (view.tries[enemy][m].length ? 0.4 : 0);
-    const sorted = free.sort((a, b) => rate(b) - rate(a));
-    const [a, b] = sorted;
-    return {
-      action: { t: 'go', mission: a },
-      say: b !== undefined && rate(a) - rate(b) < 0.3
-        ? ['I had to decide between {0} and {1}. Both looked equally good. I go for {0}.', MISSIONS[view.row[a].card].name, MISSIONS[view.row[b].card].name] : null,
-    };
-  }
-
-  const mine = view.tries[me][mission];
-  const sum = total(mine);
-  const left = cardsLeft(view, me);
-  if (isBust(mine)) {
-    if (item('undo') !== undefined && mine.length > 1) return { action: { t: 'item', card: item('undo') }, say: ['That card was a mistake. I use Second Thoughts.'] };
-    return { action: { t: 'stop' } };
-  }
-  if (!view.decks[me]) return { action: { t: 'stop' } };
-  const next = view.peeked[0] !== undefined ? [view.peeked[0]] : left;
-  // The other agent may have shown everything through a wiretap.
-  const theirs = view.tries[enemy][mission];
-  const known = theirs.length && theirs.every((c) => c !== null) && view.tapped?.includes?.(mission) ? total(theirs) : null;
-  const value = Math.max(1, worth(view, me, mission));
-  const fear = fearOf(view, me);
-  const win = (n) => (known === null ? chance(n) : Number(n <= LIMIT && n > known));
-  const draw = next.reduce((n, c) => {
-    const t = total([...mine, c]);
-    return n + (t > LIMIT ? -0.8 * fear : win(t) * value);
-  }, 0) / next.length;
-  const bust = next.filter((c) => total([...mine, c]) > LIMIT).length / next.length;
-  // The other agent reads the chat too, so I do not tell my numbers.
-  if (draw > win(sum) * value) return { action: { t: 'draw' }, say: bust >= 0.35 ? ['No risk, no fun.'] : null };
-  return { action: { t: 'stop' }, say: bust > 0.4 ? ['That is enough for me.'] : null };
+  const item = useItem(view, me, enemy);
+  if (item || view.turn.id !== me) return item;
+  return view.turn.mission === null ? pickMission(view, me, enemy) : drawOrStop(view, me, enemy);
 }

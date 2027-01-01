@@ -90,46 +90,50 @@ const checkDrawings = (state) => {
   if (state.players.every((id) => state.drawings[id])) startShow(state);
 };
 
+const isGuess = (guess) => Array.isArray(guess) && guess.length === PARTS && guess.every((n) => Number.isInteger(n) && n >= 0 && n < ROW);
+
+// All moves. They return what is wrong, or null.
+const ACTIONS = {
+  done(state, action, { player, now }) {
+    if (state.phase !== 'draw' || state.drawings[player]) return null; // too late is fine
+    const lines = cleanDrawing(action.lines);
+    if (!lines) return 'This drawing is broken.';
+    state.drawings[player] = { lines, one: Boolean(action.one) };
+    if (!state.first) {
+      state.first = player;
+      state.deadline = now + state.timer * 1000;
+    }
+    checkDrawings(state);
+    return null;
+  },
+  skip(state, action, { now }) { // someone did not send a drawing in time
+    if (state.phase !== 'draw') return null;
+    if (!state.deadline || now < state.deadline + 3000) return 'Wait for the timer.';
+    for (const id of state.players) state.drawings[id] ??= { lines: [], one: false };
+    startShow(state);
+    return null;
+  },
+  guess(state, { guess }, { player }) {
+    if (state.phase !== 'guess' || player === state.artist) return 'Not now.';
+    if (state.guesses[player]) return 'You have already guessed.';
+    if (!isGuess(guess)) return 'Pick one card in each row.';
+    state.guesses[player] = guess;
+    checkGuesses(state);
+    return null;
+  },
+  next(state, action, { random }) {
+    if (state.phase !== 'show') return 'Not now.';
+    if (state.queue.length) nextArtist(state);
+    else if (state.round >= state.rounds) state.phase = 'over';
+    else newRound(state, random);
+    return null;
+  },
+};
+
 export function act(state, player, action, random = Math.random, now = Date.now()) {
   if (!state.players.includes(player)) return 'You can join the next game.';
-  switch (action.t) {
-    case 'done': {
-      if (state.phase !== 'draw' || state.drawings[player]) return null; // too late is fine
-      const lines = cleanDrawing(action.lines);
-      if (!lines) return 'This drawing is broken.';
-      state.drawings[player] = { lines, one: Boolean(action.one) };
-      if (!state.first) {
-        state.first = player;
-        state.deadline = now + state.timer * 1000;
-      }
-      checkDrawings(state);
-      return null;
-    }
-    case 'skip': // someone did not send a drawing in time
-      if (state.phase !== 'draw') return null;
-      if (!state.deadline || now < state.deadline + 3000) return 'Wait for the timer.';
-      for (const id of state.players) state.drawings[id] ??= { lines: [], one: false };
-      startShow(state);
-      return null;
-    case 'guess': {
-      const { guess } = action;
-      if (state.phase !== 'guess' || player === state.artist) return 'Not now.';
-      if (state.guesses[player]) return 'You have already guessed.';
-      if (!Array.isArray(guess) || guess.length !== PARTS
-        || guess.some((n) => !Number.isInteger(n) || n < 0 || n >= ROW)) return 'Pick one card in each row.';
-      state.guesses[player] = guess;
-      checkGuesses(state);
-      return null;
-    }
-    case 'next':
-      if (state.phase !== 'show') return 'Not now.';
-      if (state.queue.length) nextArtist(state);
-      else if (state.round >= state.rounds) state.phase = 'over';
-      else newRound(state, random);
-      return null;
-    default:
-      return 'Unknown action.';
-  }
+  if (!Object.hasOwn(ACTIONS, action.t)) return 'Unknown action.';
+  return ACTIONS[action.t](state, action, { player, random, now });
 }
 
 export function viewFor(state, player, now = Date.now()) {

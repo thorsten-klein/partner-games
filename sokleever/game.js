@@ -244,43 +244,54 @@ function ownerText(players, game) {
   return html`Clover of ${who(players, game.owner)}`;
 }
 
-function render({ me, players, game }, local) {
-  const { phase, size } = game;
-  const loose = (cards) => (i) => html`<span class="kcard">${cardFace(cards[i])}</span>`;
-  let body;
-  if (phase === 'over') {
-    const best = Object.keys(game.scores).length * (size + 2);
-    body = html`<div class="sheet center"><p class="result">${game.score} of ${best} points</p>
+const looseCard = (cards) => (i) => html`<span class="kcard">${cardFace(cards[i])}</span>`;
+
+function overBody({ players, game }) {
+  const best = Object.keys(game.scores).length * (game.size + 2);
+  return html`<div class="sheet center"><p class="result">${game.score} of ${best} points</p>
       <p>${praiseFor(game, best)}</p>
       ${Object.entries(game.scores).map(([id, n]) => scoreRow(players, id, n))}</div>`;
-  } else if (phase === 'write') {
-    const waiting = html`<div class="row center">${game.writers.map((id) =>
-      writerStat(players, id))}</div>`;
-    if (!game.mine) {
-      body = html`<div class="sheet center"><p class="result">${game.writers.map((id) => nameOf(players, id)).join(', ')} writes clues</p><p>Then you solve the clover.</p></div>${waiting}`;
-    } else {
-      const { cards, clues } = game.mine;
-      body = html`<div class="split">${board(size, clues, loose(cards))}
+}
+
+function writeBody({ players, game }, local) {
+  const waiting = html`<div class="row center">${game.writers.map((id) =>
+    writerStat(players, id))}</div>`;
+  if (!game.mine) return html`<div class="sheet center"><p class="result">${game.writers.map((id) => nameOf(players, id)).join(', ')} writes clues</p><p>Then you solve the clover.</p></div>${waiting}`;
+  const { cards, clues } = game.mine;
+  return html`<div class="split">${board(game.size, clues, looseCard(cards))}
         <div>${clues ? html`<div class="sheet center"><p>Sent. Wait for the others.</p></div>`
-        : clueList(cards, local.drafts)}</div></div>${waiting}`;
-    }
-  } else {
-    const owner = me === game.owner;
-    const active = phase === 'build' && !owner && game.players.includes(me);
-    const held = game.loose.find((c) => c.id === local.card);
-    const picked = !held && game.places[local.place] && !game.locked.includes(local.place) ? local.place : null;
-    const cell = (i) => {
-      const card = game.places[i];
-      const locked = game.locked.includes(i);
-      const action = placeAction(active, locked, held, i, picked, card);
-      return html`<button ${card && cardNote(card)} class="kcard ${card ? '' : 'empty'} ${locked ? 'locked' : ''} ${picked === i ? 'chosen' : ''} ${(held || picked !== null) && !locked && picked !== i ? 'target' : ''}"
+    : clueList(cards, local.drafts)}</div></div>${waiting}`;
+}
+
+// One place of the clover, with or without a card.
+function cloverPlace(game, i, { active, held, picked }) {
+  const card = game.places[i];
+  const locked = game.locked.includes(i);
+  const action = placeAction(active, locked, held, i, picked, card);
+  const isTarget = (held || picked !== null) && !locked && picked !== i;
+  const look = [card ? '' : 'empty', locked ? 'locked' : '', picked === i ? 'chosen' : '', isTarget ? 'target' : ''].join(' ');
+  return html`<button ${card && cardNote(card)} class="kcard ${look}"
         ${action ? '' : 'disabled'} ${action} aria-label="${card ? plain(card.words.join(', ')) : freePlace(i)}">${placeContent(card, held)}</button>`;
-    };
-    const full = game.places.every(Boolean);
-    const side = sidePanel({ phase, game, size, loose, owner, held, active, picked, full });
-    body = html`<p class="center">${owner ? 'The others solve your clover.' : ownerText(players, game)}${phase === 'build' && game.tries === 1 ? ' Last try!' : ''}</p>
-      <div class="split">${board(size, game.clues, cell)}<div class="side-bar">${side}</div></div>`;
-  }
+}
+
+function buildBody({ me, players, game }, local) {
+  const { phase, size } = game;
+  const owner = me === game.owner;
+  const active = phase === 'build' && !owner && game.players.includes(me);
+  const held = game.loose.find((c) => c.id === local.card);
+  const picked = !held && game.places[local.place] && !game.locked.includes(local.place) ? local.place : null;
+  const full = game.places.every(Boolean);
+  const side = sidePanel({ phase, game, size, loose: looseCard, owner, held, active, picked, full });
+  return html`<p class="center">${owner ? 'The others solve your clover.' : ownerText(players, game)}${phase === 'build' && game.tries === 1 ? ' Last try!' : ''}</p>
+      <div class="split">${board(size, game.clues, (i) => cloverPlace(game, i, { active, held, picked }))}<div class="side-bar">${side}</div></div>`;
+}
+
+const BODIES = { over: overBody, write: writeBody };
+
+function render(view, local) {
+  const { game } = view;
+  const { phase } = game;
+  const body = (BODIES[phase] ?? buildBody)(view, local);
   return html`<div class="felt wide-felt">
     <div class="stats">${stat('Points', game.score)}${phase === 'build' && dots('Tries', 2 - game.tries, 2, 'var(--sun)')}${phase !== 'over' && stat('Clovers left', game.left)}
       ${phase !== 'over' && steps(['Write clues', 'Put the cards back', 'Points'], { write: 0, build: 1 }[phase] ?? 2)}</div>${body}</div>`;

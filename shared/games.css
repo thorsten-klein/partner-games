@@ -875,8 +875,6 @@ dialog.viewer > footer { position: static; flex-wrap: nowrap; justify-content: s
   .split > .hand-strip > p { margin: 0; }
   #game .dock { bottom: calc(56px + var(--bar, 0px) + env(safe-area-inset-bottom)); }
 }
-@media (orientation: landscape) {
-}
 @media (orientation: landscape) and (max-height: 500px), (orientation: landscape) and (min-width: 900px) {
   .steps { flex-basis: auto; }
   /* The flight and the dice are on the left, the cockpit is on the right. */
@@ -940,7 +938,7 @@ dialog.viewer > footer { position: static; flex-wrap: nowrap; justify-content: s
 }
 
 /* The Crew: a won task has a big green tick on it. */
-.crew .task .tick { inset: auto -9px -7px auto; width: 30px; height: 30px; border: 2px solid var(--panel); background: #12a150; color: #fff; font-size: 1.15rem; box-shadow: 0 2px 6px #0d2b3355; }
+.crew .task .tick { inset: auto -9px -7px auto; width: 30px; height: 30px; border: 2px solid var(--panel); background: #0b7d3c; color: #fff; font-size: 1.15rem; box-shadow: 0 2px 6px #0d2b3355; }
 
 /* Paleo: small painted pictures in a text */
 img.art { object-fit: contain; }

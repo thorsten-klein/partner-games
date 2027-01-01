@@ -138,6 +138,54 @@ export function lookUp({ game }) {
   return { title: 'All words', body: html`${wordTable(game.rows, own ? own.picks : [])}<p class="hint center">${own ? 'The purple ones are yours. The others must not mix them up with the rest.' : 'One of each column is in the sentence.'}</p>` };
 }
 
+const playerRow = (players, ids) => html`<div class="row center">${ids.map((id) => playerStat(players, id))}</div>`;
+
+function statsRow({ me, game }) {
+  const { phase } = game;
+  const score = game.team ? stat('Right parts', `${game.parts} of ${game.asked}`)
+    : game.players.includes(me) && stat('Your points', game.points[me]);
+  return html`<div class="stats">${stat('Round', roundText(game))}${score}${phase !== 'over' && steps(['Draw', 'Guess', 'Result'], { draw: 0, guess: 1 }[phase] ?? 2)}</div>`;
+}
+
+function overScreen({ players, game }, stats) {
+  const part = game.asked ? game.parts / game.asked : 0;
+  const best = Math.max(...game.players.map((id) => game.points[id]));
+  return html`<div class="felt">${stats}<div class="sheet center">${endPanel(game, part, best, players)}</div></div>`;
+}
+
+function drawScreen({ me, players, game }, stats, local) {
+  if (!game.players.includes(me)) return html`<div class="felt">${stats}<p class="center">The others are drawing.</p></div>`;
+  if (game.done.includes(me)) return html`<div class="felt">${stats}<div class="sheet center"><p class="result">Done!</p><p>Wait for the others.</p></div>${playerRow(players, game.players)}</div>`;
+  return html`<div class="felt uv">${stats}
+        <div class="split"><div class="uv-frame"><div class="uv-pad ${game.moving ? 'moving' : ''}" role="img" aria-label="Drawing sheet"><span>${PEN}</span></div></div>
+        <div class="side-bar"><div class="sheet center"><p>Draw this:</p><p class="news uv-text">${plain(game.mine.text)}</p>
+          <p class="hint">No letters, no numbers.</p>
+          ${!game.team && html`<button class="mini" data-set='{"one":true}' aria-pressed="${Boolean(local.one)}">It is one single picture ${local.one ? ':tick:' : ''}</button>`}
+          <div class="cta"><button data-uv="undo">Undo line</button><button class="primary" data-uv="done">Done <span class="uv-time"></span></button></div></div></div></div></div>`;
+}
+
+// The lamp is on: guess a drawing, or see what it was.
+function lampScreen({ me, players, game }, stats, local) {
+  const { phase } = game;
+  const inGame = game.players.includes(me);
+  const artist = me === game.artist;
+  const guessing = phase === 'guess' && inGame && !artist && !game.myGuess;
+  const mine = shownPicks(game, artist);
+  const picks = [0, 1, 2, 3].map((part) => mine?.[part] ?? local[`p${part}`]);
+  const ready = picks.every((n) => n !== undefined);
+  const table = wordTable(game.rows, picks, guessing);
+  const hits = (guess) => guess.picks.filter((n, i) => n === game.answer.picks[i]).length;
+  const status = (ids) => playerRow(players, ids);
+  return html`<div class="felt wide-felt">${stats}
+      <p class="center">Lamp on! Drawing by ${who(players, game.artist)}</p>
+      <div class="split">${drawing(game.drawing ?? { lines: [] })}<div class="side-bar">
+        ${sidePanel({ phase, game, players, hits, inGame, artist, status, me, table, guessing, ready, picks })}
+      </div></div></div>`;
+}
+
+const SCREENS = { over: overScreen, draw: drawScreen };
+const render = (view, local) => (SCREENS[view.game.phase] ?? lampScreen)(view, statsRow(view), local);
+
 export function mount(root, { send }) {
   let lines = [];
   let line = null; // the line under the finger
@@ -149,43 +197,6 @@ export function mount(root, { send }) {
 
   // Keeps the lines if the page is refreshed.
   const store = () => { try { sessionStorage.setItem('uv-lines', JSON.stringify({ sheet, lines })); } catch { /* fine */ } };
-
-  function render({ me, players, game }, local) {
-    const { phase } = game;
-    const inGame = game.players.includes(me);
-    const score = game.team ? stat('Right parts', `${game.parts} of ${game.asked}`)
-      : inGame && stat('Your points', game.points[me]);
-    const stats = html`<div class="stats">${stat('Round', roundText(game))}${score}${phase !== 'over' && steps(['Draw', 'Guess', 'Result'], { draw: 0, guess: 1 }[phase] ?? 2)}</div>`;
-    const status = (ids) => html`<div class="row center">${ids.map((id) => playerStat(players, id))}</div>`;
-
-    if (phase === 'over') {
-      const part = game.asked ? game.parts / game.asked : 0;
-      const best = Math.max(...game.players.map((id) => game.points[id]));
-      return html`<div class="felt">${stats}<div class="sheet center">${endPanel(game, part, best, players)}</div></div>`;
-    }
-    if (phase === 'draw') {
-      if (!inGame) return html`<div class="felt">${stats}<p class="center">The others are drawing.</p></div>`;
-      if (game.done.includes(me)) return html`<div class="felt">${stats}<div class="sheet center"><p class="result">Done!</p><p>Wait for the others.</p></div>${status(game.players)}</div>`;
-      return html`<div class="felt uv">${stats}
-        <div class="split"><div class="uv-frame"><div class="uv-pad ${game.moving ? 'moving' : ''}" role="img" aria-label="Drawing sheet"><span>${PEN}</span></div></div>
-        <div class="side-bar"><div class="sheet center"><p>Draw this:</p><p class="news uv-text">${plain(game.mine.text)}</p>
-          <p class="hint">No letters, no numbers.</p>
-          ${!game.team && html`<button class="mini" data-set='{"one":true}' aria-pressed="${Boolean(local.one)}">It is one single picture ${local.one ? ':tick:' : ''}</button>`}
-          <div class="cta"><button data-uv="undo">Undo line</button><button class="primary" data-uv="done">Done <span class="uv-time"></span></button></div></div></div></div></div>`;
-    }
-    const artist = me === game.artist;
-    const guessing = phase === 'guess' && inGame && !artist && !game.myGuess;
-    const mine = shownPicks(game, artist);
-    const picks = [0, 1, 2, 3].map((part) => mine?.[part] ?? local[`p${part}`]);
-    const ready = picks.every((n) => n !== undefined);
-    const table = wordTable(game.rows, picks, guessing);
-    const hits = (guess) => guess.picks.filter((n, i) => n === game.answer.picks[i]).length;
-    return html`<div class="felt wide-felt">${stats}
-      <p class="center">Lamp on! Drawing by ${who(players, game.artist)}</p>
-      <div class="split">${drawing(game.drawing ?? { lines: [] })}<div class="side-bar">
-        ${sidePanel({ phase, game, players, hits, inGame, artist, status, me, table, guessing, ready, picks })}
-      </div></div></div>`;
-  }
 
   let one = false;
   const screen = mountScreen(root, {

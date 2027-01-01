@@ -150,70 +150,94 @@ function itemButton(local, c, m) {
         <img class="kp-item-art" src="${raw(missionArt(c))}" alt="" draggable="false"><span><b>${m.name}</b><small>${m.text}</small></span></button>`;
 }
 
-function render({ me, players, game }, local) {
-  const { phase, turn, reveal } = game;
-  const plays = game.players.includes(me);
-  const self = plays ? me : game.players[0];
-  const rival = other(game, self);
-  const mine = plays && turn?.id === me;
-  const picks = mine && turn.mission === null;
-  const tap = plays && local.item != null && MISSIONS[local.item].use === 'tap' && game.won[me].includes(local.item);
-
-  const column = ({ card, trap }, m) => {
-    const mission = MISSIONS[card];
-    const [up, down] = [game.tries[rival][m], game.tries[self][m]];
-    const now = reveal?.mission === m;
-    const go = missionAction(picks, down, m, tap, up, local);
-    const sum = (cards) => sumHtml(cards);
-    return html`<div class="kp-column ${now ? 'now' : ''} ${turn?.mission === m ? 'busy' : ''}">
-      <div class="kp-cards top">${up.length ? small(up) : html`<u class="kp-empty"></u>`}</div>${sum(up)}
+function columnHtml(seat, { card, trap }, m) {
+  const { game, self, rival, mine, picks, tap, local } = seat;
+  const { turn } = game;
+  const mission = MISSIONS[card];
+  const [up, down] = [game.tries[rival][m], game.tries[self][m]];
+  const go = missionAction(picks, down, m, tap, up, local);
+  const busy = turn?.mission === m;
+  return html`<div class="kp-column ${game.reveal?.mission === m ? 'now' : ''} ${busy ? 'busy' : ''}">
+      <div class="kp-cards top">${up.length ? small(up) : html`<u class="kp-empty"></u>`}</div>${sumHtml(up)}
       <button class="kp-mission ${go ? 'target' : ''}" ${go ? html`data-send="${json(go)}" data-set='{"item":null}'` : 'disabled'} aria-label="${mission.name}, ${worth(mission)}">
         <img class="kp-art" src="${raw(missionArt(card))}" alt="" draggable="false">
         <small>${mission.name}</small><em>${worth(mission)}</em>
         ${trap !== null && html`<u>${':bomb:'.repeat(MISSIONS[trap].marks)}</u>`}</button>
-      ${sum(down)}<div class="kp-cards">${down.length ? small(down, turn?.mission === m && mine) : emptyPlace()}</div></div>`;
-  };
+      ${sumHtml(down)}<div class="kp-cards">${down.length ? small(down, busy && mine) : emptyPlace()}</div></div>`;
+}
 
-  const agent = (id) => {
-    const own = game.won[id].map((i) => MISSIONS[i]);
-    return html`<div class="kp-agent ${turn?.id === id ? 'turn' : ''}">${who(players, id)}
+function agentHtml({ players, game }, id) {
+  const own = game.won[id].map((i) => MISSIONS[i]);
+  return html`<div class="kp-agent ${game.turn?.id === id ? 'turn' : ''}">${who(players, id)}
       <span class="kp-fame" role="img" aria-label="Notoriety ${game.fame[id]} of ${TOO_FAMOUS}">:eye: ${game.fame[id]}/${TOO_FAMOUS}</span>
       <span class="kp-won">${own.map((m) => wonItem(m))}</span><b>${points(game.won[id], game.fame[id])}</b></div>`;
-  };
+}
 
-  let text = '';
-  let buttons = '';
-  if (phase === 'reveal') {
-    const { winner, bust, perfect } = reveal;
-    const mission = MISSIONS[game.row[reveal.mission].card];
-    text = html`<p class="center">${picture(MISSIONS.indexOf(mission))} <b>${mission.name}</b></p>
+function revealPanel({ me, players, game, plays }) {
+  const { winner, bust, perfect, mission: m } = game.reveal;
+  const mission = MISSIONS[game.row[m].card];
+  return {
+    text: html`<p class="center">${picture(MISSIONS.indexOf(mission))} <b>${mission.name}</b></p>
       <p class="center">${winner ? `${nameOf(players, winner)} wins this mission.` : 'Nobody wins this mission.'}
-      ${bust.map((id) => overText(players, id))}</p>`;
-    buttons = html`${perfect.includes(me) && calmButton()}
-      ${plays && nextButton(reveal, game)}`;
-  } else if (picks) {
-    text = html`<div class="kp-first"><i class="kp-card big">${face(turn.card)}</i><p>${tap ? 'Tap a mission to listen in.' : 'This is your open card. Tap a mission for it.'}</p></div>`;
-  } else if (mine) {
-    const cards = game.tries[me][turn.mission];
-    const over = isBust(cards);
-    text = html`<p class="center">${over ? bustNote(cards) : totalNote(cards, game, me)}</p>
-      <div class="to-21 ${over ? 'over' : ''}" role="img" aria-label="${total(cards)} of 21"><i style="width:${Math.min(100, (total(cards) / 21) * 100)}%"></i><small>21</small></div>`;
-    buttons = html`<button data-send='{"t":"stop"}' class="${over ? 'primary' : ''}">Stop</button>
-      ${!over && game.decks[me] > 0 && drawButton()}`;
-  } else if (turn) text = html`<p class="center">${nameOf(players, turn.id)} ${turn.mission === null ? 'picks a mission.' : 'draws cards.'}</p>`;
+      ${bust.map((id) => overText(players, id))}</p>`,
+    buttons: html`${perfect.includes(me) && calmButton()}
+      ${plays && nextButton(game.reveal, game)}`,
+  };
+}
 
-  const items = plays && phase !== 'over' ? game.won[me].filter((c) => MISSIONS[c].kind === 'item' && !game.used.includes(c)) : [];
-  return html`<div class="felt">
-    <div class="stats">${stat('Round', `${game.round} of ${game.rounds}`)}${phase !== 'over' && steps(['Pick a mission', 'Draw or stop', 'Compare'], stepIndex(phase, turn))}</div>
-    ${phase === 'over' && html`<div class="sheet center"><p class="result ${game.winner === self ? 'good' : ''}">${game.winner ? winsText(players, game) : 'A draw!'}</p>
-      <p>${game.reason === 'fame' ? fameText(players, game) : pointsText(game, self, rival)}</p></div>`}
-    ${agent(rival)}
-    <div class="kp-table">${game.row.map(column)}</div>
-    ${phase !== 'over' && html`<p class="hint center">Closest to 21 wins a mission. Over 21 loses it.</p>`}
-    ${agent(self)}
-    ${phase !== 'over' && html`<div class="sheet own ${mine ? 'my-turn' : ''}">${text}<div class="cta">${buttons}</div>
+function drawPanel({ me, game }) {
+  const cards = game.tries[me][game.turn.mission];
+  const over = isBust(cards);
+  return {
+    text: html`<p class="center">${over ? bustNote(cards) : totalNote(cards, game, me)}</p>
+      <div class="to-21 ${over ? 'over' : ''}" role="img" aria-label="${total(cards)} of 21"><i style="width:${Math.min(100, (total(cards) / 21) * 100)}%"></i><small>21</small></div>`,
+    buttons: html`<button data-send='{"t":"stop"}' class="${over ? 'primary' : ''}">Stop</button>
+      ${!over && game.decks[me] > 0 && drawButton()}`,
+  };
+}
+
+// What to do now: a text and the buttons for it.
+function panelFor(seat) {
+  const { players, game, mine, picks, tap } = seat;
+  const { turn } = game;
+  if (game.phase === 'reveal') return revealPanel(seat);
+  if (picks) return { text: html`<div class="kp-first"><i class="kp-card big">${face(turn.card)}</i><p>${tap ? 'Tap a mission to listen in.' : 'This is your open card. Tap a mission for it.'}</p></div>`, buttons: '' };
+  if (mine) return drawPanel(seat);
+  return { text: turn ? html`<p class="center">${nameOf(players, turn.id)} ${turn.mission === null ? 'picks a mission.' : 'draws cards.'}</p>` : '', buttons: '' };
+}
+
+function ownSheet(seat) {
+  const { me, game, local, plays, mine } = seat;
+  const { text, buttons } = panelFor(seat);
+  const items = plays ? game.won[me].filter((c) => MISSIONS[c].kind === 'item' && !game.used.includes(c)) : [];
+  return html`<div class="sheet own ${mine ? 'my-turn' : ''}">${text}<div class="cta">${buttons}</div>
       ${plays && game.peeked[0] !== undefined && html`<p class="center hint">Your next cards: ${game.peeked.map(face).join(', ')}</p>`}
-      ${items.map((c) => { const m = MISSIONS[c]; return itemButton(local, c, m); })}</div>`}
+      ${items.map((c) => itemButton(local, c, MISSIONS[c]))}</div>`;
+}
+
+function resultSheet({ players, game, self, rival }) {
+  return html`<div class="sheet center"><p class="result ${game.winner === self ? 'good' : ''}">${game.winner ? winsText(players, game) : 'A draw!'}</p>
+      <p>${game.reason === 'fame' ? fameText(players, game) : pointsText(game, self, rival)}</p></div>`;
+}
+
+const canTap = (game, me, item) => item != null && MISSIONS[item].use === 'tap' && game.won[me].includes(item);
+
+function render({ me, players, game }, local) {
+  const { phase, turn } = game;
+  const plays = game.players.includes(me);
+  const self = plays ? me : game.players[0];
+  const rival = other(game, self);
+  const mine = plays && turn?.id === me;
+  const seat = { me, players, game, local, plays, self, rival, mine, picks: mine && turn.mission === null, tap: plays && canTap(game, me, local.item) };
+  const over = phase === 'over';
+  return html`<div class="felt">
+    <div class="stats">${stat('Round', `${game.round} of ${game.rounds}`)}${!over && steps(['Pick a mission', 'Draw or stop', 'Compare'], stepIndex(phase, turn))}</div>
+    ${over && resultSheet(seat)}
+    ${agentHtml(seat, rival)}
+    <div class="kp-table">${game.row.map((column, m) => columnHtml(seat, column, m))}</div>
+    ${!over && html`<p class="hint center">Closest to 21 wins a mission. Over 21 loses it.</p>`}
+    ${agentHtml(seat, self)}
+    ${!over && ownSheet(seat)}
   </div>`;
 }
 

@@ -305,6 +305,15 @@ test('the host sets how long computer players think', async ({ table }) => {
   await expect(guest.locator('dialog .slider')).toHaveCount(0);
 });
 
+test('without a clipboard, the link is shown to copy it by hand', async ({ table }) => {
+  const host = await table.host('Thea');
+  await host.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined }));
+  await host.locator('.pairing:not([hidden]) button:text-is("Copy link")').click();
+  const field = host.locator('dialog textarea');
+  await expect(field).toHaveValue(/^http.*#/);
+  expect(await field.evaluate((node) => node.selectionEnd - node.selectionStart === node.value.length)).toBe(true);
+});
+
 test('the page starts in English, also in a German browser', async ({ table }) => {
   const host = await table.host('Thea', { locale: 'de-DE' });
   expect(await host.evaluate(() => navigator.language)).toBe('de-DE');

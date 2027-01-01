@@ -46,52 +46,59 @@ function cardsText(state) {
   return `${state.prompt.pick} cards`;
 }
 
+const handText = (state) => `Pick ${state.prompt.pick === 1 ? 'one card' : cardsText(state)}.`;
+
+// Is this a list of different cards from the hand, as many as the prompt needs?
+function isHand(state, player, cards) {
+  return Array.isArray(cards) && cards.length === state.prompt.pick && new Set(cards).size === cards.length
+    && cards.every((c) => state.hands[player].includes(c));
+}
+
+// All moves. They return what is wrong, or null.
+const ACTIONS = {
+  hand(state, { cards }, { player, judge, random }) {
+    if (state.phase !== 'play' || judge) return 'Not now.';
+    if (state.entries.some((e) => e.by === player)) return 'You already played.';
+    if (!isHand(state, player, cards)) return handText(state);
+    state.hands[player] = state.hands[player].filter((c) => !cards.includes(c));
+    state.entries.push({ by: player, cards });
+    checkEntries(state, random);
+    return null;
+  },
+  swap(state, action, { player, judge, random }) { // once per game: a new hand
+    if (state.phase !== 'play' || judge || state.entries.some((e) => e.by === player)) return 'Not now.';
+    if (state.swapped.includes(player)) return 'You can do this only once per game.';
+    state.swapped.push(player);
+    state.trash.push(...state.hands[player].splice(0));
+    deal(state, player, random);
+    return null;
+  },
+  win(state, { i }, { judge }) {
+    if (state.phase !== 'judge' || !judge) return 'Not now.';
+    const entry = state.entries[i];
+    if (!entry) return 'Pick a card.';
+    state.winner = i;
+    if (entry.by in state.points) state.points[entry.by] += 1; // they may have left
+    state.phase = 'show';
+    return null;
+  },
+  next(state, action, { random }) {
+    if (state.phase !== 'show') return 'Not now.';
+    state.trash.push(...state.entries.flatMap((e) => e.cards));
+    if (Object.values(state.points).some((n) => n >= state.goal)) {
+      state.phase = 'over';
+      return null;
+    }
+    state.judge = state.players[(state.players.indexOf(state.judge) + 1) % state.players.length];
+    newRound(state, random);
+    return null;
+  },
+};
+
 export function act(state, player, action, random = Math.random) {
   if (!state.players.includes(player)) return 'You can join the next game.';
-  const judge = player === state.judge;
-  switch (action.t) {
-    case 'hand': {
-      const { cards } = action;
-      if (state.phase !== 'play' || judge) return 'Not now.';
-      if (state.entries.some((e) => e.by === player)) return 'You already played.';
-      const hand = state.hands[player];
-      if (!Array.isArray(cards) || cards.length !== state.prompt.pick || new Set(cards).size !== cards.length
-        || cards.some((c) => !hand.includes(c))) return `Pick ${state.prompt.pick === 1 ? 'one card' : cardsText(state)}.`;
-      state.hands[player] = hand.filter((c) => !cards.includes(c));
-      state.entries.push({ by: player, cards });
-      checkEntries(state, random);
-      return null;
-    }
-    case 'swap': // once per game: a new hand
-      if (state.phase !== 'play' || judge || state.entries.some((e) => e.by === player)) return 'Not now.';
-      if (state.swapped.includes(player)) return 'You can do this only once per game.';
-      state.swapped.push(player);
-      state.trash.push(...state.hands[player].splice(0));
-      deal(state, player, random);
-      return null;
-    case 'win': {
-      if (state.phase !== 'judge' || !judge) return 'Not now.';
-      const entry = state.entries[action.i];
-      if (!entry) return 'Pick a card.';
-      state.winner = action.i;
-      if (entry.by in state.points) state.points[entry.by] += 1; // they may have left
-      state.phase = 'show';
-      return null;
-    }
-    case 'next': {
-      if (state.phase !== 'show') return 'Not now.';
-      state.trash.push(...state.entries.flatMap((e) => e.cards));
-      if (Object.values(state.points).some((n) => n >= state.goal)) {
-        state.phase = 'over';
-        return null;
-      }
-      state.judge = state.players[(state.players.indexOf(state.judge) + 1) % state.players.length];
-      newRound(state, random);
-      return null;
-    }
-    default:
-      return 'Unknown action.';
-  }
+  if (!Object.hasOwn(ACTIONS, action.t)) return 'Unknown action.';
+  return ACTIONS[action.t](state, action, { player, judge: player === state.judge, random });
 }
 
 export function viewFor(state, player) {

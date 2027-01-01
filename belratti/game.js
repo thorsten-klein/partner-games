@@ -179,75 +179,119 @@ function placedCount(game, id) {
   return ` ${game.placed[id]}`;
 }
 
-function render({ me, players, game }, local) {
-  const { phase, hand, count } = game;
+const send = (action, label, look = '', off = false) => html`<button class="${look}" ${off ? 'disabled' : ''} data-send="${json(action)}">${label}</button>`;
+
+// What this player sees and can do now.
+function seatOf({ me, players, game }, local) {
+  const { phase } = game;
   const role = game.roles[me];
-  const total = Object.values(game.placed).reduce((a, b) => a + b, 0);
   const asker = game.master ? 'painter' : 'director';
-  const active = role === { ask: asker, judge: 'director', paint: 'painter' }[phase];
   const can = (name) => JOKERS[name].for === role && JOKERS[name].phase === phase && !game.used.includes(name);
-  const playing = local.joker && can(local.joker) ? local.joker : null;
-  const send = (action, label, look = '', off = false) => html`<button class="${look}" ${off ? 'disabled' : ''} data-send="${json(action)}">${label}</button>`;
+  return {
+    me, players, game, local, phase, role, asker, can,
+    active: role === { ask: asker, judge: 'director', paint: 'painter' }[phase],
+    playing: local.joker && can(local.joker) ? local.joker : null,
+  };
+}
 
-  const themes = html`<div class="be-themes">${game.themes.map((card, i) => themeHtml(i, card))}</div>`;
+function jokersHtml({ game, playing, can }) {
+  return html`<p class="hint center">Jokers. Each one works once.</p><div class="be-jokers">${Object.entries(JOKERS).map(([name, j]) => jokerButton(game, name, playing, can, j))}</div>`;
+}
 
-  const jokers = html`<p class="hint center">Jokers. Each one works once.</p><div class="be-jokers">${Object.entries(JOKERS).map(([name, j]) => jokerButton(game, name, playing, can, j))}</div>`;
-  const jokerBox = playing && html`<div class="be-play"><p class="center"><b>${JOKERS[playing].icon} ${JOKERS[playing].name}:</b> ${JOKERS[playing].text}</p>
-    <div class="cta">${jokerPanel(playing, send, count)}</div></div>`;
+function jokerBox({ game, playing }) {
+  return html`<div class="be-play"><p class="center"><b>${JOKERS[playing].icon} ${JOKERS[playing].name}:</b> ${JOKERS[playing].text}</p>
+    <div class="cta">${jokerPanel(playing, send, game.count)}</div></div>`;
+}
 
-  let task = '';
-  let table = '';
-  if (phase === 'over') {
-    task = html`<div class="sheet center"><p class="result ${game.team >= game.goal ? 'good' : 'bad'}">${game.team >= game.goal ? 'You beat Belratti!' : 'Belratti wins.'}</p>${!game.master && teamResult(game)}</div>`;
-  } else if (phase === 'ask') {
-    task = askPanel(role, asker, game, send);
-  } else if (phase === 'paint') {
-    const swapping = game.swapping.includes(me);
-    const picked = hand?.includes(local.card) ? local.card : null;
-    const drop = hand?.filter((c) => local[`x${c}`]) ?? [];
-    if (role !== 'painter') task = html`<p class="center">The painters look for <b>${count}</b> pictures. ${total} of ${count} are ready.</p>`;
-    else if (swapping) {
-      task = html`<p class="center"><b>Tap all cards that you want to swap.</b></p><div class="cta">${send({ t: 'swap', cards: drop }, drop.length ? swapText(drop) : 'Keep all', 'primary')}</div>`;
-    } else if (game.swapping.length) task = html`<p class="center">The other painters swap cards.</p>`;
-    else {
-      task = html`<p class="center"><b>The museum wants ${count} pictures.</b> ${total} of ${count} are ready.</p>
-        ${placePanel(picked, send, total, count)}
+function overTask({ game }) {
+  const won = game.team >= game.goal;
+  return html`<div class="sheet center"><p class="result ${won ? 'good' : 'bad'}">${won ? 'You beat Belratti!' : 'Belratti wins.'}</p>${!game.master && teamResult(game)}</div>`;
+}
+
+const pickedCard = ({ game, local }) => (game.hand?.includes(local.card) ? local.card : null);
+
+function paintTask(seat) {
+  const { me, game, local, role } = seat;
+  const { count } = game;
+  const total = Object.values(game.placed).reduce((a, b) => a + b, 0);
+  if (role !== 'painter') return html`<p class="center">The painters look for <b>${count}</b> pictures. ${total} of ${count} are ready.</p>`;
+  if (game.swapping.includes(me)) {
+    const drop = game.hand.filter((c) => local[`x${c}`]);
+    return html`<p class="center"><b>Tap all cards that you want to swap.</b></p><div class="cta">${send({ t: 'swap', cards: drop }, drop.length ? swapText(drop) : 'Keep all', 'primary')}</div>`;
+  }
+  if (game.swapping.length) return html`<p class="center">The other painters swap cards.</p>`;
+  return html`<p class="center"><b>The museum wants ${count} pictures.</b> ${total} of ${count} are ready.</p>
+        ${placePanel(pickedCard(seat), send, total, count)}
         ${game.mine.length > 0 && html`<p class="hint center">Your pictures. Tap one to take it back.</p><div class="be-mine">${game.mine.map((p) => ownCard(p))}</div>`}
         ${total === count && giveButton(send)}`;
-    }
-    if (role === 'painter' && !(game.swapping.length && !swapping)) {
-      table = html`<div class="be-hand">${hand.map((card) => handCard(card, picked, swapping, local))}</div>`;
-    }
-  } else {
-    const show = phase === 'show';
-    const judge = role === 'director' && !show;
-    const taken = game.choice.filter((c) => c !== null).length;
-    table = html`<div class="be-table">${game.table.map((p, i) => {
-      const to = game.choice[i];
-      const ok = show && to !== null && to === p.theme;
-      const mark = answerMark(show, p, players);
-      return html`<div class="be-picture ${to === null ? 'out' : toClass(to)} ${answerClass(show, ok, to)}">
-        ${playing === 'query' && p.answer === undefined ? html`<button class="be-card target" data-send="${json({ t: 'joker', name: 'query', i })}">${painting(p.card)}</button>` : html`<div class="be-card">${painting(p.card)}</div>`}
-        ${mark && html`<small>${mark}</small>`}
-        <div class="be-choose">${[[0, 'A'], [1, 'B'], [null, ':cross:']].map(([value, label]) => answerButton(to, value, judge, label, i))}</div></div>`;
-    })}</div>`;
-    if (show) {
-      const { good, fakes, back } = game.result;
-      task = html`<p class="center"><b class="${good === count ? 'good' : ''}">${good} of ${count} pictures are right.</b> ${fakes ? fakesNews(fakes) : 'No fakes!'}</p>
+}
+
+function paintTable(seat) {
+  const { me, game, local, role } = seat;
+  const swapping = game.swapping.includes(me);
+  if (role !== 'painter' || (game.swapping.length && !swapping)) return '';
+  return html`<div class="be-hand">${game.hand.map((card) => handCard(card, pickedCard(seat), swapping, local))}</div>`;
+}
+
+function showTask({ game, role }) {
+  const { good, fakes, back } = game.result;
+  return html`<p class="center"><b class="${good === game.count ? 'good' : ''}">${good} of ${game.count} pictures are right.</b> ${fakes ? fakesNews(fakes) : 'No fakes!'}</p>
         ${back.map((name) => html`<p class="center good">A joker comes back: ${JOKERS[name].icon} ${JOKERS[name].name}</p>`)}
         ${role && nextButton(send, game)}`;
-    } else if (judge) {
-      task = html`<p class="center"><b>Which ${count} pictures are real?</b> And to which theme? Talk about it.</p>
-        <div class="cta">${send({ t: 'decide' }, taken === count ? 'Hang them up' : takenText(taken, count), 'primary', taken !== count)}</div>`;
-    } else task = html`<p class="center">${role === 'painter' ? 'The directors decide. Keep a straight face!' : 'The directors decide.'}</p>`;
-  }
+}
 
+function judgeTask({ game, role }) {
+  if (role !== 'director') return html`<p class="center">${role === 'painter' ? 'The directors decide. Keep a straight face!' : 'The directors decide.'}</p>`;
+  const taken = game.choice.filter((c) => c !== null).length;
+  return html`<p class="center"><b>Which ${game.count} pictures are real?</b> And to which theme? Talk about it.</p>
+        <div class="cta">${send({ t: 'decide' }, taken === game.count ? 'Hang them up' : takenText(taken, game.count), 'primary', taken !== game.count)}</div>`;
+}
+
+// One picture on the table of the museum.
+function pictureHtml({ game, players, phase, role, playing }, p, i) {
+  const show = phase === 'show';
+  const to = game.choice[i];
+  const ok = show && to !== null && to === p.theme;
+  const mark = answerMark(show, p, players);
+  const asked = playing === 'query' && p.answer === undefined;
+  return html`<div class="be-picture ${to === null ? 'out' : toClass(to)} ${answerClass(show, ok, to)}">
+        ${asked ? html`<button class="be-card target" data-send="${json({ t: 'joker', name: 'query', i })}">${painting(p.card)}</button>` : html`<div class="be-card">${painting(p.card)}</div>`}
+        ${mark && html`<small>${mark}</small>`}
+        <div class="be-choose">${[[0, 'A'], [1, 'B'], [null, ':cross:']].map(([value, label]) => answerButton(to, value, role === 'director' && !show, label, i))}</div></div>`;
+}
+
+const museumTable = (seat) => html`<div class="be-table">${seat.game.table.map((p, i) => pictureHtml(seat, p, i))}</div>`;
+
+// For each part of a round: what to do, and what lies on the table.
+const PARTS = {
+  over: { task: overTask },
+  ask: { task: ({ role, asker, game }) => askPanel(role, asker, game, send) },
+  paint: { task: paintTask, table: paintTable },
+  judge: { task: judgeTask, table: museumTable },
+  show: { task: showTask, table: museumTable },
+};
+
+function playerNote({ game, phase }, id) {
+  return html`${game.roles[id] === 'painter' ? ':palette: Painter' : ':bank: Museum'}${phase === 'paint' && game.placed[id] ? placedCount(game, id) : ''}`;
+}
+
+function ownPart(seat) {
+  const { game, phase, role, active, playing } = seat;
+  const task = PARTS[phase].task(seat);
+  const themes = html`<div class="be-themes">${game.themes.map((card, i) => themeHtml(i, card))}</div>`;
+  const all = html`${themes}<div class="sheet ${active ? 'my-turn' : ''}">${task}${playing && jokerBox(seat)}</div>${jokersHtml(seat)}`;
+  return html`<div class="own side-bar ${phase === 'judge' && role === 'director' ? 'judging' : ''}">${phase === 'over' ? task : all}</div>`;
+}
+
+function render(view, local) {
+  const seat = seatOf(view, local);
+  const { players, game, phase } = seat;
   return html`<div class="felt wide-felt">
     <div class="stats">${stat('Round', game.round)}${stat('Points', `${game.team} of ${game.goal}`)}${dots('Belratti', Math.min(game.belratti, game.limit), game.limit, '#e5484d')}
       ${phase !== 'over' && steps(['Number', 'Paint', 'Real or fake?', 'Result'], ['ask', 'paint', 'judge', 'show'].indexOf(phase))}</div>
-    <div class="own side-bar ${phase === 'judge' && role === 'director' ? 'judging' : ''}">${phase !== 'over' && html`${themes}<div class="sheet ${active ? 'my-turn' : ''}">${task}${jokerBox}</div>${jokers}`}${phase === 'over' && task}</div>
-    ${table}
-    ${playerRow(players, game.players, { active: (id) => game.roles[id] === activeRole(game), note: (id) => html`${game.roles[id] === 'painter' ? ':palette: Painter' : ':bank: Museum'}${phase === 'paint' && game.placed[id] ? placedCount(game, id) : ''}` })}
+    ${ownPart(seat)}
+    ${PARTS[phase].table?.(seat)}
+    ${playerRow(players, game.players, { active: (id) => game.roles[id] === activeRole(game), note: (id) => playerNote(seat, id) })}
   </div>`;
 }
 

@@ -94,25 +94,28 @@ export function createZoom({ stage, table, buttons, pictures }) {
   const showFit = () => { buttons.fit.hidden = own === 1 && pics === 1; };
 
   const byWidth = () => BY_WIDTH.has(game);
+  function growCards(size) {
+    table.style.setProperty('--pics', size * grown);
+    // Rows with a fixed number of cards: fewer in a row, and each one gets bigger by that.
+    for (const n of [3, 4, 5]) {
+      const inRow = size > 1 ? Math.max(1, Math.floor(n / size + 0.01)) : n;
+      table.style.setProperty(`--in${n}`, inRow);
+      table.style.setProperty(`--grow${n}`, size > 1 ? n / inRow : size);
+    }
+    table.classList.add('cards-zoom');
+  }
+  function growGroups(size) {
+    // Each group grows from the size that it has without this. So the first click never makes it smaller.
+    for (const [name, group] of Object.entries(GROUPS)) {
+      const widths = [...table.querySelectorAll(group)].map((node) => Number.parseFloat(getComputedStyle(node).width) || 0);
+      if (widths.length) table.style.setProperty(`--w-${name}`, `${Math.max(...widths) * size}px`);
+    }
+    table.classList.add('pics');
+  }
   function drawPictures(size) {
     table.classList.remove('pics', 'cards-zoom');
-    if (size * grown !== 1 && !byWidth()) {
-      table.style.setProperty('--pics', size * grown);
-      // Rows with a fixed number of cards: fewer in a row, and each one gets bigger by that.
-      for (const n of [3, 4, 5]) {
-        const inRow = size > 1 ? Math.max(1, Math.floor(n / size + 0.01)) : n;
-        table.style.setProperty(`--in${n}`, inRow);
-        table.style.setProperty(`--grow${n}`, size > 1 ? n / inRow : size);
-      }
-      table.classList.add('cards-zoom');
-    } else if (size !== 1) {
-      // Each group grows from the size that it has without this. So the first click never makes it smaller.
-      for (const [name, pictures] of Object.entries(GROUPS)) {
-        const widths = [...table.querySelectorAll(pictures)].map((node) => Number.parseFloat(getComputedStyle(node).width) || 0);
-        if (widths.length) table.style.setProperty(`--w-${name}`, `${Math.max(...widths) * size}px`);
-      }
-      table.classList.add('pics');
-    }
+    if (size * grown !== 1 && !byWidth()) growCards(size);
+    else if (size !== 1) growGroups(size);
     pictures.bigger.disabled = size >= PICTURE_LIMITS[1];
     pictures.smaller.disabled = size <= PICTURE_LIMITS[0];
   }

@@ -734,7 +734,9 @@ test('the picture window zooms with buttons, two fingers and the wheel', async (
   const viewer = host.locator('dialog.viewer');
   const frame = viewer.locator('.viewer-frame');
   const wide = async () => (await frame.boundingBox()).width;
-  await expect.poll(wide).toBeGreaterThan(100); // the picture is loaded
+  // Until the picture is loaded, the window does not know its shape.
+  await expect.poll(() => frame.locator('img').evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
+  await expect.poll(wide).toBeGreaterThan(100);
   const normal = await wide();
   const [smaller, bigger] = [0, 1].map((i) => viewer.locator('.viewer-zoom button').nth(i));
   await expect(smaller).toBeDisabled();

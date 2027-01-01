@@ -76,7 +76,7 @@ function earthArt(card) {
 
 // `skin` is the folder with the pictures. `turn` keeps the symbols upright.
 function face(card, skin, turn = 0) {
-  if (!card.exits) return '';
+  if (!card.exits) return raw('');
   const path = tunnel(card.exits);
   const big = ['super', 'lover'].includes(card.kind);
   const own = card.kind === 'lover' ? 'bandido' : skin;
@@ -217,91 +217,126 @@ function eventHtml(n, players) {
   return html`${n[0] === 'place' ? objectHtml(n) : newsText(n, players)} `;
 }
 
-function render({ me, players, game }, local) {
-  const skin = game.mode === 'bandido' ? 'bandido' : 'bandida';
-  const { table } = game;
+const send = (label, action, main = 'primary') => html`<button class="${main}" data-send="${json(action)}">${label}</button>`;
+
+// What this player sees and can do now.
+function seatOf({ me, players, game }, local) {
+  const { table, phase } = game;
   const over = isOver(game);
   const turn = game.order[game.turn];
-  const mine = !over && turn === me && game.phase !== 'discard';
-  const placing = mine && game.phase === 'play';
-  const clearing = mine && game.phase === 'map';
-  const dropping = game.phase === 'discard' && game.order.includes(me) && !game.dropped[me];
-  const map = mapOf(table);
+  const mine = !over && turn === me && phase !== 'discard';
+  const clearing = mine && phase === 'map';
+  return {
+    me, players, game, local, table, over, turn, mine, clearing,
+    skin: game.mode === 'bandido' ? 'bandido' : 'bandida',
+    placing: mine && phase === 'play',
+    dropping: phase === 'discard' && game.order.includes(me) && !game.dropped[me],
+    map: mapOf(table),
+    gone: clearing ? table.filter((c) => local[`c${c.id}`]) : [],
+  };
+}
 
-  // ---- The card that the player wants to place ----
+// The card that the player wants to place, and where it fits.
+function planOf({ game, table, local, placing, map }) {
   const held = placing ? game.hand.find((c) => c.id === local.card) : null;
   const card = held && (held.kind === 'lover' ? { ...held, exits: SUPER[local.side ?? 5] } : held);
   const cells = [...new Map(exitsOf(table, map).map((e) => [key(e.x, e.y), e])).values()];
   const ways = card ? new Map(cells.map((e) => [key(e.x, e.y), placesFor(card, table, e, map)])) : new Map();
   const choices = card && local.cell ? ways.get(local.cell) ?? [] : [];
   const place = choices.length ? choices[(local.n ?? 0) % choices.length] : null;
-  const fitting = placing && canPlace(game, game.hand);
+  return { card, cells, ways, choices, place };
+}
 
-  // ---- The table ----
+const middleOf = (c) => { const [[ax, ay], [bx, by]] = cellsOf(c); return [(ax + bx + 1) / 2, (ay + by + 1) / 2]; };
+
+// The part of the endless table that is shown.
+function frameOf(table, { card, cells, place }) {
   const shown = [...table, ...(place ? [{ ...card, ...place }] : [])].flatMap(cellsOf).concat(cells.map((e) => [e.x, e.y]));
   const xs = shown.map(([x]) => x);
   const ys = shown.map(([, y]) => y);
   const [left, top] = [Math.min(...xs) - 1, Math.min(...ys) - 1];
-  const [cols, rows] = [Math.max(...xs) - left + 2, Math.max(...ys) - top + 2];
+  return { left, top, cols: Math.max(...xs) - left + 2, rows: Math.max(...ys) - top + 2 };
+}
+
+function tableHtml(seat, plan) {
+  const { game, table, local, over, clearing, skin, gone } = seat;
+  const { card, cells, ways, place } = plan;
+  const { left, top, cols, rows } = frameOf(table, plan);
   const spot = (x, y, w) => `left:${((x - left) / cols) * 100}%;top:${((y - top) / rows) * 100}%;width:${(w / cols) * 100}%`;
-  const middle = (c) => { const [[ax, ay], [bx, by]] = cellsOf(c); return [(ax + bx + 1) / 2, (ay + by + 1) / 2]; };
-  const gone = clearing ? table.filter((c) => local[`c${c.id}`]) : [];
   const lay = (c, extra = '') => {
-    const inner = face(c, skin, c.turn);
-    const style = raw(`${spot(...middle(c), 2)};--turn:${c.turn * 90}deg`);
+    const style = raw(`${spot(...middleOf(c), 2)};--turn:${c.turn * 90}deg`);
     const can = clearing && !['super', 'ladder', 'lover'].includes(c.kind);
-    return cardHtml(can, extra, gone, c, style, inner, game);
+    return cardHtml(can, extra, gone, c, style, face(c, skin, c.turn), game);
   };
   const exit = (e) => {
     const k = key(e.x, e.y);
-    const n = ways.get(k)?.length ?? 0;
-    const now = local.cell === k;
-    const style = raw(spot(e.x + 0.5, e.y + 0.5, 1));
-    return exitHtml(n, now, style, k, local, card);
+    return exitHtml(ways.get(k)?.length ?? 0, local.cell === k, raw(spot(e.x + 0.5, e.y + 0.5, 1)), k, local, card);
   };
   const newest = table.find((c) => c.id === game.last);
-  const size = { cols, rows, left, top, id: newest ? newest.id : null, last: newest ? middle(newest) : null };
-  const board = html`<div class="board-box bd-box"><div class="bd-board" style="${raw(boardSize(cols, rows))}" data-size="${json(size)}">
+  const size = { cols, rows, left, top, id: newest ? newest.id : null, last: newest ? middleOf(newest) : null };
+  return html`<div class="board-box bd-box"><div class="bd-board" style="${raw(boardSize(cols, rows))}" data-size="${json(size)}">
     ${table.map((c) => lay(c))}${!over && cells.map(exit)}${place && lay({ ...card, ...place }, 'ghost')}</div></div>`;
+}
 
-  // ---- The own part ----
-  const handCard = (c) => {
-    const picked = card?.id === c.id || (dropping && local.drop === c.id);
-    const can = placing ? placesFor(c, table, null, map).length > 0 || c.kind === 'lover' : dropping && !['ladder', 'lover'].includes(c.kind);
-    return html`<button class="bd-hand ${picked ? 'chosen' : ''} ${placing && !can ? 'dull' : ''}" ${can ? '' : 'disabled'} data-put="${json(dropping ? { drop: c.id } : { card: picked ? null : c.id, cell: null, n: 0, side: null })}" aria-label="${nameIt(c)}">${face(c, skin)}
+function canTake({ table, placing, dropping, map }, c) {
+  if (placing) return placesFor(c, table, null, map).length > 0 || c.kind === 'lover';
+  return dropping && !['ladder', 'lover'].includes(c.kind);
+}
+
+function handCard(seat, card, c) {
+  const { placing, dropping, local, skin } = seat;
+  const picked = card?.id === c.id || (dropping && local.drop === c.id);
+  const can = canTake(seat, c);
+  return html`<button class="bd-hand ${picked ? 'chosen' : ''} ${placing && !can ? 'dull' : ''}" ${can ? '' : 'disabled'} data-put="${json(dropping ? { drop: c.id } : { card: picked ? null : c.id, cell: null, n: 0, side: null })}" aria-label="${nameIt(c)}">${face(c, skin)}
       ${OBJECTS[c.kind] && objectNote(c)}</button>`;
-  };
-  const send = (label, action, main = 'primary') => html`<button class="${main}" data-send="${json(action)}">${label}</button>`;
-  const need = clearing ? mostAway(table) : 0;
-  let bar;
-  if (over) bar = html`<p class="result center ${game.won ? 'good' : 'bad'}">${game.won ? WINS[game.reason] : 'You lose together.'}</p>${!game.won && lostReason(game)}`;
-  else if (!game.order.includes(me)) bar = html`<p class="center">You are watching.</p>`;
-  else if (dropping) bar = html`<p class="center"><b>Alarm!</b> Throw one card away.</p>${local.drop && dropButton(send, local)}`;
-  else if (game.phase === 'discard') bar = html`<p class="center">Waiting for the others.</p>`;
-  else if (clearing) {
-    const fine = gone.length === need && joined(table.filter((c) => !gone.includes(c)));
-    bar = html`<p class="center"><b>Map:</b> ${need === 1 ? 'Tap 1 card on the table to take it away.' : takeText(need)}</p>
+}
+
+function clearBar({ table, gone }) {
+  const need = mostAway(table);
+  const fine = gone.length === need && joined(table.filter((c) => !gone.includes(c)));
+  return html`<p class="center"><b>Map:</b> ${need === 1 ? 'Tap 1 card on the table to take it away.' : takeText(need)}</p>
       ${gone.length === need && !fine && joinNote()}${fine && takeButton(send, gone)}`;
-  } else if (!mine) bar = html`<p class="center">${playsText(players, turn)}</p>`;
-  else if (!fitting) bar = html`<p class="center">None of your cards fits.</p><div class="cta">${send('Take new cards', { t: 'swap' })}</div>`;
-  else {
-    const why = placeHint(game, card, place);
-    bar = html`${why && hintRow(why)}
+}
+
+function placeBar({ game, local }, { card, place, choices }) {
+  const why = placeHint(game, card, place);
+  return html`${why && hintRow(why)}
       ${card?.kind === 'lover' && !place && html`<div class="cta">${[5, 6].map((n) => exitChoice(n, card))}</div>`}
       ${card && OBJECTS[card.kind] && html`<p class="hint center">${OBJECTS[card.kind][1]}</p>`}
       ${place && placeButtons(choices, local, send, card, place)}`;
-  }
-  const open = openExits(game).length;
+}
+
+// What to do now.
+function barHtml(seat, plan) {
+  const { me, players, game, local, over, turn, mine, clearing, dropping } = seat;
+  if (over) return html`<p class="result center ${game.won ? 'good' : 'bad'}">${game.won ? WINS[game.reason] : 'You lose together.'}</p>${!game.won && lostReason(game)}`;
+  if (!game.order.includes(me)) return html`<p class="center">You are watching.</p>`;
+  if (dropping) return html`<p class="center"><b>Alarm!</b> Throw one card away.</p>${local.drop && dropButton(send, local)}`;
+  if (game.phase === 'discard') return html`<p class="center">Waiting for the others.</p>`;
+  if (clearing) return clearBar(seat);
+  if (!mine) return html`<p class="center">${playsText(players, turn)}</p>`;
+  if (!canPlace(game, game.hand)) return html`<p class="center">None of your cards fits.</p><div class="cta">${send('Take new cards', { t: 'swap' })}</div>`;
+  return placeBar(seat, plan);
+}
+
+function zoomButton([name, label, icon]) {
+  return html`<button type="button" data-board="${name}" aria-label="${label}" title="${label}">${raw(iconSvg(icon))}</button>`;
+}
+
+function render(view, local) {
+  const seat = seatOf(view, local);
+  const { players, game, over, mine, dropping } = seat;
+  const plan = planOf(seat);
   // The open exits are at the top already. So only special events are told here.
   const events = over ? [] : game.news.filter(([kind, , card]) => kind !== 'place' || OBJECTS[card]);
-  return html`<div class="felt wide-felt bd-table ${skin}">
-    <div class="stats">${stat('Open exits', open)}${stat('Cards left', game.deck)}
-      <span class="bd-zoom" role="group" aria-label="Size of the board">${[['in', 'Bigger board', 'plus'], ['out', 'Smaller board', 'minus'], ['fit', 'Show the whole board', 'small']].map(([name, label, icon]) => html`<button type="button" data-board="${name}" aria-label="${label}" title="${label}">${raw(iconSvg(icon))}</button>`)}</span></div>
+  return html`<div class="felt wide-felt bd-table ${seat.skin}">
+    <div class="stats">${stat('Open exits', openExits(game).length)}${stat('Cards left', game.deck)}
+      <span class="bd-zoom" role="group" aria-label="Size of the board">${[['in', 'Bigger board', 'plus'], ['out', 'Smaller board', 'minus'], ['fit', 'Show the whole board', 'small']].map(zoomButton)}</span></div>
     ${game.mode !== 'bandido' && !over && html`<p class="hint center">${GOALS[game.mode]}</p>`}
     ${game.quiet && !over && html`<p class="news center">${OBJECTS.bottle[1]}</p>`}
-    ${board}
+    ${tableHtml(seat, plan)}
     ${events.length > 0 && html`<p class="news center">${events.map((n) => eventHtml(n, players))}</p>`}
-    <div class="sheet dock own ${mine || dropping ? 'my-turn' : ''}">${bar}${game.hand.length > 0 && !over && html`<div class="bd-cards">${game.hand.map(handCard)}</div>`}</div>
+    <div class="sheet dock own ${mine || dropping ? 'my-turn' : ''}">${barHtml(seat, plan)}${game.hand.length > 0 && !over && html`<div class="bd-cards">${game.hand.map((c) => handCard(seat, plan.card, c))}</div>`}</div>
   </div>`;
 }
 

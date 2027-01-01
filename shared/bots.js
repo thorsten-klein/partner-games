@@ -21,30 +21,39 @@ export function createBots({ seats, viewOf, nameOf, move, talk, pause = () => PA
   let bot = null; // code of the current game
   let quick = false; // the last move was only a small one
 
+  function ask(id) {
+    memories[id] ??= {};
+    try {
+      return bot.think(viewOf(id), id, { memory: memories[id], random: Math.random, nameOf, lang, now: Date.now(), bots: seats() });
+    } catch (error) {
+      console.error('Computer player failed', error);
+      return null;
+    }
+  }
+
+  // Says and does what the player wants. Returns whether it made a move.
+  function follow(id, { say, action, quick: small }) {
+    if (!action) {
+      if (say) talk(id, say);
+      return false;
+    }
+    quick = Boolean(small);
+    const error = move(id, action); // a good move calls wake() again
+    if (error) console.error('Computer player made a wrong move', action, error);
+    else if (say) talk(id, say);
+    return !error;
+  }
+
   // One move at a time, so people can follow.
   function step() {
     timer = 0;
     let wait = Infinity;
     const early = (id) => Number(Boolean(bot.early?.(viewOf(id), id)));
     for (const id of shuffle(seats(), Math.random).sort((a, b) => early(b) - early(a))) {
-      memories[id] ??= {};
-      let idea = null;
-      try {
-        idea = bot.think(viewOf(id), id, { memory: memories[id], random: Math.random, nameOf, lang, now: Date.now(), bots: seats() });
-      } catch (error) {
-        console.error('Computer player failed', error);
-      }
-      if (idea?.wait) wait = Math.min(wait, idea.wait);
+      const idea = ask(id);
       if (!idea) continue;
-      if (idea.say && !idea.action) talk(id, idea.say);
-      if (!idea.action) continue;
-      quick = Boolean(idea.quick);
-      const error = move(id, idea.action); // a good move calls wake() again
-      if (!error) {
-        if (idea.say) talk(id, idea.say);
-        return;
-      }
-      console.error('Computer player made a wrong move', idea.action, error);
+      if (idea.wait) wait = Math.min(wait, idea.wait);
+      if (follow(id, idea)) return;
     }
     if (wait < Infinity) timer = setTimeout(step, wait);
   }

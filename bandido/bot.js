@@ -50,43 +50,51 @@ function tunnelWords(view, best, before, random) {
   return null;
 }
 
-export function think(view, me, { random = Math.random } = {}) {
-  if (view.phase === 'over' || !view.order.includes(me)) return null;
-  if (view.phase === 'discard') {
-    if (view.dropped[me]) return null;
-    const card = [...view.hand].filter((c) => !['ladder', 'lover'].includes(c.kind)).sort((a, b) => b.exits.length - a.exits.length)[0];
-    return card ? { action: { t: 'drop', card: card.id } } : null;
+function drop(view, me) {
+  if (view.dropped[me]) return null;
+  const card = [...view.hand].filter((c) => !['ladder', 'lover'].includes(c.kind)).sort((a, b) => b.exits.length - a.exits.length)[0];
+  return card ? { action: { t: 'drop', card: card.id } } : null;
+}
+
+// Takes away the cards with the most open exits.
+function takeAway(view, random) {
+  let { table } = view;
+  const cards = [];
+  for (let i = mostAway(view.table); i > 0; i--) {
+    const best = table.filter((c) => !['super', 'ladder', 'lover'].includes(c.kind)).map((c) => ({ c, rest: table.filter((x) => x !== c) }))
+      .filter(({ rest }) => joined(rest)).map((m) => ({ ...m, value: rate(m.rest) + random() * 0.01 })).sort((a, b) => a.value - b.value)[0];
+    if (!best) break;
+    cards.push(best.c.id);
+    table = best.rest;
   }
-  if (view.order[view.turn] !== me) return null;
-  if (view.phase === 'map') {
-    // Take away the cards with the most open exits.
-    let table = view.table;
-    const cards = [];
-    for (let i = mostAway(view.table); i > 0; i--) {
-      const best = table.filter((c) => !['super', 'ladder', 'lover'].includes(c.kind)).map((c) => ({ c, rest: table.filter((x) => x !== c) }))
-        .filter(({ rest }) => joined(rest)).map((m) => ({ ...m, value: rate(m.rest) + random() * 0.01 })).sort((a, b) => a.value - b.value)[0];
-      if (!best) break;
-      cards.push(best.c.id);
-      table = best.rest;
-    }
-    return { action: { t: 'take', cards } };
-  }
-  if (!canPlace(view, view.hand)) return { action: { t: 'swap' }, say: ['None of my cards fits.'] };
+  return { action: { t: 'take', cards } };
+}
+
+// All cards of the hand, as they can lie. The lover has two sides.
+const shownCards = (hand) => hand.flatMap((card) => (card.kind === 'lover' ? [5, 6].map((side) => ({ card, side, shown: { ...card, exits: SUPER[side] } }))
+  : [{ card, side: null, shown: card }]));
+
+function bestPlace(view, random) {
   const map = mapOf(view.table);
   let best = null;
-  for (const card of view.hand) {
-    const sides = card.kind === 'lover' ? [5, 6] : [null];
-    for (const side of sides) {
-      const shown = side ? { ...card, exits: SUPER[side] } : card;
-      for (const place of placesFor(shown, view.table, null, map)) {
-        const table = [...view.table, { ...shown, ...place }];
-        const value = valueOf(view, table, shown) + random() * 0.5;
-        if (!best || value < best.value) best = { value, card, place, side, open: exitsOf(table).length };
-      }
+  for (const { card, side, shown } of shownCards(view.hand)) {
+    for (const place of placesFor(shown, view.table, null, map)) {
+      const table = [...view.table, { ...shown, ...place }];
+      const value = valueOf(view, table, shown) + random() * 0.5;
+      if (!best || value < best.value) best = { value, card, place, side, open: exitsOf(table).length };
     }
   }
-  const before = exitsOf(view.table).length;
-  const say = tunnelWords(view, best, before, random);
+  return best;
+}
+
+export function think(view, me, { random = Math.random } = {}) {
+  if (view.phase === 'over' || !view.order.includes(me)) return null;
+  if (view.phase === 'discard') return drop(view, me);
+  if (view.order[view.turn] !== me) return null;
+  if (view.phase === 'map') return takeAway(view, random);
+  if (!canPlace(view, view.hand)) return { action: { t: 'swap' }, say: ['None of my cards fits.'] };
+  const best = bestPlace(view, random);
+  const say = tunnelWords(view, best, exitsOf(view.table).length, random);
   return { action: { t: 'place', card: best.card.id, ...best.place, ...(best.side ? { side: best.side } : {}) }, say };
 }
 export { cellsOf } from './rules.js';

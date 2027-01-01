@@ -156,6 +156,22 @@ function guideText(isGuide, myKey, game, open, nameOf) {
   return 'Which space fits? Tap it.';
 }
 
+// Who marked which cell: cell -> players
+function marksByCell(game) {
+  const marks = {};
+  for (const [id, key] of Object.entries(game.marks)) {
+    marks[key] ??= [];
+    marks[key].push(id);
+  }
+  return marks;
+}
+
+function newsText(game) {
+  if (game.phase !== 'over') return game.last ? NEWS[game.last.type] : '';
+  const { treasure } = game.found;
+  return game.result.won ? `${WINS[treasure]} Treasures: ${treasure} of ${MODES[game.mode].treasure}.` : LOSSES[game.result.reason];
+}
+
 export function mount(root, { send }) {
   root.innerHTML = translatePage(SCREEN);
   const $ = (id) => root.querySelector(`#${id}`);
@@ -186,6 +202,27 @@ export function mount(root, { send }) {
     $('tracker').replaceChildren(tiles, ...counts);
   }
 
+  function drawTask(game, { isGuide, myKey, open, nameOf }) {
+    const task = $('task');
+    if (game.phase === 'place') {
+      const word = document.createElement('strong');
+      word.className = 'clue-word';
+      word.textContent = game.clue;
+      task.replaceChildren(word, tr(guideText(isGuide, myKey, game, open, nameOf)));
+    } else if (game.phase === 'over') task.textContent = tr('The map is open now.');
+    else task.textContent = tr(isGuide ? 'Send a word that fits the words next to your target.' : `${nameOf(game.guide)} is thinking of a clue.`);
+  }
+
+  function drawButtons(game, { isGuide, placing, myKey, open, isHost }) {
+    const all = guessers(game).length;
+    $('give-clue').hidden = !(isGuide && game.phase === 'clue');
+    $('explore').hidden = !(placing && !isGuide);
+    $('explore').disabled = !myKey || open.length > 0;
+    $('explore').textContent = tr(open.length && !game.decider ? `${all - open.length} of ${all} agree` : 'Explore here');
+    $('decider').hidden = !(placing && isHost && all > 1);
+    $('undo').hidden = !(placing && isGuide);
+  }
+
   function render(isNew) {
     const { me, players, game } = view;
     const nameOf = (id) => players.find((p) => p.id === id)?.name ?? 'Someone';
@@ -201,50 +238,19 @@ export function mount(root, { send }) {
     [...$('steps').children].forEach((node, i) => { node.className = stepClass(i, step); });
     $('goal').hidden = isOver;
     $('goal').textContent = tr(goalText(game));
-    const marks = {};
-    for (const [id, key] of Object.entries(game.marks)) {
-    marks[key] ??= [];
-    marks[key].push(id);
-  }
     drawBoard($('board'), game, {
       players,
       canPick: placing && !isGuide,
       myKey,
-      marks,
+      marks: marksByCell(game),
       isNew,
       onPick: (key) => send({ t: 'mark', key }),
     });
 
-    if (isOver) {
-      $('news').textContent = tr(game.result.won
-        ? `${WINS[game.found.treasure]} Treasures: ${game.found.treasure} of ${MODES[game.mode].treasure}.`
-        : LOSSES[game.result.reason]);
-    } else {
-      $('news').textContent = tr(game.last ? NEWS[game.last.type] : '');
-    }
+    $('news').textContent = tr(newsText(game));
     $('news').className = newsClass(isOver, game);
-
-    const task = $('task');
-    if (placing) {
-      const word = document.createElement('strong');
-      word.className = 'clue-word';
-      word.textContent = game.clue;
-      task.replaceChildren(word, tr(guideText(isGuide, myKey, game, open, nameOf)));
-    } else if (isOver) {
-      task.textContent = tr('The map is open now.');
-    } else {
-      task.textContent = tr(isGuide
-        ? 'Send a word that fits the words next to your target.'
-        : `${nameOf(game.guide)} is thinking of a clue.`);
-    }
-
-    $('give-clue').hidden = !(isGuide && game.phase === 'clue');
-    $('explore').hidden = !(placing && !isGuide);
-    $('explore').disabled = !myKey || open.length > 0;
-    const all = guessers(game).length;
-    $('explore').textContent = tr(open.length && !game.decider ? `${all - open.length} of ${all} agree` : 'Explore here');
-    $('decider').hidden = !(placing && me === HOST && all > 1);
-    $('undo').hidden = !(placing && isGuide);
+    drawTask(game, { isGuide, myKey, open, nameOf });
+    drawButtons(game, { isGuide, placing, myKey, open, isHost: me === HOST });
   }
 
   const showError = (text) => void modal({ title: 'Not possible', body: text });

@@ -80,63 +80,74 @@ function checkVotes(state) {
   state.phase = 'over';
 }
 
+// Solved cases go one step on. Then the next hour starts, or the last vision.
+function endMorning(state) {
+  for (const i of state.right) {
+    const c = state.cases[i];
+    c.step += 1;
+    c.wrong = [];
+    state.trash.push(...c.visions.splice(0));
+  }
+  for (const c of state.cases) Object.assign(c, { guess: null, given: false });
+  state.right = [];
+  if (!active(state).length) state.phase = 'final';
+  else if (state.hour === HOURS) Object.assign(state, { phase: 'over', reason: 'time' });
+  else Object.assign(state, { hour: state.hour + 1, phase: 'night' });
+}
+
+// All moves. They return what is wrong, or null. `one` is the case that the move is for.
+const ACTIONS = {
+  give(state, { cards }, { ghost, one, random }) {
+    if (state.phase !== 'night' || !ghost || !one || one.step > 2 || one.given) return 'Not now.';
+    if (!takeCards(state, cards)) return 'Pick one or more pictures.';
+    one.visions.push(...cards);
+    one.given = true;
+    refill(state, random);
+    return null;
+  },
+  swap(state, action, { ghost, random }) {
+    if (state.phase !== 'night' && state.phase !== 'final') return 'Not now.';
+    if (!ghost || !state.swaps) return 'No new hand left.';
+    state.swaps -= 1;
+    state.trash.push(...state.hand.splice(0));
+    refill(state, random);
+    return null;
+  },
+  guess(state, { card }, { player, one }) {
+    if (state.phase !== 'night' || !one || one.by !== player || one.step > 2) return 'Not now.';
+    if (!one.given) return 'Wait for a picture from the ghost.';
+    if (!state.rows[one.step].includes(card)) return 'Pick a card.';
+    if (wrongOf(one).includes(card)) return 'This card was wrong.';
+    one.guess = card;
+    checkNight(state);
+    return null;
+  },
+  next(state) {
+    if (state.phase !== 'morning') return 'Not now.';
+    endMorning(state);
+    return null;
+  },
+  final(state, { case: index, cards }, { ghost, one }) {
+    if (state.phase !== 'final' || !ghost || !one) return 'Not now.';
+    if (cards?.length !== 3 || !takeCards(state, cards)) return 'Pick three pictures.';
+    state.culprit = { case: index, visions: cards };
+    state.phase = 'vote';
+    return null;
+  },
+  vote(state, { case: index }, { player, ghost, one }) {
+    if (state.phase !== 'vote' || ghost) return 'Not now.';
+    if (!one) return 'Pick a case.';
+    state.votes[player] = index;
+    checkVotes(state);
+    return null;
+  },
+};
+
 export function act(state, player, action, random = Math.random) {
   const ghost = player === state.ghost;
   if (!ghost && !seersOf(state).includes(player)) return 'You can join the next game.';
-  const one = state.cases[action.case];
-  switch (action.t) {
-    case 'give':
-      if (state.phase !== 'night' || !ghost || !one || one.step > 2 || one.given) return 'Not now.';
-      if (!takeCards(state, action.cards)) return 'Pick one or more pictures.';
-      one.visions.push(...action.cards);
-      one.given = true;
-      refill(state, random);
-      return null;
-    case 'swap':
-      if (state.phase !== 'night' && state.phase !== 'final') return 'Not now.';
-      if (!ghost || !state.swaps) return 'No new hand left.';
-      state.swaps -= 1;
-      state.trash.push(...state.hand.splice(0));
-      refill(state, random);
-      return null;
-    case 'guess':
-      if (state.phase !== 'night' || !one || one.by !== player || one.step > 2) return 'Not now.';
-      if (!one.given) return 'Wait for a picture from the ghost.';
-      if (!state.rows[one.step].includes(action.card)) return 'Pick a card.';
-      if (wrongOf(one).includes(action.card)) return 'This card was wrong.';
-      one.guess = action.card;
-      checkNight(state);
-      return null;
-    case 'next': {
-      if (state.phase !== 'morning') return 'Not now.';
-      for (const i of state.right) {
-        const c = state.cases[i];
-        c.step += 1;
-        c.wrong = [];
-        state.trash.push(...c.visions.splice(0));
-      }
-      for (const c of state.cases) Object.assign(c, { guess: null, given: false });
-      state.right = [];
-      if (!active(state).length) state.phase = 'final';
-      else if (state.hour === HOURS) Object.assign(state, { phase: 'over', reason: 'time' });
-      else Object.assign(state, { hour: state.hour + 1, phase: 'night' });
-      return null;
-    }
-    case 'final':
-      if (state.phase !== 'final' || !ghost || !one) return 'Not now.';
-      if (action.cards?.length !== 3 || !takeCards(state, action.cards)) return 'Pick three pictures.';
-      state.culprit = { case: action.case, visions: action.cards };
-      state.phase = 'vote';
-      return null;
-    case 'vote':
-      if (state.phase !== 'vote' || ghost) return 'Not now.';
-      if (!one) return 'Pick a case.';
-      state.votes[player] = action.case;
-      checkVotes(state);
-      return null;
-    default:
-      return 'Unknown action.';
-  }
+  if (!Object.hasOwn(ACTIONS, action.t)) return 'Unknown action.';
+  return ACTIONS[action.t](state, action, { player, ghost, one: state.cases[action.case], random });
 }
 
 export function viewFor(state, player) {

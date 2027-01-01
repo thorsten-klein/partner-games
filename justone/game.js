@@ -98,59 +98,52 @@ function thinkingNote(guesserName) {
   return html`<div class="sheet center"><p>${guesserName} is thinking.</p></div>`;
 }
 
-function render({ me, players, game }) {
-  const { phase } = game;
-  const guesser = me === game.guesser;
-  const inGame = game.players.includes(me);
-  const writer = inGame && !guesser;
-  const guesserName = nameOf(players, game.guesser);
-  const writers = game.players.filter((id) => id !== game.guesser);
+const notes = (list, tap, players) => html`<div class="notes">${list.map((clue, i) => noteButton(clue, tap, i, players))}</div>`;
 
-  const notes = (list, tap) => html`<div class="notes">${list.map((clue, i) => noteButton(clue, tap, i, players))}</div>`;
-
-  let body;
-  if (phase === 'over') {
-    body = html`<div class="sheet center"><p class="result">${game.score} of ${game.cards} points</p><p>${rating((game.score / game.cards) * 13)}</p></div>`;
-  } else if (phase === 'pick') {
-    body = guesser ? html`<div class="sheet center"><p class="result">You guess!</p><p>Pick a number.</p>
+// One screen for each part of a round. `seat` says who looks at it.
+const BODIES = {
+  over: (game) => html`<div class="sheet center"><p class="result">${game.score} of ${game.cards} points</p><p>${rating((game.score / game.cards) * 13)}</p></div>`,
+  pick: (game, { guesser, writer, guesserName }) => (guesser ? html`<div class="sheet center"><p class="result">You guess!</p><p>Pick a number.</p>
         <div class="row center">${[0, 1, 2, 3, 4].map((n) => numberButton(game, n))}</div></div>`
-      : html`<div class="sheet"><p>${guesserName} picks a number.</p>
-        ${writer && wordList(game)}</div>`;
-  } else if (phase === 'write') {
-    const need = cluesEach(game);
-    const mine = game.clues.length;
-    body = html`
+    : html`<div class="sheet"><p>${guesserName} picks a number.</p>
+        ${writer && wordList(game)}</div>`),
+  write: (game, { guesser, writer, players }) => html`
       ${writer && html`<div class="sheet center"><p>The word is</p><p class="big-word">${plain(game.word)}</p>
-        ${game.clues.length > 0 && notes(game.clues, false)}
-        ${writePanel(mine, need, game)}</div>`}
+        ${game.clues.length > 0 && notes(game.clues, false, players)}
+        ${writePanel(game.clues.length, cluesEach(game), game)}</div>`}
       ${guesser && html`<div class="sheet center"><p class="result">No peeking!</p><p>The others are writing.</p></div>`}
-      <div class="row center">${writers.map((id) => writerStat(players, id))}</div>`;
-  } else if (phase === 'compare') {
-    body = guesser ? html`<div class="sheet center"><p class="result">Almost there</p><p>The others compare their clues.</p></div>`
-      : html`<p class="big-word center">${plain(game.word)}</p>${notes(game.clues, writer)}
-        ${writer && compareSheet(guesserName)}`;
-  } else if (phase === 'guess') {
-    body = html`${!guesser && writer && ownWord(game)}
-      ${notes(game.clues, false)}
+      <div class="row center">${game.players.filter((id) => id !== game.guesser).map((id) => writerStat(players, id))}</div>`,
+  compare: (game, { guesser, writer, guesserName, players }) => (guesser ? html`<div class="sheet center"><p class="result">Almost there</p><p>The others compare their clues.</p></div>`
+    : html`<p class="big-word center">${plain(game.word)}</p>${notes(game.clues, writer, players)}
+        ${writer && compareSheet(guesserName)}`),
+  guess: (game, { guesser, writer, guesserName, players }) => html`${writer && ownWord(game)}
+      ${notes(game.clues, false, players)}
       ${guesser && game.removed > 0 && html`<p class="hint center">${game.removed} removed</p>`}
-      ${guesser ? html`<div class="sheet">
-          ${!game.clues.length && html`<p>No clue is left. Better pass.</p>`}
-          <form class="send" data-form="guess">
-          <input id="guess-${game.round}" name="text" aria-label="Your guess" placeholder="Your guess" maxlength="40" autocomplete="off" autocapitalize="words">
-          <button class="primary">Guess</button></form>
-          <div class="cta"><button data-send="${json({ t: 'pass' })}">Pass</button></div></div>`
-      : thinkingNote(guesserName)}`;
-  } else {
-    const text = { right: 'Right!', wrong: 'Not quite.', pass: 'Passed.' }[game.outcome];
-    body = html`<div class="sheet center">
-        <p class="result ${outcomeClass(game)}">${text}</p>
+      ${guesser ? guessSheet(game) : thinkingNote(guesserName)}`,
+  result: (game, { writer, inGame, guesserName, players }) => html`<div class="sheet center">
+        <p class="result ${outcomeClass(game)}">${{ right: 'Right!', wrong: 'Not quite.', pass: 'Passed.' }[game.outcome]}</p>
         <p>The word was</p><p class="big-word">${plain(game.word)}</p>
         ${game.guess && game.outcome !== 'right' && html`<p>${guesserName} said “${game.guess}”.</p>`}
         <div class="cta">
           ${writer && game.outcome === 'wrong' && html`<button data-send="${json({ t: 'accept' })}">Count it as right</button>`}
           ${inGame && html`<button class="primary" data-send="${json({ t: 'next' })}">Next card</button>`}</div>
-      </div>${notes(game.clues, false)}`;
-  }
+      </div>${notes(game.clues, false, players)}`,
+};
+
+function guessSheet(game) {
+  return html`<div class="sheet">
+          ${!game.clues.length && html`<p>No clue is left. Better pass.</p>`}
+          <form class="send" data-form="guess">
+          <input id="guess-${game.round}" name="text" aria-label="Your guess" placeholder="Your guess" maxlength="40" autocomplete="off" autocapitalize="words">
+          <button class="primary">Guess</button></form>
+          <div class="cta"><button data-send="${json({ t: 'pass' })}">Pass</button></div></div>`;
+}
+
+function render({ me, players, game }) {
+  const { phase } = game;
+  const guesser = me === game.guesser;
+  const inGame = game.players.includes(me);
+  const body = BODIES[phase](game, { players, guesser, inGame, writer: inGame && !guesser, guesserName: nameOf(players, game.guesser) });
   return html`<div class="felt">
     <div class="stats">${stat('Points', game.score)}${phase !== 'over' && stat('Cards left', game.left + (phase === 'result' ? 0 : 1))}
       ${phase !== 'over' && steps(['Number', 'Write clues', 'Equal ones out', 'Guess'], { pick: 0, write: 1, compare: 2 }[phase] ?? 3)}</div>
