@@ -971,7 +971,7 @@ for (const ids of [['landmarks', 'mind', 'bombbusters', 'hanabi', 'duet', 'kompr
       const look = () => host.evaluate(() => {
         const cards = [...document.querySelectorAll('#table :is(.card, .wire, .chip-face, .word-card, .clover, .tg-pile, .kp-mission, .ta-board, #board, .pa-back, .pa-avatar, .answer, .prompt, .sky, .uv-frame, .ad-board, .bd-board)')].filter((n) => n.offsetWidth || n.getBoundingClientRect().width);
         const t = document.querySelector('#table');
-        return { card: Math.max(0, ...cards.map((n) => n.getBoundingClientRect().height)), text: parseFloat(getComputedStyle(document.querySelector('#table :is(.stat, .stats, #steps)')).fontSize), zoom: t.style.zoom, wide: t.scrollWidth - t.clientWidth };
+        return { card: Math.max(0, ...cards.map((n) => n.getBoundingClientRect().height)), text: parseFloat(getComputedStyle(document.querySelector('#table :is(.stat, .stats, #steps)')).fontSize), zoom: t.style.zoom, wide: t.scrollWidth - t.clientWidth, content: t.textContent };
       });
       await expect(host.locator('#pics-in')).toBeVisible();
       const before = await look();
@@ -979,14 +979,15 @@ for (const ids of [['landmarks', 'mind', 'bombbusters', 'hanabi', 'duet', 'kompr
       const after = await look();
       await host.screenshot({ path: `.local/farm/pics-${id}-${info.project.name}.png` });
       if (before.card && id !== 'ultraviolet') expect(after.card, id).toBeGreaterThan(before.card * 1.15);
-      expect([after.text, after.zoom], `${id}: the text stays`).toEqual([before.text, before.zoom]);
+      // Computer players may move in the meantime. Then there is more or less to show, and the page fits itself again.
+      if (after.content === before.content) expect([after.text, after.zoom], `${id}: the text stays`).toEqual([before.text, before.zoom]);
       expect(after.wide, `${id}: nobody scrolls to the side`).toBeLessThanOrEqual(2);
       await host.click('#zoom-fit');
-      // A computer player may have played a card in the meantime. That changes the size a little.
-      const again = (await look()).card;
-      expect(Math.abs(again - before.card), `${id}: ${before.card} -> ${again}`).toBeLessThanOrEqual(before.card * 0.05);
+      const again = await look();
+      if (again.content === before.content) expect(again.card, id).toBeCloseTo(before.card, 0);
       await host.click('#pics-out');
-      if (before.card) expect((await look()).card, `${id}, smaller`).toBeLessThan(before.card);
+      const less = await look();
+      if (before.card && less.content === again.content) expect(less.card, `${id}, smaller`).toBeLessThan(again.card);
       await host.click('#zoom-fit');
       await host.click('#back');
       await host.locator('dialog footer button').last().click();
