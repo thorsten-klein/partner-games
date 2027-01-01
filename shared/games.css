@@ -1005,25 +1005,25 @@ img.art { object-fit: contain; }
 .hanabi .burst .art:nth-child(even) { translate: 0 -7px; } .hanabi .burst .art:last-child { width: 42px; height: 42px; }
 /* The fireworks never push the cards: the columns and the room above them keep their size. */
 .hanabi .burst { --art: 1; contain: size; display: flex; flex-wrap: wrap; justify-content: center; align-content: end; width: 100%; height: calc(84px * var(--art)); }
-#table.hanabi.cards-zoom .burst { --art: max(1, var(--pics)); } #table.hanabi.cards-zoom .fire { width: max(58px, calc(56px * var(--pics))); }
+#table.hanabi.cards-zoom .burst { --art: max(1, var(--pics)); } #table.hanabi.cards-zoom .fire { width: max(58px, calc(var(--w) * var(--pics))); }
 .hanabi .fire > * { justify-self: center; }
 @keyframes burst { from { scale: 0; opacity: 0; } }
-/* The cards: a thick border in the clear color, and the number on a plate of the same color. All sizes come from --w. */
-.hanabi .card { --w: 54px; --tint: #cfd8e3; width: var(--w); height: calc(var(--w) * 1.4); border: calc(var(--w) * .075) solid var(--tint); font-size: calc(var(--w) * .5); }
-.hanabi .felt .card.small:not(.clue-row *) { --w: 52px; width: var(--w); height: calc(var(--w) * 1.4); font-size: calc(var(--w) * .5); }
+/* The cards: a thick border in the clear color, and the number on a light circle of the same color. All sizes come from --w. */
+.hanabi .card { --tint: #cfd8e3; width: var(--w); height: calc(var(--w) * 1.4); border: calc(var(--w) * .075) solid var(--tint); font-size: calc(var(--w) * .5); }
+.hanabi .felt .card.small:not(.clue-row *) { width: var(--w); height: calc(var(--w) * 1.4); font-size: calc(var(--w) * .5); }
 .hanabi .felt .card:is(.red, .yellow, .green, .blue, .white, .rainbow) { border-color: var(--tint); }
-.hanabi .card .num { display: grid; place-items: center; width: 1.36em; height: 1.36em; margin-bottom: .34em; border-radius: 50%; background: var(--tint); color: #0b1220; font-size: 1.1em; font-weight: 800; line-height: 1; text-shadow: none; box-shadow: 0 0 0 2px #0b1220, 0 2px 6px #0009; }
-.hanabi .card.rainbow .num { background: linear-gradient(135deg, #ff8a99, #ffe067 35%, #86e58a 60%, #7cc4ff 85%); }
-/* The number is known, the color is not: a dark plate. It looks like no color. */
-.hanabi .card.back .num { background: #0b1220; color: #fff; box-shadow: 0 0 0 2px #fff; }
+.hanabi .card .num { display: grid; place-items: center; width: 1.2em; height: 1.2em; margin-bottom: .26em; border-radius: 50%; background: color-mix(in srgb, var(--tint) 20%, transparent); color: #fff; font-size: 1.25em; font-weight: 800; line-height: 1;
+  text-shadow: 0 0 2px #0b1220, 0 0 2px #0b1220, 0 0 3px #0b1220, 0 0 4px #0b1220, 0 0 6px #0b1220, 0 2px 6px #0b1220; }
 .hanabi .card small { bottom: 3%; } .hanabi .card small .art { width: 1.5em; height: 1.5em; filter: drop-shadow(0 0 2px #0b1220); }
 .hanabi .felt .card:not(.clue-row *) small { font-size: calc(var(--w) * .2); }
 .hanabi .clue-row .card { width: 46px; height: 46px; font-size: 1.3rem; } .hanabi .clue-row .card small { position: static; }
-.hanabi .seat:not(.own) > .row { container-type: inline-size; } .hanabi .felt > .seat:not(.own) > .row .card.small { --w: clamp(48px, (100cqw - 4 * .5rem - 1px) / 5, 62px); }
 #table.hanabi.cards-zoom :is(.memory, .card-letter) { zoom: clamp(1, var(--pics), 2.2); }
-/* Own cards fill the row. On a phone they are as big as the screen allows. */
-.hanabi .own > .row { container-type: inline-size; width: 100%; gap: 6px; }
-.hanabi .own > .row .card { --w: clamp(48px, (100cqw - (var(--n) - 1) * 6px - 1px) / var(--n), 84px); }
+/* All cards on the table have the same size --w. Five of them fill a row, or six with the rainbow. */
+#table.hanabi { container-type: inline-size; }
+.hanabi .felt { --line: calc(100cqw - 56px); --w: clamp(40px, (var(--line) - (var(--n) - 1) * 6px - 1px) / var(--n), 84px); }
+.hanabi .seat > .row { gap: 6px; } .hanabi .own > .row { margin-bottom: .6rem; }
+/* Next to each other: the column with the own cards is the smaller one. */
+@media (orientation: landscape) and (max-height: 500px), (orientation: landscape) and (min-width: 900px) { #table.hanabi:not(.narrow) .felt { --n: 5 !important; --line: calc((100cqw - 42px) / 2.2 - 30px); } }
 .card-letter { display: flex; align-items: baseline; gap: .25em; height: 1.3em; font-size: 1rem; line-height: 1.3; } .card-letter.new { margin-inline: -12px; padding: 0 .4em; border-radius: 99px; background: var(--main); color: var(--on-main); } .card-letter small { font-size: .72rem; font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .hanabi .burst .art { animation: none; } }
 @media (orientation: landscape) and (max-height: 520px) { .hanabi .fires { min-height: 130px; } .hanabi .burst { height: calc(44px * var(--art)); } .hanabi .burst .art, .hanabi .burst .art:last-child { width: 22px; height: 22px; } }

@@ -5,10 +5,10 @@ export { act, viewFor } from './rules.js';
 export const options = [
   { name: 'fuses', label: 'Fuses (mistakes)', choices: [[3, '3'], [5, '5, relaxed'], [1, '1, hard']] },
   { name: 'rainbow', label: 'Rainbow cards', choices: [[0, 'None'], [1, 'With rainbow, harder']] },
-  { name: 'memory', live: (game, value) => { game.memory = value; }, label: 'Memory help', choices: [['full', 'Show what each card can be'], ['clues', 'Only what the clues said']] },
+  { name: 'memory', live: (game, value) => { game.memory = value; }, label: 'Memory help', choices: [['clues', 'Only what the clues said'], ['all', 'Show what each card can be']] }, // it was 'full', but devices remember that as the old default
   { name: 'notes', live: (game, value) => { game.notes = value; }, label: 'Own notes on cards', choices: [['text', 'Colors and text'], ['color', 'Only colors'], ['none', 'None']] }];
 export const create = ({ options: { fuses, rainbow, memory, notes }, players }) =>
-  newGame({ players, fuses: Number(fuses ?? 3), rainbow: Number(rainbow ?? 0) === 1, memory: memory ?? 'full', notes: notes ?? 'text' });
+  newGame({ players, fuses: Number(fuses ?? 3), rainbow: Number(rainbow ?? 0) === 1, memory: memory ?? 'clues', notes: notes ?? 'text' });
 export const notes = (game) => (game.over || game.notes === 'none' ? null : game.notes ?? 'text');
 export const story = (game) => game.news && { ...game.news, turn: game.turns };
 export const tell = (entry, players, me) => newsLine(entry, players, me);
@@ -32,11 +32,11 @@ export const rules = `
   <p>A finished firework gives a token back. After three lost fuses the show is over and you get nothing. When the last card is taken, everyone has one more turn.</p>
   <p>Per color there are three 1s, two each of 2, 3 and 4, and only one 5.</p>
   <p>Your cards have letters. A is the newest card, the last letter is the oldest.</p>
-  <p>Your cards remember all clues. Small dots and numbers show what a card can still be. Tap a card to see who gave which clue. With the pencil you can mark cards for yourself.</p>
+  <p>Your cards remember all clues. Tap a card to see who gave which clue. With “Memory help”, small dots and numbers show what a card can still be. With the pencil you can mark cards for yourself.</p>
   <p><b>Rainbow cards</b> are a sixth color. They count as every color when you give a clue. But you cannot name “rainbow”.</p>`;
 
 const colorsOf = (game) => Object.keys(game.fires);
-const numberOn = (n) => html`<b class="num">${n}</b>`; // on a plate, so it is easy to read
+const numberOn = (n) => html`<b class="num">${n}</b>`;
 const face = (card, extra = '') => html`<span class="card small ${card.color} ${extra}">${numberOn(card.number)}<small>${SIGNS[card.color]}</small></span>`;
 
 // What a player knows about a card in their own hand.
@@ -152,7 +152,7 @@ function render({ me, players, game }, local) {
     </div>`}
   </div>`;
 
-  return html`<div class="felt">
+  return html`<div class="felt" style="--n:${Math.max(5, colorsOf(game).length)}">
     <div class="stats">
       ${icons('Clues', ':idea:', game.clues, MAX_CLUES)}
       ${icons('Fuses', ':bomb:', game.fuses, game.maxFuses)}
@@ -166,7 +166,7 @@ function render({ me, players, game }, local) {
     ${game.players.filter((id) => id !== me).map(other)}
     ${game.hands[me] && html`<div class="seat own ${mine ? 'turn' : ''}">
       <header>Your cards<small>${turnText(game, mine, players, turn)}</small></header>
-      <div class="row center" style="--n:${game.hands[me].length}">${game.hands[me].map((card, i) => {
+      <div class="row center">${game.hands[me].map((card, i) => {
     if (game.over) return face(card);
     const k = known(card);
     return html`<span class="held-own">${spot(i)}<button class="card ${k.color ?? 'back'} ${card.hinted ? 'hinted' : ''} ${card.id === local.card ? 'chosen' : ''} ${marked.includes(card.id) ? 'fresh' : ''}"
