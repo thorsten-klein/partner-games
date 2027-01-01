@@ -1,5 +1,9 @@
 // Finds the words and colors in the text of a card. Computer players use them to "see" the picture.
+import { createHash } from 'node:crypto';
 import { knows } from '../shared/ideas.js';
+
+// A short mark made from the content of a picture. picture-worker.js makes the same one.
+export const markOf = (bytes) => createHash('sha256').update(bytes).digest('hex').slice(0, 10);
 
 const COLORS = {
   red: 'red crimson scarlet burgundy ruby rust rusted blood wine maroon cherry',

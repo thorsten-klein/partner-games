@@ -1,7 +1,7 @@
 // Plays each game by touch, upright and sideways, like people would.
 import { GAMES } from '../../games.js';
 import { step } from './people.js';
-import { begin, expect, inGame, test } from './table.js';
+import { begin, downloads, expect, inGame, test } from './table.js';
 
 const NAMES = ['Thea', 'Ben', 'Ida', 'Kim', 'Leo', 'Mia'];
 const TIME = 15000; // of play for each game
@@ -1333,6 +1333,35 @@ test('"Force reload" in the settings gets all files again, and the game goes on'
   }
   await expect(host.locator('.cell.far').first()).toBeVisible();
   expect(await host.locator('.cell .word').allTextContents()).toEqual(words);
+});
+
+test('a picture is loaded only once, also after "Force reload" and a hard refresh', async ({ table }) => {
+  const host = await table.host('Thea');
+  for (let i = 0; i < 3; i++) await host.click('#add-bot');
+  const start = downloads.length;
+  const loaded = () => downloads.slice(start).filter((url) => url.includes('/dreamland/card/'));
+  await table.start(host, 'dixit');
+  const shown = () => host.evaluate(() => [...document.querySelectorAll('#table img.own-picture')].filter((img) => img.complete && img.naturalWidth > 0).length);
+  const kept = () => host.evaluate(async () => (await (await caches.open('pictures')).keys()).length);
+  await expect.poll(shown).toBeGreaterThan(3);
+  await expect.poll(async () => await kept() >= new Set(loaded()).size).toBe(true);
+  const again = async (refresh) => {
+    const done = host.waitForEvent('load');
+    await refresh();
+    await done;
+    await expect.poll(shown).toBeGreaterThan(3);
+    expect(loaded().length, 'no picture twice').toBe(new Set(loaded()).size);
+  };
+  await again(() => host.reload());
+  await host.click('#settings');
+  await again(() => host.click('#force-reload'));
+  const browser = await host.context().newCDPSession(host);
+  await again(() => browser.send('Page.reload', { ignoreCache: true }));
+  // A picture that does not fit its mark is shown, but not kept.
+  const before = await kept();
+  await host.evaluate(() => fetch('./dixit/themes/dreamland/card/001.webp?0000000000').then((answer) => answer.blob()));
+  await host.waitForTimeout(300);
+  expect(await kept()).toBe(before);
 });
 
 test('a green check mark shows the missions that are done', async ({ table }, info) => {

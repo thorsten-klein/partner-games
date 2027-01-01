@@ -11,7 +11,10 @@ const HARMLESS = /ResizeObserver loop/; // the page got a new size twice in a ro
 const ROOT = new URL('../../', import.meta.url).pathname;
 const TYPES = { html: 'text/html', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', woff2: 'font/woff2' };
 
+export const downloads = []; // all addresses that the server was asked for
+
 async function answer(request, response) {
+  downloads.push(request.url);
   let path = decodeURIComponent(new URL(request.url, 'http://x').pathname);
   if (path.endsWith('/')) path += 'index.html';
   try {

@@ -1,12 +1,12 @@
 // Makes the cards of a theme. Each card is a picture and a text with the same name: vision/001.webp, vision/001.txt
-//   node tools/cards.js mysterium/themes/manor                   reads the texts again and writes cards.js
+//   node tools/cards.js mysterium/themes/manor                   reads the texts and pictures again and writes cards.js
 //   node tools/cards.js mysterium/themes/manor <folder> [texts]  first converts all pictures like vision-001.jpg in the folder
 // The pictures keep their full size. To convert them you need ImageMagick.
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { promisify } from 'node:util';
-import { readCard } from './words.js';
+import { markOf, readCard } from './words.js';
 
 const run = promisify(execFile);
 const [theme, from, texts = from && join(from, '.prompts/done')] = process.argv.slice(2);
@@ -41,4 +41,6 @@ const kinds = folders(theme).map((kind) => {
   console.log(`${kind}: ${cards.length} cards`);
   return `  ${kind}: [\n${cards.join('\n')}\n  ],\n`;
 });
-writeFileSync(join(theme, 'cards.js'), `// Made by tools/cards.js from the texts next to the pictures. Do not change it by hand.\nexport default {\n${kinds.join('')}};\n`);
+const marks = Object.fromEntries(folders(theme).map((kind) =>
+  [kind, readdirSync(join(theme, kind)).filter((file) => file.endsWith('.webp')).sort().map((file) => markOf(readFileSync(join(theme, kind, file))))]));
+writeFileSync(join(theme, 'cards.js'), `// Made by tools/cards.js from the texts and pictures. Do not change it by hand.\nexport default {\n${kinds.join('')}};\n\n// One mark for each picture, made from its content.\nexport const marks = ${JSON.stringify(marks)};\n`);

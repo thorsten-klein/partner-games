@@ -6,7 +6,7 @@ import { ownPicture } from '../../shared/pack.js';
 import { seeCard, seeDrawing } from '../../shared/dream-bot.js';
 import { makeTheme } from '../../shared/themes.js';
 import { CARDS } from '../rules.js';
-import manor from './manor/cards.js';
+import manor, { marks as manorMarks } from './manor/cards.js';
 
 const FOLDERS = ['character', 'location', 'object'];
 
@@ -43,7 +43,7 @@ function painted(theme) {
 
 // `drawn` has no label: it is only for older saved games.
 const THEMES = {
-  manor: painted(makeTheme('The old manor', 'mysterium/themes/manor', manor)),
+  manor: painted(makeTheme('The old manor', 'mysterium/themes/manor', manor, manorMarks)),
   drawn,
 };
 export const choices = [...Object.entries(THEMES).filter(([, { label }]) => label).map(([id, { label }]) => [id, label])];
