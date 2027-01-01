@@ -1154,3 +1154,17 @@ test('the size of the page, the pictures and the board stays after a refresh', a
   await inGame(host);
   expect(await size()).toBeLessThan(big * 0.7);
 });
+
+test('Deep Sea: each card of the robot can be reached, also with the own hand in front', async ({ table }) => {
+  const host = await table.host('Thea');
+  await host.click('#add-bot');
+  await table.start(host, 'deepsea');
+  const cards = host.locator('.robot button');
+  await expect(cards).toHaveCount(7);
+  const covered = await cards.evaluateAll((list) => list.filter((card) => {
+    card.scrollIntoView({ block: 'start' });
+    const box = card.getBoundingClientRect();
+    return !card.contains(document.elementFromPoint(box.left + 8, box.top + box.height / 2));
+  }).length);
+  expect(covered).toBe(0);
+});

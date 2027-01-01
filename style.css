@@ -35,6 +35,7 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
+html { scroll-padding-top: 66px; } /* what the browser scrolls to must not lie under the top bar */
 body { margin: 0; min-height: 100dvh; display: grid; grid-template: auto 1fr auto / minmax(0, 1fr); background: var(--page); color: var(--ink); }
 #table { margin-inline: auto; } /* it leaves a place for the scrollbar, see zoom.js */
 h1 { margin: 0; font-size: clamp(1.9rem, 7vw, 2.8rem); font-weight: 800; line-height: 1.05; letter-spacing: -.03em; text-wrap: balance; }
