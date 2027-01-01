@@ -5,6 +5,7 @@ import { badge, el, iconSvg, modal } from './ui.js';
 
 export const MAX_TEXT = 200;
 export const MAX_LIST = 80;
+const GUARD = 700; // ms in which a new preview cannot be tapped
 
 // Computer players send [text, ...values]. The text has {0}, {1} ... as gaps, so each
 // device can show it in its own language. A value { is } is a word that stays as it is.
@@ -22,6 +23,7 @@ export function createChat({ button, bubble, send }) {
   let seen = null; // number of the last message that was read
   let list = null; // the open list
   let timer = 0;
+  let guard = 0;
   let quick = false; // show buttons with short messages
 
   button.innerHTML = `${iconSvg('chat')}<b hidden></b>`;
@@ -82,6 +84,12 @@ export function createChat({ button, bubble, send }) {
       const fresh = messages.at(-1);
       if (fresh && fresh.n > before && before && fresh.id !== me && !list) {
         bubble.replaceChildren(line(fresh));
+        if (bubble.hidden) {
+          // It may pop up right under a finger. Then the tap is meant for the game below.
+          bubble.style.pointerEvents = 'none';
+          clearTimeout(guard);
+          guard = setTimeout(() => { bubble.style.pointerEvents = ''; }, GUARD);
+        }
         bubble.hidden = false;
         clearTimeout(timer);
         timer = setTimeout(() => { bubble.hidden = true; }, 5000);

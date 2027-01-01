@@ -41,6 +41,12 @@ async function play(id, pages) {
           if (await target.count()) throw new Error(`cannot tap "${did}": ${error.message}`);
         });
       }
+      // The screen can move under the finger, so a tap may open the chat. People just close it.
+      const chat = page.locator('dialog.chat-modal');
+      if (await chat.count()) {
+        await page.keyboard.press('Escape');
+        await expect(chat).toHaveCount(0);
+      }
       expect(await page.locator('dialog.modal:not(.viewer)').allInnerTexts()).toEqual([]); // no complaint after a normal step
       expect(await page.evaluate(() => document.documentElement.scrollWidth), 'the page is too wide').toBeLessThanOrEqual(page.viewportSize().width);
     }
@@ -95,6 +101,27 @@ for (const { id, min } of GAMES) {
     await expect(host.locator('#table')).not.toContainText('">'); // no broken HTML
   });
 }
+
+test('a new chat preview does not take the tap of a player', async ({ table }) => {
+  const host = await table.host('Thea');
+  const opened = await host.evaluate(async () => {
+    const { createChat } = await import('./shared/chat.js');
+    const button = document.createElement('button');
+    const bubble = document.createElement('button');
+    bubble.hidden = true;
+    bubble.style.cssText = 'position: fixed; inset: 0; z-index: 99';
+    document.body.append(button, bubble);
+    const chat = createChat({ button, bubble, send() {} });
+    const say = (n) => chat.update({ messages: Array.from({ length: n }, (_, i) => ({ n: i + 1, id: 'b', name: 'Ben', text: 'Hi' })), players: [], me: 'a' });
+    const onTop = () => bubble.contains(document.elementFromPoint(innerWidth / 2, innerHeight / 2));
+    say(1);
+    say(2);
+    const first = [bubble.hidden, onTop()];
+    await new Promise((done) => { setTimeout(done, 1000); });
+    return [...first, onTop()];
+  });
+  expect(opened).toEqual([false, false, true]); // seen at once, tapped a moment later
+});
 
 test('The Mind counts down, then the pile shows who played what', async ({ table }) => {
   const host = await table.host('Thea');
