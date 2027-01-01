@@ -1,5 +1,5 @@
 // One player judges, the others hand in cards, the best one wins a point.
-// Dark Cards and Meme Cards both use this.
+// Dark Cards uses this.
 import { shuffle } from './random.js';
 
 export const HAND = 7;

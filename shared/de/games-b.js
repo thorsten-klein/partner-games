@@ -1,4 +1,4 @@
-// Kompromat, Targi, Paleo, Belratti, Dixit, Mysterium, Sky Team, Ultraviolet, Dark Cards, Meme Cards.
+// Kompromat, Targi, Paleo, Belratti, Dixit, Mysterium, Sky Team, Ultraviolet, Dark Cards.
 export const GAMES_B = `
 Rounds => Runden
 3 rounds, very short => 3 Runden, sehr kurz
@@ -679,7 +679,6 @@ I am not sure about {0} and {1}. It is a 50:50 chance. => Bei {0} und {1} bin ic
 I think {0} is a fake. => Ich glaube, {0} ist eine Fälschung.
 I had to decide between {0} and {1}. So I ask the painters. => Ich musste mich zwischen {0} und {1} entscheiden. Also frage ich die Maler.
 Dream picture {0}: {1} {2} => Traumbild {0}: {1} {2}
-Meme picture => Meme-Bild
 anchor => Anker
 apple => Apfel
 astronaut => Astronaut
@@ -1025,8 +1024,6 @@ Judge => Richter
 Everyone sees a text with a gap. => Alle sehen einen Text mit einer Lücke.
 Fill the gap with the worst possible answer. For adults with dark humor. => Fülle die Lücke mit der schlimmsten Antwort. Für Erwachsene mit schwarzem Humor.
 All cards are our own. => Alle Karten sind unsere eigenen.
-Everyone sees a picture. => Alle sehen ein Bild.
-Pictures and lines are our own. => Bilder und Sprüche sind unsere eigenen.
 You already played. => Du hast schon gespielt.
 one card => eine Karte
 Pick {0}. => Wähle {0}.

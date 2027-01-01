@@ -1,4 +1,4 @@
-// Computer players for Dark Cards and Meme Cards. They look for lines that fit
+// Computer players for Dark Cards. They look for lines that fit
 // to the prompt. What is funny is a matter of taste, so luck plays a part too.
 import { asIs } from './bot-team.js';
 import { fit } from './ideas.js';

@@ -246,7 +246,7 @@ button.task { box-shadow: 0 0 0 3px var(--main); }
 .coffee-change { display: flex; align-items: center; gap: .3rem; }
 .coffee-change button { min-width: 44px; padding: 0; }
 
-/* Dark Cards and Meme Cards */
+/* Dark Cards */
 .prompt { max-width: 560px; width: 100%; margin: 0 auto; }
 .darkcards .prompt { padding: 1.3rem; border-radius: 20px; background: radial-gradient(circle at 92% 88%, #fbbf241f, transparent 32%), linear-gradient(160deg, #1c1e26, #0d0e12); color: #fff; font-size: 1.35rem; font-weight: 700; line-height: 1.35; box-shadow: inset 0 0 0 1.5px #ffffff1f, 0 8px 20px -8px #0008; }
 .darkcards .prompt p { margin: 0; }
@@ -255,9 +255,6 @@ button.task { box-shadow: 0 0 0 3px var(--main); }
 .answer:disabled { opacity: 1; }
 .answer.chosen { border-color: var(--main); box-shadow: 0 0 0 2px var(--main); }
 .answer > b { position: absolute; top: -8px; right: -6px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--main); color: var(--on-main); }
-.meme { margin: 0; overflow: hidden; border-radius: 20px; background: #111; color: #fff; }
-.meme :is(svg, img) { display: block; width: 100%; max-height: 46dvh; object-fit: cover; }
-.meme figcaption { min-height: 3.2em; padding: .7rem 1rem; font-size: 1.1rem; font-weight: 800; line-height: 1.2; text-align: center; }
 
 /* Ultraviolet */
 .uv-frame { width: min(100%, 62dvh); margin: 0 auto; padding: 8%; border-radius: 26px; background: radial-gradient(circle at 50% 4%, #a855f766, transparent 42%), #150a2c; box-shadow: inset 0 4px 14px #c084fc44, 0 8px 22px -10px #150a2c; }
@@ -344,7 +341,6 @@ button.task { box-shadow: 0 0 0 3px var(--main); }
   .mind-pile { min-height: 170px; }
   .tg-pile { min-height: 110px; }
   .stat { padding-block: .1rem; }
-  .meme :is(svg, img) { max-height: 58dvh; }
   .hanabi .felt > .seat { padding: .5rem .8rem; }
   .duet .word-card { font-size: .84rem; }
   .bombbusters .sheet { min-height: 0; }
@@ -689,7 +685,7 @@ button.pa-tool { min-height: 44px; }
 /* ---- History and private notes ---- */
 .happened { display: grid; gap: .45rem; margin: 0; padding: 0; list-style: none; }
 .happened > li { padding: .5rem .7rem; border-radius: 12px; background: var(--page); overflow-wrap: anywhere; }
-.happened p { margin: 0; text-align: left; } .happened .meme { max-width: 220px; }
+.happened p { margin: 0; text-align: left; }
 .happened .told { display: flex; gap: .7rem; } .happened .tiny-dream { flex: none; width: 64px; } .happened .tiny-dream > * { width: 100%; height: auto; border-radius: 8px; }
 .happened .card { display: inline-grid; align-content: center; gap: 0; width: 32px; height: 42px; min-height: 0; padding: 0; line-height: 1.1; vertical-align: middle; border-radius: 8px; font-size: .95rem; }
 .happened .card small { position: static; font-size: .6rem; line-height: 1; }
@@ -768,12 +764,11 @@ button.tip::after { content: ''; position: absolute; inset: -8px -6px; } /* more
 #table.pics .vision { width: min(100%, var(--w-vision)); } #table.pics .dream-big { width: min(100%, var(--w-big)); }
 #table.pics .part { --tall: min(100cqw, var(--w-part)); flex: 0 0 min(100%, var(--w-part)); } #table.pics .part:has(.upright) { flex-basis: min(100%, var(--w-item)); } #table.pics .my-row:has(.photo) > * { flex: 0 0 min(100%, var(--w-row)); }
 #table.pics :is(.be-hand, .be-table) > * { flex: 0 0 min(100%, var(--w-card)); } #table.pics .be-mine .be-card { width: min(100%, var(--w-mine)); } #table.pics .be-themes { width: min(100%, var(--w-themes)); }
-#table.pics .meme { width: min(100%, var(--w-meme)); margin-inline: auto; } #table.pics .meme :is(svg, img) { max-height: none; }
 #table.pics .split > .hand-strip { position: static; }
 
 /* ---- A picture as big as the screen ---- */
 #table:not(.peek, .noting) :is(.dream-card, .my-row button):disabled { pointer-events: none; } /* viewer.js finds them */
-#table:not(.noting) :is(.dream-big, .vision, .tiny-dream, .my-face.photo, .meme) { cursor: zoom-in; } #table:not(.noting) button:enabled > .my-face.photo { cursor: pointer; }
+#table:not(.noting) :is(.dream-big, .vision, .tiny-dream, .my-face.photo) { cursor: zoom-in; } #table:not(.noting) button:enabled > .my-face.photo { cursor: pointer; }
 #table :is(.dream-card, .my-row button, .vision, .my-face.photo) { touch-action: manipulation; } /* a double tap does not zoom the page */
 .held-tap { opacity: .7; }
 button.details { min-height: 44px; padding: .4rem 1.2rem; background: #ffc83d; color: #10282f; font-weight: 700; box-shadow: 0 3px 0 #d79a10; }
@@ -890,7 +885,6 @@ dialog.viewer > footer { position: static; flex-wrap: nowrap; justify-content: s
   .kp-mission { min-height: 78px; padding-block: .2rem; } .kp-mission span { font-size: 1.35rem; } .kp-agent { padding-block: .1rem; }
   .bombbusters .sheet .steps { display: none; }
   .wire { min-height: 46px; } .wire.cut { min-height: 34px; } .stand { padding-top: 11px; row-gap: 11px; } .stand + .stand { margin-top: .3rem; }
-  .meme { width: min(100%, 77dvh); margin-inline: auto; }
 }
 
 /* ---- The Crew: the own cards are always at the bottom, as wide as the screen ---- */

@@ -46,7 +46,7 @@ test('Ultraviolet', async (t) => {
     });
   }
 });
-for (const id of ['darkcards', 'memes']) {
+for (const id of ['darkcards']) {
   test(id, async (t) => {
     globalThis.navigator ??= { language: 'en' };
     const game = await import(`../${id}/game.js`);

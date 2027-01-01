@@ -32,7 +32,6 @@ Browser games for players in the same room. No game server, no account.
 | Kompromat (against each other) | 2 |
 | Targi (against each other) | 2 |
 | Dark Cards (against each other, for adults) | 3–8 |
-| Meme Cards (against each other) | 3–8 |
 
 ## Play
 
@@ -118,7 +117,7 @@ for trying it out. To play with phones, use a host with https.
 - `shared/room.js`: “Via Internet”, with PeerJS
 - `shared/dreams.js`: draws the pictures for Dixit and Mysterium
 - `dixit/themes/`, `mysterium/themes/`: painted picture sets, see below
-- `shared/judge.js`: rules for Dark Cards and Meme Cards
+- `shared/judge.js`: rules for Dark Cards
 - `shared/bots.js`: runs the computer players
 - `shared/chat.js`: the chat
 - `shared/story.js`: the list of what happened in a game

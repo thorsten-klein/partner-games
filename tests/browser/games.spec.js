@@ -477,7 +477,7 @@ test('the round buttons never overlap, and the pictures have their own size', as
     expect(bad, id).toEqual([]);
   };
   const upright = host.viewportSize().height > host.viewportSize().width;
-  for (const id of ['mysterium', 'hanabi', 'dixit', 'belratti', 'memes']) {
+  for (const id of ['mysterium', 'hanabi', 'dixit', 'belratti']) {
     await table.start(host, id);
     await host.evaluate(() => { for (const name of ['story', 'notes']) document.getElementById(name).hidden = false; }); // all of them at once
     await apart(id);
@@ -490,7 +490,7 @@ test('the round buttons never overlap, and the pictures have their own size', as
     await apart(`${id} on a small phone`);
     await host.setViewportSize(view);
     await host.click('#zoom-fit');
-    if (!['memes', 'hanabi'].includes(id)) {
+    if (id !== 'hanabi') {
       const sizes = () => host.evaluate(() => [document.querySelector('#table :is(.dream-card, .be-card, .be-theme)').getBoundingClientRect().width, document.querySelector('#table').style.zoom, document.querySelector('#table').scrollWidth - document.querySelector('#table').clientWidth]);
       const before = await sizes();
       // The first click makes each group of pictures bigger, never smaller. Also on a wide screen.

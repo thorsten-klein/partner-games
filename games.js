@@ -1,7 +1,7 @@
 // All games. `module` exports the parts that landmarks/game.js exports.
 // `bot.js` in the same folder is the computer player, see shared/bots.js.
 const game = (id, name, text, min, max) =>
-  ({ id, name, text, min, max, module: `./${id}/game.js`, logo: `./${id}/logo.${id === 'memes' ? 'svg' : 'webp'}` });
+  ({ id, name, text, min, max, module: `./${id}/game.js`, logo: `./${id}/logo.webp` });
 
 export const GAMES = [
   game('landmarks', 'Landmarks', 'Guide your team over an island with one-word clues.', 2, 10),
@@ -26,7 +26,6 @@ export const GAMES = [
   game('kompromat', 'Kompromat', 'Two agents, four missions, 21 points. Push your luck.', 2, 2),
   game('targi', 'Targi', 'Trade in the desert and grow your tribe.', 2, 2),
   game('darkcards', 'Dark Cards', 'Fill the gap with the worst answer. For adults.', 3, 8),
-  game('memes', 'Meme Cards', 'Find the funniest line for the picture.', 3, 8),
   game('dixit', 'Dixit', 'Tell a tiny story to a dream picture.', 3, 8),
   game('mysterium', 'Mysterium', 'A silent ghost sends dreams. Find out what happened.', 2, 7),
 ];

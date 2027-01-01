@@ -4,7 +4,6 @@ import * as rules from './judge.js';
 import { seeded } from './random.js';
 import { PEOPLE, playOut, report } from './testplay.js';
 import { CARDS } from '../darkcards/cards.js';
-import { CAPTIONS } from '../memes/captions.js';
 
 const start = (more) => rules.newGame({ players: ['ana', 'ben', 'cem'], ...CARDS.en, random: seeded(2), ...more });
 const hand = (state, id) => rules.act(state, id, { t: 'hand', cards: state.hands[id].slice(0, state.prompt.pick) }, seeded(1));
@@ -54,7 +53,6 @@ test('there are enough different cards', () => {
     assert.equal(new Set(answers).size, answers.length);
     assert.ok(answers.length >= 8 * 10 && prompts.every((p) => p.pick >= 1 && p.pick <= 2));
   }
-  for (const list of Object.values(CAPTIONS)) assert.ok(new Set(list).size === list.length && list.length > 63);
 });
 
 test('people can play it', (t) => {

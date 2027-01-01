@@ -193,6 +193,5 @@ export function step(id) {
     },
   };
   games.tippitoppi = games.thegame;
-  games.memes = games.darkcards;
   return games[id]();
 }

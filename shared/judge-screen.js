@@ -1,4 +1,4 @@
-// The screen for games with one judge: Dark Cards and Meme Cards.
+// The screen for games with one judge: Dark Cards.
 import { ranking } from './extras.js';
 import { html, json, mountScreen, nameOf, plain, stat, steps, who } from './screen.js';
 
@@ -26,7 +26,7 @@ export const judgeOptions = [
   { name: 'size', label: 'Cards in your hand', choices: [[7, '7'], [5, '5'], [10, '10']] },
 ];
 
-// `drawPrompt(prompt, answers)` shows the text or picture, `answers` may fill it.
+// `drawPrompt(prompt, answers)` shows the text, `answers` may fill it.
 export function mountJudge(root, { send, drawPrompt }) {
   function render({ me, players, game }, local) {
     const { phase, prompt } = game;
