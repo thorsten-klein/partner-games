@@ -115,34 +115,37 @@ function nextTurn(state) {
   check(state);
 }
 
+function play(state, player, { card, pile }) {
+  if (!state.hands[player].includes(card)) return 'Pick one of your cards.';
+  if (!PILES[pile] || !fits(state.piles, pile, card)) return 'This card does not fit there.';
+  const back = PILES[pile].up ? card < state.piles[pile] : card > state.piles[pile];
+  state.last = { by: player, pile, card, back };
+  state.piles[pile] = card;
+  state.due = (state.due ?? []).filter((i) => i !== pile);
+  state.hands[player] = state.hands[player].filter((c) => c !== card);
+  state.saves = withoutPile(state.saves, pile);
+  // A stop stays, so all see that it was there. It ends when the player plays there.
+  if (state.stops?.[player]?.[pile] !== undefined) sign(state, player, { t: 'stop', pile });
+  state.played += 1;
+  check(state);
+  if (!state.over && !state.hands[player].length) nextTurn(state);
+  return null;
+}
+
+function endTurn(state) {
+  if (state.played < need(state)) return `Play at least ${need(state)} cards.`;
+  if (state.due?.length) return 'Cover the fire first.';
+  nextTurn(state);
+  return null;
+}
+
 export function act(state, player, action) {
   if (!state.hands[player]) return 'You can join the next game.';
   if (state.over) return 'The game is over.';
   if (action.t === 'save' || action.t === 'stop') return sign(state, player, action);
   if (state.players[state.turn] !== player) return 'It is not your turn.';
-  if (action.t === 'play') {
-    const { card, pile } = action;
-    if (!state.hands[player].includes(card)) return 'Pick one of your cards.';
-    if (!PILES[pile] || !fits(state.piles, pile, card)) return 'This card does not fit there.';
-    const back = PILES[pile].up ? card < state.piles[pile] : card > state.piles[pile];
-    state.last = { by: player, pile, card, back };
-    state.piles[pile] = card;
-    state.due = (state.due ?? []).filter((i) => i !== pile);
-    state.hands[player] = state.hands[player].filter((c) => c !== card);
-    state.saves = withoutPile(state.saves, pile);
-    // A stop stays, so all see that it was there. It ends when the player plays there.
-    if (state.stops?.[player]?.[pile] !== undefined) sign(state, player, { t: 'stop', pile });
-    state.played += 1;
-    check(state);
-    if (!state.over && !state.hands[player].length) nextTurn(state);
-    return null;
-  }
-  if (action.t === 'end') {
-    if (state.played < need(state)) return `Play at least ${need(state)} cards.`;
-    if (state.due?.length) return 'Cover the fire first.';
-    nextTurn(state);
-    return null;
-  }
+  if (action.t === 'play') return play(state, player, action);
+  if (action.t === 'end') return endTurn(state);
   return 'Unknown action.';
 }
 

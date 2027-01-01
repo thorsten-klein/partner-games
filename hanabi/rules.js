@@ -48,50 +48,53 @@ function endTurn(state) {
   if (!state.fuses || score(state) === 5 * Object.keys(state.fires).length || state.last === 0) state.over = true;
 }
 
+function giveClue(state, player, { to, kind, value }) {
+  if (!state.clues) return 'No clue tokens left. Discard a card to get one.';
+  if (to === player || !state.players.includes(to)) return 'Pick another player.';
+  if ((kind !== 'color' && kind !== 'number') || value === 'rainbow') return 'Pick a color or a number.';
+  const hits = state.hands[to].filter((card) => touches(card, kind, value));
+  if (!hits.length) return 'A clue must fit at least one card.';
+  for (const card of state.hands[to]) {
+    const hit = touches(card, kind, value);
+    if (hit) {
+      card.hinted = true;
+      card.clues = [...(card.clues ?? []), { by: player, kind, value, turn: state.turns }];
+    }
+    card[`${kind}s`] = narrow(card, kind, value, hit);
+  }
+  state.clues -= 1;
+  state.news = { type: 'clue', by: player, to, kind, value, cards: hits.map((c) => c.id) };
+  endTurn(state);
+  return null;
+}
+
+// Puts a card away or into the sky. Returns what happened: discard, play or miss.
+function layDown(state, { color, number }, away) {
+  if (away) {
+    state.clues = Math.min(MAX_CLUES, state.clues + 1); // with all tokens there, it brings none
+    state.trash.push({ color, number });
+    return 'discard';
+  }
+  if (state.fires[color] === number - 1) {
+    state.fires[color] = number;
+    if (number === 5) state.clues = Math.min(MAX_CLUES, state.clues + 1);
+    return 'play';
+  }
+  state.fuses -= 1;
+  state.trash.push({ color, number });
+  return 'miss';
+}
+
 export function act(state, player, action) {
   if (state.over) return 'The game is over.';
   if (state.players[state.turn] !== player) return 'It is not your turn.';
-  const hand = state.hands[player];
-
-  if (action.t === 'clue') {
-    const { to, kind, value } = action;
-    if (!state.clues) return 'No clue tokens left. Discard a card to get one.';
-    if (to === player || !state.players.includes(to)) return 'Pick another player.';
-    if ((kind !== 'color' && kind !== 'number') || value === 'rainbow') return 'Pick a color or a number.';
-    const hits = state.hands[to].filter((card) => touches(card, kind, value));
-    if (!hits.length) return 'A clue must fit at least one card.';
-    for (const card of state.hands[to]) {
-      const hit = touches(card, kind, value);
-      if (hit) {
-        card.hinted = true;
-        card.clues = [...(card.clues ?? []), { by: player, kind, value, turn: state.turns }];
-      }
-      card[`${kind}s`] = narrow(card, kind, value, hit);
-    }
-    state.clues -= 1;
-    state.news = { type: 'clue', by: player, to, kind, value, cards: hits.map((c) => c.id) };
-    endTurn(state);
-    return null;
-  }
-
+  if (action.t === 'clue') return giveClue(state, player, action);
   if (action.t !== 'play' && action.t !== 'discard') return 'Unknown action.';
+  const hand = state.hands[player];
   const i = hand.findIndex((card) => card.id === action.card);
   if (i < 0) return 'Pick one of your cards.';
-  const [card] = hand.splice(i, 1);
-  const { color, number } = card;
-  let type = 'discard';
-  if (action.t === 'discard') {
-    state.clues = Math.min(MAX_CLUES, state.clues + 1); // with all tokens there, it brings none
-    state.trash.push({ color, number });
-  } else if (state.fires[color] === number - 1) {
-    type = 'play';
-    state.fires[color] = number;
-    if (number === 5) state.clues = Math.min(MAX_CLUES, state.clues + 1);
-  } else {
-    type = 'miss';
-    state.fuses -= 1;
-    state.trash.push({ color, number });
-  }
+  const [{ color, number }] = hand.splice(i, 1);
+  const type = layDown(state, { color, number }, action.t === 'discard');
   state.news = { type, by: player, card: { color, number } };
   if (state.deck.length) hand.unshift(state.deck.pop()); // new cards go to the left
   endTurn(state);

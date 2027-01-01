@@ -134,6 +134,16 @@ function rewardNote(n) {
   return html`<small>${REWARDS[n] === 'star' ? ':goldstar:' : ':love:'}</small>`;
 }
 
+const numberLine = (pile, top, hand) => html`<div class="number-line" aria-hidden="true"><small>1</small><div>${pile.filter(Boolean).map((n) => html`<i style="left:${n}%"></i>`)}${Number(top) ? html`<b style="width:${top}%"></b>` : ''}${hand && hand.map((n) => html`<i class="mine" style="left:${n}%"></i>`)}</div><small>100</small></div>`;
+
+function pileButton(game, played, top) {
+  return html`<button class="mind-pile" data-history ${played ? '' : 'disabled'} aria-label="Who played what?">
+      ${game.pile.slice(-4, -1).map((card, i, all) => html`<span class="card under" style="--i:${all.length - i}">${card ?? ''}</span>`)}
+      <span class="card top ${top ? 'landed' : 'empty'}">${top ?? ''}</span>
+      ${played && html`<small>${game.log.at(-1).moves.length ? 'Who played what?' : 'Show the last round'}</small>`}
+    </button>`;
+}
+
 function render({ me, players, game }) {
   const { hand, pile, phase, counts } = game;
   const inGame = game.players.includes(me);
@@ -157,12 +167,8 @@ function render({ me, players, game }) {
     <ol class="levels" aria-label="Levels">${Array.from({ length: game.levels }, (_, i) => i + 1).map((n) => html`<li class="${levelClass(n, game)}">${n}${REWARDS[n] && rewardNote(n)}</li>`)}</ol>
     ${phase === 'count' && bigCount(game.left)}
     ${everybody}
-    <button class="mind-pile" data-history ${played ? '' : 'disabled'} aria-label="Who played what?">
-      ${pile.slice(-4, -1).map((card, i, all) => html`<span class="card under" style="--i:${all.length - i}">${card ?? ''}</span>`)}
-      <span class="card top ${top ? 'landed' : 'empty'}">${top ?? ''}</span>
-      ${played && html`<small>${game.log.at(-1).moves.length ? 'Who played what?' : 'Show the last round'}</small>`}
-    </button>
-    <div class="number-line" aria-hidden="true"><small>1</small><div>${pile.filter(Boolean).map((n) => html`<i style="left:${n}%"></i>`)}${Number(top) ? html`<b style="width:${top}%"></b>` : ''}${inGame && hand.map((n) => html`<i class="mine" style="left:${n}%"></i>`)}</div><small>100</small></div>
+    ${pileButton(game, played, top)}
+    ${numberLine(pile, top, inGame && hand)}
     ${news(game, players)}
     ${inGame && html`<div class="sheet own">
       ${handPanel(phase, pile, game, hand, me)}
