@@ -1117,6 +1117,7 @@ test('So Kleever: a card is not selected after it was placed', async ({ table })
   await tray.first().click();
   await expect(chosen).toHaveCount(1);
   await expect(host.locator('.clover .kcard.target')).toHaveCount(4);
+  await host.screenshot({ path: '.local/farm/kleever-chosen.png' });
   await host.locator('.clover .kcard').nth(0).click();
   await expect(host.locator('.clover .kcard.empty')).toHaveCount(3);
   await expect(chosen).toHaveCount(0);
