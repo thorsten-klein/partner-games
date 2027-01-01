@@ -126,3 +126,28 @@ test('a German host and an English guest', async ({ table }) => {
   await expect(guest.locator('#game')).toContainText('Hunter');
   await expect(host.locator('#game')).toContainText('Stone');
 });
+
+test('a slow host still hears a new player', async ({ table }) => {
+  const host = await table.device('Thea');
+  // The line is open long before the host's page goes on.
+  await host.addInitScript(() => {
+    const real = RTCPeerConnection.prototype.setRemoteDescription;
+    RTCPeerConnection.prototype.setRemoteDescription = async function slow(...args) {
+      await real.apply(this, args);
+      await new Promise((done) => { setTimeout(done, 1500); });
+    };
+  });
+  await host.goto(table.url);
+  const guest = await table.join(host, 'Ben');
+  await expect(guest.locator('#join-title')).toHaveText('You are in!');
+});
+
+test('the code to join is big and uses the whole width', async ({ table }) => {
+  const host = await table.host();
+  const size = await host.evaluate(() => {
+    const width = (name) => document.querySelector(name).getBoundingClientRect().width;
+    return { qr: width('.pairing:not([hidden]) .qr'), part: width('.pairing:not([hidden])') / width('.ways') };
+  });
+  expect(size.qr).toBeGreaterThan(200);
+  expect(size.part).toBeGreaterThan(0.95);
+});

@@ -586,9 +586,9 @@ button.pa-tool { min-height: 44px; }
 .number-line .mine { top: -5px; width: 12px; height: 22px; border: 2px solid #0d2b3366; border-radius: 4px; background: #ffc83d; }
 .fire { display: grid; justify-items: center; gap: 2px; min-width: 0; }
 .fire > small { font-size: .76rem; white-space: nowrap; }
-.ways { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; margin: .5rem 0 0; padding: 0; list-style: none; font-size: .78rem; text-align: center; }
-.ways li { padding: .3rem; border-radius: 10px; background: var(--soft); }
-.ways li b { display: block; font-size: .85rem; }
+.turn-ways { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; margin: .5rem 0 0; padding: 0; list-style: none; font-size: .78rem; text-align: center; }
+.turn-ways li { padding: .3rem; border-radius: 10px; background: var(--soft); }
+.turn-ways li b { display: block; font-size: .85rem; }
 .tg-pile em { min-height: 2.5em; font-size: .8rem; font-style: normal; font-weight: 600; line-height: 1.25; }
 .tg-jump { position: relative; margin: .3rem 0 .1rem; padding: .3rem .2rem; border-radius: 10px; background: #0d2b33; color: #fff; font-size: .7rem; line-height: 1.2; overflow-wrap: anywhere; }
 .tg-jump::before { content: ''; position: absolute; top: -6px; left: calc(50% - 6px); border: 6px solid transparent; border-top: 0; border-bottom-color: #0d2b33; }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { longCode, packSdp, shortCode, unpackSdp } from './link.js';
+import { longCode, mailbox, packSdp, shortCode, unpackSdp } from './link.js';
 
 const print = Array.from({ length: 32 }, (_, i) => (i * 7).toString(16).padStart(2, '0').toUpperCase()).join(':');
 const sdp = [
@@ -50,4 +50,15 @@ test('broken short codes are refused', () => {
   for (const code of ['abc', 'x'.repeat(60), `${'a'.repeat(43)}AMNQ`, `${'a'.repeat(43)}<b>`]) {
     assert.throws(() => unpackSdp(longCode(code), 'offer'), undefined, code);
   }
+});
+
+test('a message that comes before somebody listens is not lost', () => {
+  const peer = {};
+  const deliver = mailbox(peer);
+  const heard = [];
+  deliver('hello');
+  deliver('again');
+  peer.onmessage = (data) => heard.push(data);
+  deliver('later');
+  assert.deepEqual(heard, ['hello', 'again', 'later']);
 });

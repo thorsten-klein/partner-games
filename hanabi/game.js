@@ -122,7 +122,7 @@ function render({ me, players, game }, local) {
           <button data-send="${json({ t: 'discard', card: chosen.id })}" ${game.clues === MAX_CLUES ? 'disabled' : ''}>Throw away</button>
           <button class="primary" data-send="${json({ t: 'play', card: chosen.id })}">Play</button></div>`}`}
       ${mine && !chosen && html`<p class="hint center">Tap one of your cards, or give a clue.</p>
-        <ul class="ways"><li><b>Clue</b>−1 :idea:</li><li><b>Play</b>must fit, or −1 :bomb:</li><li><b>Throw away</b>+1 :idea:</li></ul>`}
+        <ul class="turn-ways"><li><b>Clue</b>−1 :idea:</li><li><b>Play</b>must fit, or −1 :bomb:</li><li><b>Throw away</b>+1 :idea:</li></ul>`}
     </div>`}
     ${game.trash.length > 0 && html`<details class="trash"><summary>Thrown away (${game.trash.length})</summary>
       ${colorsOf(game).map((c) => {

@@ -149,10 +149,23 @@ function gathered(pc, ms = 2000) {
   });
 }
 
+// Keeps messages until somebody listens. The first one can be very fast.
+export function mailbox(peer) {
+  const waiting = [];
+  let listener = null;
+  Object.defineProperty(peer, 'onmessage', {
+    get: () => listener,
+    set(next) {
+      listener = next;
+      while (listener && waiting.length) listener(waiting.shift());
+    },
+  });
+  return (data) => { if (listener) listener(data); else if (waiting.length < 20) waiting.push(data); };
+}
+
 // Wraps a connection. Set `onmessage` and `onstate` on the result.
 function wrap(pc, channel) {
   const peer = {
-    onmessage: null,
     onstate: null, // called with 'online', 'offline' or 'closed'
     send(data) {
       if (channel.readyState === 'open') channel.send(JSON.stringify(data));
@@ -162,10 +175,11 @@ function wrap(pc, channel) {
       pc.close();
     },
   };
+  const deliver = mailbox(peer);
   channel.addEventListener('message', (e) => {
     let data;
     try { data = JSON.parse(e.data); } catch { return; }
-    if (data && typeof data === 'object') peer.onmessage?.(data);
+    if (data && typeof data === 'object') deliver(data);
   });
   channel.addEventListener('close', () => { pc.close(); peer.onstate?.('closed'); });
   pc.addEventListener('connectionstatechange', () => {

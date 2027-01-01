@@ -1,6 +1,8 @@
 // The second way to connect: all scan one code. The PeerJS server helps the
 // devices to find each other. The game data does not go through that server.
 
+import { mailbox } from './link.js';
+
 const PREFIX = 'partner-games-';
 const LETTERS = 'abcdefghjkmnpqrstuvwxyz23456789';
 const CODE = /^[a-z0-9]{12}$/;
@@ -34,11 +36,11 @@ function wrap(conn, onclose = () => {}) {
   let closed = false;
   const peer = {
     room: true, // it comes back with the room code, so it needs no tickets
-    onmessage: null,
     onstate: null,
     send(data) { if (conn.open) conn.send(JSON.stringify(data)); },
     close() { conn.close(); end(); },
   };
+  const deliver = mailbox(peer);
   const end = () => {
     if (closed) return;
     closed = true;
@@ -48,7 +50,7 @@ function wrap(conn, onclose = () => {}) {
   conn.on('data', (text) => {
     let data;
     try { data = JSON.parse(text); } catch { return; }
-    if (data && typeof data === 'object') peer.onmessage?.(data);
+    if (data && typeof data === 'object') deliver(data);
   });
   conn.on('close', end);
   conn.on('error', () => {});
