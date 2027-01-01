@@ -185,7 +185,7 @@ export function createViewer(table) {
     const look = lookOf(node);
     const where = group.dataset.case ? `.my-row[data-case="${group.dataset.case}"]` : `.${group.classList[0]}`;
     const second = isSecond(e, look);
-    const plays = button.hasAttribute('data-send');
+    const plays = button.dataset.send !== undefined;
     e.stopPropagation();
     e.preventDefault();
     if (second) waiting = null; else selectNow();
@@ -229,7 +229,10 @@ export function createViewer(table) {
       return;
     }
     const where = inside && e.target.closest('[data-details]')?.dataset.details;
-    if (where) return open(table.querySelector(where), null, where);
+    if (where) {
+      const group = table.querySelector(where);
+      return open(group, null, group.querySelector('button:enabled') ? where : null); // without buttons, people only look
+    }
     if (!inside && !e.target.closest('dialog')) return;
     // Disabled buttons get no taps. So they let them through, and we look what is there.
     table.classList.add('peek');
@@ -237,7 +240,10 @@ export function createViewer(table) {
     table.classList.remove('peek');
     if (!node || !artOf(node)) return;
     const button = buttonOf(node);
-    if (button) { if (e.detail) tapped(e, node, button); return; } // the keyboard plays at once
+    if (button) {
+      if (e.detail) tapped(e, node, button); // the keyboard plays at once
+      return;
+    }
     e.stopPropagation();
     e.preventDefault();
     open(node.closest(GROUP), node);

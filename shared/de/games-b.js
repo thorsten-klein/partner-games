@@ -1,6 +1,8 @@
 // Kompromat, Targi, Paleo, Belratti, Dixit, Mysterium, Sky Team, Ultraviolet, Dark Cards.
 export const GAMES_B = `
 Rounds => Runden
+You see all cards that the seers can pick. The green one is right. => Du siehst alle Karten, die die Seher wählen können. Die grüne ist richtig.
+This card was wrong. => Diese Karte war falsch.
 3 rounds, very short => 3 Runden, sehr kurz
 {0} rounds, short => {0} Runden, kurz
 {0} rounds => {0} Runden
@@ -796,7 +798,7 @@ One player is the ghost. The ghost cannot talk, only send dream pictures. The ot
 Each seer looks for an own case: first the person, then the place, then the item. A single seer has two cases. => Jeder Seher löst einen eigenen Fall: erst die Person, dann den Ort, dann den Gegenstand. Ein einzelner Seher hat zwei Fälle.
 Each hour the ghost sends every seer one or more pictures. A color, a shape or a feeling can be the hint. => Jede Stunde schickt der Geist jedem Seher ein oder mehrere Bilder. Eine Farbe, eine Form oder ein Gefühl kann der Hinweis sein.
 Seers may talk about everything. Then each one picks a card. => Seher dürfen über alles reden. Dann wählt jeder eine Karte.
-Right? Then look for the next part. Wrong? You keep the pictures and get more in the next hour. => Richtig? Dann such den nächsten Teil. Falsch? Du behältst die Bilder und bekommst in der nächsten Stunde mehr.
+Right? Then look for the next part. Wrong? The card is crossed out. You keep the pictures and get more in the next hour. => Richtig? Dann such den nächsten Teil. Falsch? Die Karte ist durchgestrichen. Du behältst die Bilder und bekommst in der nächsten Stunde mehr.
 You have {0} hours to solve all cases. Then comes the last vision: the ghost picks the real case and sends three pictures to all. More than half of the seers must vote for it. => Ihr habt {0} Stunden für alle Fälle. Dann kommt die letzte Vision: Der Geist wählt den wahren Fall und schickt allen drei Bilder. Mehr als die Hälfte der Seher muss dafür stimmen.
 The ghost can change the whole hand three times. Pictures and cards are our own. The painted ones are made with AI. => Der Geist kann dreimal die ganze Hand tauschen. Bilder und Karten sind unsere eigenen. Die gemalten sind mit KI gemacht.
 case {0} => Fall {0}

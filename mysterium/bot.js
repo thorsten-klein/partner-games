@@ -1,3 +1,4 @@
+import { wrongOf } from './rules.js';
 // Mysterium: the ghost thinks how the others will read its pictures.
 import { dreamFit } from '../shared/dream-bot.js';
 import { lookOf } from './themes/index.js';
@@ -52,7 +53,7 @@ export function think(view, me, { memory }) {
   if (view.phase === 'night') {
     for (const [i, one] of view.cases.entries()) {
       if (one.by !== me || one.step > 2 || !one.given || one.guess !== null) continue;
-      const cards = openCards(view, one, one.step).filter((c) => !memory.wrong?.[`${i}/${one.step}/${c}`]);
+      const cards = openCards(view, one, one.step).filter((c) => !wrongOf(one).includes(c) && !memory.wrong?.[`${i}/${one.step}/${c}`]);
       const [a, b] = cards.map((card) => ({ card, value: read(look, one.visions, one.step, card) })).sort((x, y) => y.value - x.value);
       const [first, second] = [a, b].map((x) => x && look.name(one.step, x.card));
       return {

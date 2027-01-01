@@ -589,7 +589,7 @@ test('a double click on a picture opens it, and selects nothing', async ({ table
   await expect(host.locator('.dream-card.chosen')).toHaveCount(2);
   const leave = async () => { await host.click('#back'); await host.locator('dialog footer button').last().click(); };
   await leave();
-  // A seer: one click guesses, two clicks only look.
+  // A seer: one click selects, two clicks only look. A button decides.
   await host.locator('#options .field').first().locator('label').nth(1).click();
   await host.click('#start');
   await host.locator('.my-row + .row [data-details]').first().waitFor({ timeout: 20000 });
@@ -599,7 +599,18 @@ test('a double click on a picture opens it, and selects nothing', async ({ table
   await viewer.locator('.icon-button').click();
   await host.waitForTimeout(500);
   await expect(host.locator('.seat.turn .my-row .chosen')).toHaveCount(0); // only the own cases
-  await expect(face).toBeEnabled();
+  const take = host.locator('.seat.turn').getByRole('button', { name: 'Take this card' });
+  await expect(take).toBeDisabled();
+  await face.click();
+  await expect(host.locator('.seat.turn .my-row .chosen')).toHaveCount(1);
+  await host.locator('.seat.turn .my-row + .row [data-details]').click(); // all cards in full size
+  await expect(viewer.locator('.viewer-badge')).toBeVisible();
+  await viewer.locator('.icon-button').click();
+  await host.locator('.seat.turn .visions + .row [data-details]').click(); // the dream pictures, only to look
+  await expect(viewer.locator('.primary')).toHaveCount(0);
+  await viewer.locator('.icon-button').click();
+  await take.click();
+  await expect(host.locator('.seat.turn')).toHaveCount(0);
 });
 
 test('the picture window zooms with buttons, two fingers and the wheel', async ({ table }) => {
@@ -1045,4 +1056,40 @@ test('Mysterium has no own pictures to choose, Dixit has', async ({ table }) => 
   await host.click('#back');
   await host.click('.game-card.dixit');
   await expect(host.locator('#options input[value=own]')).toHaveCount(1);
+});
+
+test('Mysterium: the ghost sees all cards, and a wrong guess is crossed out', async ({ table }, info) => {
+  const host = await table.host('Thea');
+  const seer = await table.join(host, 'Ben');
+  await table.start(host, 'mysterium');
+  // The ghost sees the same cards as the seer, and which one is right.
+  const row = (page) => page.locator('.my-row[data-case="0"]');
+  const cards = (page) => row(page).locator('button').evaluateAll((list) => list.map((node) => node.dataset.note));
+  await expect(row(seer)).toBeVisible();
+  expect(await cards(host)).toEqual(await cards(seer));
+  await expect(row(host).locator('.answer-card')).toHaveCount(1);
+  await expect(row(seer).locator('.answer-card')).toHaveCount(0);
+  const right = await row(host).locator('.answer-card').getAttribute('data-note');
+  await host.screenshot({ path: `.local/farm/ghost-${info.project.name}.png` });
+  for (const i of [0, 1]) {
+    await host.locator('.hand-strip .dream-card').first().click();
+    await host.locator('#table .cta .primary:enabled').first().click();
+    await expect(seer.locator(`.my-row[data-case="${i}"] button:enabled`).first()).toBeVisible();
+  }
+  const wrong = (await cards(seer)).find((note) => note !== right);
+  for (const i of [0, 1]) {
+    const mine = seer.locator('.seat', { has: seer.locator(`.my-row[data-case="${i}"]`) });
+    await mine.locator(i ? '.my-row button' : `[data-note="${wrong}"]`).first().click();
+    await mine.getByRole('button', { name: 'Take this card' }).click();
+  }
+  await seer.getByRole('button', { name: 'Next hour' }).click();
+  for (const page of [host, seer]) {
+    await expect(row(page).locator('.crossed')).toHaveCount(1);
+    await expect(row(page).locator('.crossed')).toHaveAttribute('data-note', wrong);
+  }
+  await host.locator('.hand-strip .dream-card').first().click();
+  await host.locator('#table .cta .primary:enabled').first().click();
+  await expect(row(seer).locator('button:enabled').first()).toBeVisible();
+  await expect(row(seer).locator('.crossed')).toBeDisabled();
+  await seer.screenshot({ path: `.local/farm/seer-${info.project.name}.png`, fullPage: true });
 });

@@ -9,13 +9,13 @@ export function step(id) {
   const chance = (part) => Math.random() < part;
   const tap = (node, label) => {
     if (!node) return null;
-    document.querySelectorAll('[data-tap]').forEach((other) => other.removeAttribute('data-tap'));
-    node.setAttribute('data-tap', '');
+    document.querySelectorAll('[data-tap]').forEach((other) => delete other.dataset.tap);
+    node.dataset.tap = '';
     return label;
   };
   const type = (form, text) => { form.querySelector('input:not([type=hidden])').value = text; form.requestSubmit(); return 'type'; };
   // A made-up word, so it never clashes with a word on the table.
-  const word = () => `Q${Array.from({ length: 6 }, () => String.fromCharCode(97 + Math.random() * 26)).join('')}`;
+  const word = () => `Q${Array.from({ length: 6 }, () => String.fromCodePoint(97 + Math.floor(Math.random() * 26))).join('')}`;
   const fresh = (list) => list.filter((node) => !node.matches('.chosen'));
   const main = open('.primary');
 
@@ -32,8 +32,8 @@ export function step(id) {
       const [card] = open('.mind-play');
       if (!card) return null;
       // People wait longer for a bigger gap.
-      const value = parseInt(card.lastChild.textContent, 10);
-      const pile = parseInt(document.querySelector('.mind-pile .top').textContent, 10) || 0;
+      const value = Number.parseInt(card.lastChild.textContent, 10);
+      const pile = Number.parseInt(document.querySelector('.mind-pile .top').textContent, 10) || 0;
       window.waits ??= {};
       window.waits[`${pile}-${value}`] ??= performance.now() + (value - pile) * 35;
       return performance.now() > window.waits[`${pile}-${value}`] ? tap(card, 'play') : null;
@@ -154,7 +154,7 @@ export function step(id) {
         const enough = document.querySelectorAll('.dream-card.chosen').length >= (last ? 3 : 1);
         return enough ? tap(any(main), 'send') : tap(any(fresh(open('.dream-card'))), 'picture');
       }
-      return tap(any(main) ?? any(open('.seat.turn .my-row button')), 'guess');
+      return tap(any(main) ?? any(fresh(open('.seat.turn .my-row button'))), 'guess');
     },
     kompromat() {
       const missions = open('.kp-mission.target');

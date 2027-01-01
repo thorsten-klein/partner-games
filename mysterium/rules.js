@@ -29,7 +29,7 @@ export function newGame({ ghost, players, pictures, own = false, theme = null, s
     hand: deck.splice(0, HAND),
     swaps: 3, // times the ghost can change the whole hand
     // `step` counts what is found: person, place, item.
-    cases: owners.map((by, i) => ({ by, answer: answers.map((row) => row[i]), step: 0, visions: [], guess: null, given: false })),
+    cases: owners.map((by, i) => ({ by, answer: answers.map((row) => row[i]), step: 0, visions: [], guess: null, wrong: [], given: false })),
     hour: 1,
     phase: 'night', // night -> morning -> night ... -> final -> vote -> over
     right: [], // cases that were right this hour
@@ -57,11 +57,16 @@ function takeCards(state, cards) {
   return true;
 }
 
+// Wrong cards of the part that this seer looks for now. Older saved games do not have them.
+export const wrongOf = (c) => c.wrong ?? [];
+
 function checkNight(state) {
   if (!active(state).every((c) => c.guess !== null)) return;
   state.right = [];
   state.cases.forEach((c, i) => {
-    if (c.step < 3 && c.guess === c.answer[c.step]) state.right.push(i);
+    if (c.step > 2) return;
+    if (c.guess === c.answer[c.step]) state.right.push(i);
+    else c.wrong = [...wrongOf(c), c.guess];
   });
   state.phase = 'morning';
 }
@@ -98,6 +103,7 @@ export function act(state, player, action, random = Math.random) {
       if (state.phase !== 'night' || !one || one.by !== player || one.step > 2) return 'Not now.';
       if (!one.given) return 'Wait for a picture from the ghost.';
       if (!state.rows[one.step].includes(action.card)) return 'Pick a card.';
+      if (wrongOf(one).includes(action.card)) return 'This card was wrong.';
       one.guess = action.card;
       checkNight(state);
       return null;
@@ -106,6 +112,7 @@ export function act(state, player, action, random = Math.random) {
       for (const i of state.right) {
         const c = state.cases[i];
         c.step += 1;
+        c.wrong = [];
         state.trash.push(...c.visions.splice(0));
       }
       for (const c of state.cases) Object.assign(c, { guess: null, given: false });
