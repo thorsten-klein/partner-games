@@ -279,8 +279,8 @@ function ownPart(seat) {
   const { game, phase, role, active, playing } = seat;
   const task = PARTS[phase].task(seat);
   const themes = html`<div class="be-themes">${game.themes.map((card, i) => themeHtml(i, card))}</div>`;
-  return html`<div class="own side-bar ${phase === 'judge' && role === 'director' ? 'judging' : ''}">${phase === 'over' ? task
-    : html`${themes}<div class="sheet ${active ? 'my-turn' : ''}">${task}${playing && jokerBox(seat)}</div>${jokersHtml(seat)}`}</div>`;
+  const all = html`${themes}<div class="sheet ${active ? 'my-turn' : ''}">${task}${playing && jokerBox(seat)}</div>${jokersHtml(seat)}`;
+  return html`<div class="own side-bar ${phase === 'judge' && role === 'director' ? 'judging' : ''}">${phase === 'over' ? task : all}</div>`;
 }
 
 function render(view, local) {

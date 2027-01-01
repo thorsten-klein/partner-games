@@ -46,11 +46,11 @@ function hourName(id) {
   return `Hour ${id}`;
 }
 
-function caseRow(c, players, right, i) {
+function caseSheet(c, players, right, i) {
   return html`<div class="${caseClass(c)}">${nameOf(players, c.by)}${right.filter((x) => x.by === c.by).length > 1 ? caseSuffix(i) : ''}: ${caseResult(c)}</div>`;
 }
 
-export const tell = ({ id, right }, players) => html`<small>${hourName(id)}</small>${right.map((c, i) => caseRow(c, players, right, i))}`;
+export const tell = ({ id, right }, players) => html`<small>${hourName(id)}</small>${right.map((c, i) => caseSheet(c, players, right, i))}`;
 
 // The next player is the ghost.
 export function nextOptions(game, before, players) {
@@ -229,61 +229,90 @@ function solvedText(cases) {
   return `${cases.filter((c) => c.step > 2).length} of ${cases.length}`;
 }
 
+const visionsHtml = ({ picture }, list, i = '') => html`<div class="visions" data-case="${i}">${list.map((n) => visionSpan(n, picture))}</div>`;
+
+function handStrip({ game, cards, picture }, label) {
+  const toggled = (n) => (cards.includes(n) ? cards.filter((x) => x !== n) : [...cards, n]);
+  return html`<section class="sheet hand-strip"><p class="center">${label}</p><div class="dreams">${game.hand.map((n) => handCard(n, cards, toggled, picture))}</div>
+    <div class="row center">${details('.hand-strip .dreams')}${game.swaps > 0 && swapButton(game)}</div></section>`;
+}
+
+function overBody(seat) {
+  const { game, players, title, story } = seat;
+  return html`<div class="sheet center"><p class="result ${game.won ? 'good' : 'bad'}">${game.won ? 'The ghost can rest. You win!' : 'The ghost must stay.'}</p>
+        <p>${endingText(game)}</p></div>
+      ${game.culprit && html`<div class="sheet">${visionsHtml(seat, game.culprit.visions)}</div>`}
+      ${game.cases.map((c, i) => caseSection(game, i, title, c, story, players))}`;
+}
+
+// The last vision and the vote.
+function lastBody(seat) {
+  const { me, game, ghost, cards, title, story } = seat;
+  const { phase } = game;
+  const voted = game.votes[me] !== undefined;
+  return html`<div class="sheet center"><p class="result">The last vision</p><p>${finalHelp(phase, ghost, voted)}</p>
+      ${game.culprit && visionsHtml(seat, game.culprit.visions)}</div>
+      ${phase === 'final' && ghost && handStrip(seat, `${cards.length} of 3 pictures`)}
+      ${game.cases.map((c, i) => voteSection({ title, c, i, phase, ghost, cards, voted, story }))}`;
+}
+
+// One card that the seer can pick. The ghost sees which one is right.
+function choiceButton({ ghost, face }, { c, i, pick, open }, n) {
+  const wrong = wrongOf(c).includes(n);
+  const classes = [pick === n && 'chosen', wrong && 'crossed', ghost && c.answer[c.step] === n && 'answer-card'].filter(Boolean);
+  return html`<button data-note="c${c.step}-${n}" class="${classes.join(' ')}" ${open && !wrong ? '' : 'disabled'}
+        data-set="${json({ [guessKey(i)]: n })}">${face(c.step, n)}</button>`;
+}
+
+function choiceRow(seat, { c, i, mine }) {
+  const { game, local, ghost } = seat;
+  const pick = mine ? local[`g${i}`] ?? c.guess : c.guess;
+  return html`<div class="my-row ${ghost ? 'for-ghost' : ''}" data-case="${i}">${game.rows[c.step].map((n) => choiceButton(seat, { c, i, pick, open: mine && c.given }, n))}</div>${mine && rowTools(game, i, c, pick)}`;
+}
+
+function hourCase(seat, { c, i }) {
+  const { me, players, game, ghost, cards, title, story } = seat;
+  const morning = game.phase === 'morning';
+  const done = c.step > 2;
+  const open = !morning && !done;
+  const mine = open && c.by === me;
+  const shown = c.visions.length > 0;
+  return html`<section class="seat ${mine && c.given && c.guess === null ? 'turn' : ''}"><header>${title(c, i)}
+          <small class="${morningClass(morning, done, game, i)}">${stateOfCase(done, morning, game, i, c)}</small></header>
+        ${(ghost || c.step > 0) && story(c)}
+        ${shown && visionsHtml(seat, c.visions, i)}
+        ${mine && shown && html`<div class="row center">${details(visionsOf(i))}</div>`}
+        ${!done && (mine || ghost || c.guess !== null) && choiceRow(seat, { c, i, mine })}
+        ${ghost && open && !c.given && sendRow(cards, i, players, c)}</section>`;
+}
+
+function hourBody(seat) {
+  const { me, game, ghost } = seat;
+  const morning = game.phase === 'morning';
+  const all = game.cases.map((c, i) => ({ c, i }));
+  const own = all.filter(({ c }) => ghost || c.by === me);
+  const rest = all.filter(({ c }) => !ghost && c.by !== me);
+  const row = (one) => hourCase(seat, one);
+  const table = html`${ghost && !morning && ghostHint()}${own.map(row)}`;
+  return html`${morning && morningSheet(game)}
+      ${ghost && !morning ? html`<div class="split"><div class="side-bar">${table}</div>${handStrip(seat, 'Your pictures. Tap one or more.')}</div>`
+    : myCases(table, rest, row)}`;
+}
+
+const BODIES = { over: overBody, final: lastBody, vote: lastBody };
+
 function render({ me, players, game }, local) {
   const { phase, cases } = game;
   const { picture, face } = lookOf(game);
-  const visions = (list, i = '') => html`<div class="visions" data-case="${i}">${list.map((n) => visionSpan(n, picture))}</div>`;
   const ghost = me === game.ghost;
-  const title = (c, i) => html`${who(players, c.by)}${cases.filter((x) => x.by === c.by).length > 1 ? caseTag(i) : ''}`;
-  const story = (c) => html`<div class="row story">${KINDS.map((kind, k) => partHtml(k, c, phase, kind, ghost, face))}</div>`;
-  const cards = (game.hand ?? []).filter((n) => (local.cards ?? []).includes(n));
-  const toggled = (n) => (cards.includes(n) ? cards.filter((x) => x !== n) : [...cards, n]);
-  const hand = (label) => html`<section class="sheet hand-strip"><p class="center">${label}</p><div class="dreams">${game.hand.map((n) => handCard(n, cards, toggled, picture))}</div>
-    <div class="row center">${details('.hand-strip .dreams')}${game.swaps > 0 && swapButton(game)}</div></section>`;
-
-  let body;
-  if (phase === 'over') {
-    body = html`<div class="sheet center"><p class="result ${game.won ? 'good' : 'bad'}">${game.won ? 'The ghost can rest. You win!' : 'The ghost must stay.'}</p>
-        <p>${endingText(game)}</p></div>
-      ${game.culprit && html`<div class="sheet">${visions(game.culprit.visions)}</div>`}
-      ${cases.map((c, i) => caseSection(game, i, title, c, story, players))}`;
-  } else if (phase === 'final' || phase === 'vote') {
-    const voted = game.votes[me] !== undefined;
-    body = html`<div class="sheet center"><p class="result">The last vision</p><p>${finalHelp(phase, ghost, voted)}</p>
-      ${game.culprit && visions(game.culprit.visions)}</div>
-      ${phase === 'final' && ghost && hand(`${cards.length} of 3 pictures`)}
-      ${cases.map((c, i) => voteSection({ title, c, i, phase, ghost, cards, voted, story }))}`;
-  } else {
-    const morning = phase === 'morning';
-    const own = cases.map((c, i) => ({ c, i })).filter(({ c }) => ghost || c.by === me);
-    const rest = ghost ? [] : cases.map((c, i) => ({ c, i })).filter(({ c }) => c.by !== me);
-    // One card that the seer can pick. The ghost sees which one is right.
-    const choice = (c, i, n, pick, open) => {
-      const wrong = wrongOf(c).includes(n);
-      const classes = [pick === n && 'chosen', wrong && 'crossed', ghost && c.answer[c.step] === n && 'answer-card'].filter(Boolean);
-      return html`<button data-note="c${c.step}-${n}" class="${classes.join(' ')}" ${open && !wrong ? '' : 'disabled'}
-        data-set="${json({ [guessKey(i)]: n })}">${face(c.step, n)}</button>`;
-    };
-    const row = ({ c, i }) => {
-      const done = c.step > 2;
-      const mine = c.by === me && !morning && !done;
-      const pick = mine ? local[`g${i}`] ?? c.guess : c.guess;
-      const state = stateOfCase(done, morning, game, i, c);
-      return html`<section class="seat ${mine && c.given && c.guess === null ? 'turn' : ''}"><header>${title(c, i)}
-          <small class="${morningClass(morning, done, game, i)}">${state}</small></header>
-        ${(ghost || c.step > 0) && story(c)}
-        ${c.visions.length > 0 && visions(c.visions, i)}
-        ${mine && c.visions.length > 0 && html`<div class="row center">${details(visionsOf(i))}</div>`}
-        ${!done && (mine || ghost || c.guess !== null) && html`<div class="my-row ${ghost ? 'for-ghost' : ''}" data-case="${i}">${game.rows[c.step].map((n) => choice(c, i, n, pick, mine && c.given))}</div>${mine && rowTools(game, i, c, pick)}`}
-        ${ghost && !morning && !done && !c.given && sendRow(cards, i, players, c)}</section>`;
-    };
-    const table = html`${ghost && !morning && ghostHint()}${own.map(row)}`;
-    body = html`${morning && morningSheet(game)}
-      ${ghost && !morning ? html`<div class="split"><div class="side-bar">${table}</div>${hand('Your pictures. Tap one or more.')}</div>`
-      : myCases(table, rest, row)}`;
-  }
+  const seat = {
+    me, players, game, local, picture, face, ghost,
+    cards: (game.hand ?? []).filter((n) => (local.cards ?? []).includes(n)), // the chosen ones
+    title: (c, i) => html`${who(players, c.by)}${cases.filter((x) => x.by === c.by).length > 1 ? caseTag(i) : ''}`,
+    story: (c) => html`<div class="row story">${KINDS.map((kind, k) => partHtml(k, c, phase, kind, ghost, face))}</div>`,
+  };
   return html`<div class="felt wide-felt"><div class="stats">${stat('Hour', hourText(game))}<span class="hours" aria-hidden="true">${Array.from({ length: HOURS }, (_, i) => hourDot(i, game))}</span>${stat('Solved', solvedText(cases))}
-    ${!['over', 'final', 'vote'].includes(phase) && steps(['The ghost sends pictures', 'Guess', 'Result'], stepIndex(phase, cases))}</div>${body}</div>`;
+    ${!Object.hasOwn(BODIES, phase) && steps(['The ghost sends pictures', 'Guess', 'Result'], stepIndex(phase, cases))}</div>${(BODIES[phase] ?? hourBody)(seat)}</div>`;
 }
 
 // What a window says to a seer about the own card: the person, the place or the item.

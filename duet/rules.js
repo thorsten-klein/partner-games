@@ -78,46 +78,48 @@ function guess(state, player, i) {
   } else endTurn(state);
 }
 
+const isGuessing = (state, side) => state.phase === 'sudden' || (state.phase === 'guess' && side !== state.giver);
+
+// All moves. They return what is wrong, or null.
+const ACTIONS = {
+  clue(state, action, { side }) {
+    if (state.phase !== 'clue' || side !== state.giver) return 'Not now.';
+    const word = String(action.word ?? '').trim();
+    const number = Number(action.number);
+    const error = checkClue(state, word);
+    if (error) return error;
+    if (!Number.isInteger(number) || number < 0 || number > 9) return 'Pick a number from 0 to 9.';
+    Object.assign(state, { clue: { word, number }, phase: 'guess', guesses: 0, picks: {}, news: null });
+    return null;
+  },
+  decider: (state, { id }, { player }) => setDecider(state, player, id, guessers(state)),
+  pick(state, { i }, { player, side }) {
+    if (!isGuessing(state, side)) return 'Not now.';
+    if (!canGuess(state, side, i)) return 'Pick another word.';
+    if (state.picks[player] === i) delete state.picks[player];
+    else state.picks[player] = i;
+    return null;
+  },
+  guess(state, { i }, { player, side }) {
+    if (!isGuessing(state, side)) return 'Not now.';
+    if (state.picks[player] !== i || !canGuess(state, side, i)) return 'Pick a word first.';
+    if (missing(state, player, i).length) return state.decider ? 'Another player decides now.' : 'First your whole side must pick the same word.';
+    guess(state, player, i);
+    return null;
+  },
+  stop(state, action, { side }) {
+    if (state.phase !== 'guess' || side === state.giver) return 'Not now.';
+    if (!state.guesses) return 'You must guess at least once.';
+    state.news = null;
+    endTurn(state);
+    return null;
+  },
+};
+
 export function act(state, player, action) {
   const side = state.sides[player];
   if (side === undefined) return 'You can join the next game.';
-  const guessing = state.phase === 'sudden' || (state.phase === 'guess' && side !== state.giver);
-  switch (action.t) {
-    case 'clue': {
-      if (state.phase !== 'clue' || side !== state.giver) return 'Not now.';
-      const word = String(action.word ?? '').trim();
-      const number = Number(action.number);
-      const error = checkClue(state, word);
-      if (error) return error;
-      if (!Number.isInteger(number) || number < 0 || number > 9) return 'Pick a number from 0 to 9.';
-      Object.assign(state, { clue: { word, number }, phase: 'guess', guesses: 0, picks: {}, news: null });
-      return null;
-    }
-    case 'decider':
-      return setDecider(state, player, action.id, guessers(state));
-    case 'pick': {
-      const { i } = action;
-      if (!guessing) return 'Not now.';
-      if (!canGuess(state, side, i)) return 'Pick another word.';
-      if (state.picks[player] === i) delete state.picks[player];
-      else state.picks[player] = i;
-      return null;
-    }
-    case 'guess':
-      if (!guessing) return 'Not now.';
-      if (state.picks[player] !== action.i || !canGuess(state, side, action.i)) return 'Pick a word first.';
-      if (missing(state, player, action.i).length) return state.decider ? 'Another player decides now.' : 'First your whole side must pick the same word.';
-      guess(state, player, action.i);
-      return null;
-    case 'stop':
-      if (state.phase !== 'guess' || side === state.giver) return 'Not now.';
-      if (!state.guesses) return 'You must guess at least once.';
-      state.news = null;
-      endTurn(state);
-      return null;
-    default:
-      return 'Unknown action.';
-  }
+  return Object.hasOwn(ACTIONS, action.t) ? ACTIONS[action.t](state, action, { player, side }) : 'Unknown action.';
 }
 
 // Players of the same side who have not picked this word yet.

@@ -86,40 +86,46 @@ function clueWords(same, clue, name, a, b) {
   return ['“{0}” fits best to {1}.', clue, asIs(name(a))];
 }
 
+// Marks the best cell. With two equal ones, chance decides.
+function markFirst(view, team, cells, random) {
+  const [a, b] = cells;
+  const same = b && a.value - b.value < 0.03;
+  const pick = same && random() < 0.5 && team.filter(isBot).length === 1 ? b : a;
+  const name = (cell) => cell.near.map((k) => view.words[k]).join(' + ');
+  return { action: { t: 'mark', key: pick.key }, say: clueWords(same, asIs(view.clue ?? ''), name, a, b) };
+}
+
+// The cell that most of the others marked. People count first. Returns the cell and who marked it.
+function otherChoice(view, me, team, cells) {
+  const people = team.filter((id) => !isBot(id) && view.marks[id]);
+  if (!people.length && team[0] === me) return null;
+  const from = people.length ? people : team.filter((id) => id !== me && view.marks[id]);
+  const rank = (key) => cells.find((c) => c.key === key)?.value ?? -9;
+  const count = (key) => team.filter((id) => view.marks[id] === key).length;
+  const [target] = [...new Set(from.map((id) => view.marks[id]))].sort((a, b) => count(b) - count(a) || rank(b) - rank(a) || (a < b ? -1 : 1));
+  return target ? { target, friend: from.find((id) => view.marks[id] === target) } : null;
+}
+
+// Joins the others, after a moment to think.
+function join(view, { target, friend }, { memory, nameOf, now }) {
+  const key = `${Object.keys(view.words).length}/${target}`;
+  if (memory.key !== key) Object.assign(memory, { key, at: now + 2500 });
+  if (memory.at > now) return { wait: memory.at - now };
+  return { action: { t: 'mark', key: target }, say: ['OK, I go with {0}.', nameOf(friend)] };
+}
+
 export function think(view, me, { memory, random, nameOf, now }) {
-  if (view.phase === 'over') return null;
   if (me === view.guide) return view.phase === 'clue' ? { action: { t: 'clue', word: giveClue(view, random) } } : null;
-  if (view.phase !== 'place') return null;
   const team = guessers(view);
-  if (!team.includes(me)) return null;
+  if (view.phase !== 'place' || !team.includes(me)) return null;
   const mine = view.marks[me];
   const cells = rate(view.words, view.clue);
-  const name = (cell) => cell.near.map((k) => view.words[k]).join(' + ');
-  const clue = asIs(view.clue ?? '');
-  if (!mine) {
-    const [a, b] = cells;
-    const same = b && a.value - b.value < 0.03;
-    const pick = same && random() < 0.5 && team.filter(isBot).length === 1 ? b : a;
-    return {
-      action: { t: 'mark', key: pick.key },
-      say: clueWords(same, clue, name, a, b),
-    };
-  }
+  if (!mine) return markFirst(view, team, cells, random);
   if (!missing(view, mine).length) {
     // The last word belongs to people, if somebody plays.
     const mayGo = view.decider ? view.decider === me : leads(me, team);
     return mayGo ? { action: { t: 'explore', key: mine } } : null;
   }
-  // Join the others, after a moment to think.
-  const people = team.filter((id) => !isBot(id) && view.marks[id]);
-  const rank = (key) => cells.find((c) => c.key === key)?.value ?? -9;
-  const from = people.length ? people : team.filter((id) => id !== me && view.marks[id]);
-  const count = (key) => team.filter((id) => view.marks[id] === key).length;
-  const target = [...new Set(from.map((id) => view.marks[id]))].sort((a, b) => count(b) - count(a) || rank(b) - rank(a) || (a < b ? -1 : 1))[0];
-  if (!target || target === mine || (!people.length && team[0] === me)) return null;
-  const key = `${Object.keys(view.words).length}/${target}`;
-  if (memory.key !== key) Object.assign(memory, { key, at: now + 2500 });
-  if (memory.at > now) return { wait: memory.at - now };
-  const friend = from.find((id) => view.marks[id] === target);
-  return { action: { t: 'mark', key: target }, say: ['OK, I go with {0}.', nameOf(friend)] };
+  const choice = otherChoice(view, me, team, cells);
+  return choice && choice.target !== mine ? join(view, choice, { memory, nameOf, now }) : null;
 }

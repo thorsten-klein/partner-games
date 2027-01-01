@@ -163,49 +163,58 @@ const ITEMS = {
   leak(state, id) { addFame(state, other(state, id), 1); },
 };
 
+function playItem(state, player, action) {
+  const card = MISSIONS[action.card];
+  if (card?.kind !== 'item' || !state.won[player].includes(action.card)) return 'You do not have this item.';
+  if (state.used.includes(action.card)) return 'This item is used up.';
+  const error = ITEMS[card.use](state, player, action);
+  if (!error) state.used.push(action.card);
+  return error ?? null;
+}
+
+// The cards are open: go on, or give back a notoriety first.
+function actReveal(state, player, { t }, random) {
+  if (t === 'next') { afterReveal(state, random); return null; }
+  if (t !== 'calm') return 'Unknown action.';
+  if (!state.reveal.perfect.includes(player) || !state.fame[player]) return 'Only for exactly 21.';
+  state.reveal.perfect = state.reveal.perfect.filter((id) => id !== player);
+  state.fame[player] -= 1;
+  return null;
+}
+
+function goTo(state, player, mission) {
+  const { turn } = state;
+  const tries = state.tries[player];
+  if (turn.mission !== null) return 'You are at a mission already.';
+  if (!tries[mission]) return 'Pick a mission.';
+  if (tries[mission].length) return 'You were at this mission already.';
+  tries[mission].push(turn.card);
+  turn.mission = mission;
+  turn.card = null;
+  return null;
+}
+
+function drawCard(state, player) {
+  const cards = state.tries[player][state.turn.mission];
+  if (isBust(cards)) return 'You are over 21. Stop here.';
+  if (!state.decks[player].length) return 'You have no cards left.';
+  cards.push(state.decks[player].shift());
+  state.peeked[player] = state.peeked[player].slice(1);
+  return null;
+}
+
 export function act(state, player, action, random = Math.random) {
   if (!state.players.includes(player)) return 'You can join the next game.';
   if (state.phase === 'over') return 'The game is over.';
-  if (action.t === 'item') {
-    const card = MISSIONS[action.card];
-    if (card?.kind !== 'item' || !state.won[player].includes(action.card)) return 'You do not have this item.';
-    if (state.used.includes(action.card)) return 'This item is used up.';
-    const error = ITEMS[card.use](state, player, action);
-    if (!error) state.used.push(action.card);
-    return error ?? null;
-  }
-  if (state.phase === 'reveal') {
-    if (action.t === 'next') { afterReveal(state, random); return null; }
-    if (action.t === 'calm') {
-      if (!state.reveal.perfect.includes(player) || !state.fame[player]) return 'Only for exactly 21.';
-      state.reveal.perfect = state.reveal.perfect.filter((id) => id !== player);
-      state.fame[player] -= 1;
-      return null;
-    }
-    return 'Unknown action.';
-  }
-  const { turn } = state;
-  if (turn.id !== player) return 'It is not your turn.';
-  const cards = state.tries[player][turn.mission];
-  if (action.t === 'go') {
-    if (turn.mission !== null) return 'You are at a mission already.';
-    if (!state.tries[player][action.mission]) return 'Pick a mission.';
-    if (state.tries[player][action.mission].length) return 'You were at this mission already.';
-    state.tries[player][action.mission].push(turn.card);
-    turn.mission = action.mission;
-    turn.card = null;
-    return null;
-  }
-  if (turn.mission === null) return 'Pick a mission first.';
-  if (action.t === 'draw') {
-    if (isBust(cards)) return 'You are over 21. Stop here.';
-    if (!state.decks[player].length) return 'You have no cards left.';
-    cards.push(state.decks[player].shift());
-    state.peeked[player] = state.peeked[player].slice(1);
-    return null;
-  }
-  if (action.t === 'stop') { startTurn(state, other(state, player)); return null; }
-  return 'Unknown action.';
+  if (action.t === 'item') return playItem(state, player, action);
+  if (state.phase === 'reveal') return actReveal(state, player, action, random);
+  if (state.turn.id !== player) return 'It is not your turn.';
+  if (action.t === 'go') return goTo(state, player, action.mission);
+  if (state.turn.mission === null) return 'Pick a mission first.';
+  if (action.t === 'draw') return drawCard(state, player);
+  if (action.t !== 'stop') return 'Unknown action.';
+  startTurn(state, other(state, player));
+  return null;
 }
 
 export function viewFor(state, player) {

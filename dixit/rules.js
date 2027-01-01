@@ -56,51 +56,55 @@ function checkVotes(state) {
   state.phase = 'show';
 }
 
+const playCard = (hand, card) => hand.splice(hand.indexOf(card), 1);
+
+// All moves. They return what is wrong, or null.
+const ACTIONS = {
+  tell(state, action, { player, teller, hand }) {
+    if (state.phase !== 'tell' || !teller) return 'Not now.';
+    const clue = String(action.clue ?? '').trim().slice(0, 80);
+    const card = Number(action.card);
+    if (!hand.includes(card)) return 'Pick a picture first.';
+    if (!clue) return 'Write a word or a sentence.';
+    playCard(hand, card);
+    Object.assign(state, { clue, table: [{ card, by: player }], phase: 'hide' });
+    return null;
+  },
+  hide(state, { card }, { player, teller, hand, random }) {
+    if (state.phase !== 'hide' || teller) return 'Not now.';
+    if (state.table.filter((c) => c.by === player).length >= cardsEach(state)) return 'You already gave your picture.';
+    if (!hand.includes(card)) return 'Pick one of your pictures.';
+    playCard(hand, card);
+    state.table.push({ card, by: player });
+    checkHidden(state, random);
+    return null;
+  },
+  vote(state, { i }, { player, teller }) {
+    if (state.phase !== 'vote' || teller) return 'Not now.';
+    if (state.votes[player] !== undefined) return 'You already voted.';
+    if (!state.table[i]) return 'Pick a picture.';
+    if (state.table[i].by === player) return 'You cannot pick your own picture.';
+    state.votes[player] = i;
+    checkVotes(state);
+    return null;
+  },
+  next(state, action, { random }) {
+    if (state.phase !== 'show') return 'Not now.';
+    state.trash.push(...state.table.map((c) => c.card));
+    if (Object.values(state.points).some((n) => n >= state.goal)) {
+      state.phase = 'over';
+      return null;
+    }
+    state.teller = state.players[(state.players.indexOf(state.teller) + 1) % state.players.length];
+    newRound(state, random);
+    return null;
+  },
+};
+
 export function act(state, player, action, random = Math.random) {
   if (!state.players.includes(player)) return 'You can join the next game.';
-  const teller = player === state.teller;
-  const hand = state.hands[player];
-  switch (action.t) {
-    case 'tell': {
-      if (state.phase !== 'tell' || !teller) return 'Not now.';
-      const clue = String(action.clue ?? '').trim().slice(0, 80);
-      const card = Number(action.card);
-      if (!hand.includes(card)) return 'Pick a picture first.';
-      if (!clue) return 'Write a word or a sentence.';
-      hand.splice(hand.indexOf(card), 1);
-      Object.assign(state, { clue, table: [{ card, by: player }], phase: 'hide' });
-      return null;
-    }
-    case 'hide': {
-      if (state.phase !== 'hide' || teller) return 'Not now.';
-      if (state.table.filter((c) => c.by === player).length >= cardsEach(state)) return 'You already gave your picture.';
-      if (!hand.includes(action.card)) return 'Pick one of your pictures.';
-      hand.splice(hand.indexOf(action.card), 1);
-      state.table.push({ card: action.card, by: player });
-      checkHidden(state, random);
-      return null;
-    }
-    case 'vote':
-      if (state.phase !== 'vote' || teller) return 'Not now.';
-      if (state.votes[player] !== undefined) return 'You already voted.';
-      if (!state.table[action.i]) return 'Pick a picture.';
-      if (state.table[action.i].by === player) return 'You cannot pick your own picture.';
-      state.votes[player] = action.i;
-      checkVotes(state);
-      return null;
-    case 'next':
-      if (state.phase !== 'show') return 'Not now.';
-      state.trash.push(...state.table.map((c) => c.card));
-      if (Object.values(state.points).some((n) => n >= state.goal)) {
-        state.phase = 'over';
-        return null;
-      }
-      state.teller = state.players[(state.players.indexOf(state.teller) + 1) % state.players.length];
-      newRound(state, random);
-      return null;
-    default:
-      return 'Unknown action.';
-  }
+  if (!Object.hasOwn(ACTIONS, action.t)) return 'Unknown action.';
+  return ACTIONS[action.t](state, action, { player, teller: player === state.teller, hand: state.hands[player], random });
 }
 
 function tableFor(show, table, state, player) {

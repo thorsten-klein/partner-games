@@ -102,42 +102,46 @@ function reveal(state) {
   else state.alarms += 1;
 }
 
+function nextRound(state) {
+  state.ready = [];
+  if (state.round === ROUNDS - (state.challenge === 'short' ? 2 : 1)) reveal(state);
+  else {
+    state.history.push(state.chips);
+    state.chips = {};
+    state.round += 1;
+  }
+}
+
+// All moves. They return what is wrong, or null.
+const ACTIONS = {
+  take(state, player, { chip }) {
+    if (state.phase !== 'chips') return 'Not now.';
+    if (!Number.isInteger(chip) || chip < 1 || chip > state.players.length) return 'Pick a chip.';
+    const owner = state.players.find((id) => state.chips[id] === chip);
+    if (owner && owner !== player && state.challenge === 'hold') return 'This time you cannot take chips from others.';
+    if (owner) delete state.chips[owner];
+    if (owner !== player) state.chips[player] = chip; // a tap on your own chip gives it back
+    state.ready = [];
+    return null;
+  },
+  ready(state, player) {
+    if (state.phase !== 'chips') return 'Not now.';
+    if (state.players.some((id) => !state.chips[id])) return 'First all players need a chip.';
+    if (!state.ready.includes(player)) state.ready.push(player);
+    if (state.ready.length === state.players.length) nextRound(state);
+    return null;
+  },
+  next(state, player, action, random) {
+    if (state.phase !== 'reveal') return 'Not now.';
+    if (state.vaults === GOAL || state.alarms === state.maxAlarms) state.phase = 'over';
+    else newHeist(state, random);
+    return null;
+  },
+};
+
 export function act(state, player, action, random = Math.random) {
   if (!state.players.includes(player)) return 'You can join the next game.';
-  switch (action.t) {
-    case 'take': {
-      const { chip } = action;
-      if (state.phase !== 'chips') return 'Not now.';
-      if (!Number.isInteger(chip) || chip < 1 || chip > state.players.length) return 'Pick a chip.';
-      const owner = state.players.find((id) => state.chips[id] === chip);
-      if (owner && owner !== player && state.challenge === 'hold') return 'This time you cannot take chips from others.';
-      if (owner) delete state.chips[owner];
-      if (owner !== player) state.chips[player] = chip; // a tap on your own chip gives it back
-      state.ready = [];
-      return null;
-    }
-    case 'ready': {
-      if (state.phase !== 'chips') return 'Not now.';
-      if (state.players.some((id) => !state.chips[id])) return 'First all players need a chip.';
-      if (!state.ready.includes(player)) state.ready.push(player);
-      if (state.ready.length < state.players.length) return null;
-      state.ready = [];
-      if (state.round === ROUNDS - (state.challenge === 'short' ? 2 : 1)) reveal(state);
-      else {
-        state.history.push(state.chips);
-        state.chips = {};
-        state.round += 1;
-      }
-      return null;
-    }
-    case 'next':
-      if (state.phase !== 'reveal') return 'Not now.';
-      if (state.vaults === GOAL || state.alarms === state.maxAlarms) state.phase = 'over';
-      else newHeist(state, random);
-      return null;
-    default:
-      return 'Unknown action.';
-  }
+  return Object.hasOwn(ACTIONS, action.t) ? ACTIONS[action.t](state, player, action, random) : 'Unknown action.';
 }
 
 export function viewFor(state, player) {

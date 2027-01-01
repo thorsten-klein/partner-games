@@ -134,7 +134,14 @@ function rewardNote(n) {
   return html`<small>${REWARDS[n] === 'star' ? ':goldstar:' : ':love:'}</small>`;
 }
 
-const numberLine = (pile, top, hand) => html`<div class="number-line" aria-hidden="true"><small>1</small><div>${pile.filter(Boolean).map((n) => html`<i style="left:${n}%"></i>`)}${Number(top) ? html`<b style="width:${top}%"></b>` : ''}${hand && hand.map((n) => html`<i class="mine" style="left:${n}%"></i>`)}</div><small>100</small></div>`;
+const numberDot = (n) => html`<i style="left:${n}%"></i>`;
+const ownDot = (n) => html`<i class="mine" style="left:${n}%"></i>`;
+const lineTo = (n) => html`<b style="width:${n}%"></b>`;
+
+function numberLine(pile, top, hand) {
+  const dots = [...pile.filter(Boolean).map(numberDot), Number(top) ? lineTo(top) : '', ...(hand || []).map(ownDot)];
+  return html`<div class="number-line" aria-hidden="true"><small>1</small><div>${dots}</div><small>100</small></div>`;
+}
 
 function pileButton(game, played, top) {
   return html`<button class="mind-pile" data-history ${played ? '' : 'disabled'} aria-label="Who played what?">

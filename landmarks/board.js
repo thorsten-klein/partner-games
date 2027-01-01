@@ -92,6 +92,19 @@ function cellState(word, open) {
   return 'far';
 }
 
+// A cell that a player can pick, also with the keyboard.
+function makeButton(cell, key, { words, pressed, onPick }) {
+  const near = CELLS.filter((k) => words[k] && isNeighbor(k, key)).map((k) => words[k]);
+  cell.setAttribute('role', 'button');
+  cell.setAttribute('tabindex', '0');
+  cell.setAttribute('aria-pressed', String(pressed));
+  cell.setAttribute('aria-label', `Space next to ${near.join(', ')}`);
+  cell.addEventListener('click', () => onPick(key));
+  cell.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(key); }
+  });
+}
+
 export function drawBoard(svg, view, { players, canPick, myKey, marks, isNew, onPick }) {
   const focused = svg.contains(document.activeElement) ? document.activeElement.dataset.key : null;
   svg.setAttribute('viewBox', '-308 -338 616 684');
@@ -101,11 +114,8 @@ export function drawBoard(svg, view, { players, canPick, myKey, marks, isNew, on
     const type = view.map[key];
     const hasIcon = type && type !== 'empty';
     const open = isOpenCell(view.words, key);
-    const classes = ['cell', cellState(word, open)];
-    if (hasIcon) classes.push('known', type);
-    if (key === myKey) classes.push('mine');
-    if (key === view.last?.key) classes.push('last');
-    if (key === view.last?.key && isNew) classes.push('new');
+    const isLast = key === view.last?.key;
+    const classes = ['cell', cellState(word, open), hasIcon && `known ${type}`, key === myKey && 'mine', isLast && 'last', isLast && isNew && 'new'].filter(Boolean);
 
     const tile = make('g', { class: 'tile' },
       make('polygon', { class: 'edge', points: hexPoints(SIZE - 3), transform: 'translate(0 8)' }),
@@ -121,17 +131,7 @@ export function drawBoard(svg, view, { players, canPick, myKey, marks, isNew, on
       tile.append(make('image', { href: picture(type), x: -size / 2, y: word ? 11 : -size / 2, width: size, height: size }));
     }
     if (marks[key]) drawMarks(tile, marks[key], players);
-    if (canPick && open) {
-      const near = CELLS.filter((k) => view.words[k] && isNeighbor(k, key)).map((k) => view.words[k]);
-      cell.setAttribute('role', 'button');
-      cell.setAttribute('tabindex', '0');
-      cell.setAttribute('aria-pressed', String(key === myKey));
-      cell.setAttribute('aria-label', `Space next to ${near.join(', ')}`);
-      cell.addEventListener('click', () => onPick(key));
-      cell.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(key); }
-      });
-    }
+    if (canPick && open) makeButton(cell, key, { words: view.words, pressed: key === myKey, onPick });
     return cell;
   });
   svg.replaceChildren(jungle, shore, ...cells);

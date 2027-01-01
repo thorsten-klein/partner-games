@@ -42,6 +42,62 @@ function guessWords(a, b, now_, clue) {
   return ['From the old clues, {0} fits best.', asIs(a.word)];
 }
 
+// All words that are still open, the best one first. Old clues count a little.
+function rateWords(view, giver, clue, memory) {
+  const old = memory.clues?.filter((c) => c.giver === giver && c.got < c.number && c.word !== clue?.word) ?? [];
+  const weight = clue ? 0.15 : 1;
+  return view.words.map((word, i) => ({ word, i })).filter(({ i }) => canGuess(view, view.side, i)).map((o) => ({
+    ...o,
+    fit: (clue ? closeness(clue.word, o.word) : 0) + Math.max(0, ...old.map((c) => closeness(c.word, o.word))) * weight,
+  })).sort((a, b) => b.fit - a.fit);
+}
+
+// Why my side should stop now, or null.
+function whyStop(view, clue, best) {
+  if (!clue) return null;
+  if (view.guesses >= Math.max(1, clue.number)) return ['We found {0}. I stop here, that is safer.', view.guesses];
+  return view.guesses && best.fit < 0.25 ? ['No other word fits well enough. I stop.'] : null;
+}
+
+function pickWord(view, clue, { memory, now, boss, rated: [a, b] }) {
+  const say = whyStop(view, clue, a);
+  if (say) return boss ? { action: { t: 'stop' }, say } : null;
+  // At the very end a wrong word loses. Let the surer side go first.
+  if (view.phase === 'sudden' && a.fit < 0.3) {
+    memory.sudden ??= now + 8000;
+    if (memory.sudden > now) return { wait: memory.sudden - now };
+  }
+  return { action: { t: 'pick', i: a.i }, say: guessWords(a, b, clue, clue?.word ?? '') };
+}
+
+// Somebody on my side who picked another word. People come first.
+function friendOf(view, me, mates) {
+  const other = (id) => view.picks[id] !== undefined && view.picks[id] !== view.picks[me];
+  const people = mates.filter((id) => !isBot(id));
+  if (people.length) return people.find(other);
+  return mates[0] !== me && other(mates[0]) ? mates[0] : undefined;
+}
+
+// Joins the pick of a friend, after a moment to think.
+function join(view, friend, { memory, now, nameOf }) {
+  if (!friend) return null;
+  const key = `${view.turns}/${view.guesses}/${view.picks[friend]}`;
+  if (memory.join !== key) Object.assign(memory, { join: key, at: now + 2500 });
+  if (memory.at > now) return { wait: memory.at - now };
+  return { action: { t: 'pick', i: view.picks[friend] }, say: ['OK, I go with {0}.', nameOf(friend)] };
+}
+
+function guessNow(view, me, mates, tools) {
+  const giver = 1 - view.side;
+  if (!view.left[giver]) return null;
+  const clue = view.phase === 'guess' ? view.clue : null;
+  const mine = view.picks[me];
+  const boss = view.decider ? view.decider === me : leads(me, mates);
+  if (mine === undefined) return pickWord(view, clue, { ...tools, boss, rated: rateWords(view, giver, clue, tools.memory) });
+  if (!missing(view, me, mine).length) return boss ? { action: { t: 'guess', i: mine } } : null;
+  return join(view, friendOf(view, me, mates), tools);
+}
+
 export function think(view, me, { memory, random, nameOf, now }) {
   if (view.side === null || view.phase === 'over') return null;
   const mates = sideOf(view, me);
@@ -50,44 +106,5 @@ export function think(view, me, { memory, random, nameOf, now }) {
     const { word, number } = giveClue(view, random);
     return { action: { t: 'clue', word, number } };
   }
-  if (!guessers(view).includes(me)) return null;
-  const giver = 1 - view.side;
-  if (!view.left[giver]) return null;
-  const open = view.words.map((word, i) => ({ word, i })).filter(({ i }) => canGuess(view, view.side, i));
-  const old = memory.clues?.filter((c) => c.giver === giver && c.got < c.number) ?? [];
-  const now_ = view.phase === 'guess' ? view.clue : null;
-  const rated = open.map((o) => ({
-    ...o,
-    fit: (now_ ? closeness(now_.word, o.word) : 0) + Math.max(0, ...old.filter((c) => c.word !== now_?.word).map((c) => closeness(c.word, o.word))) * (now_ ? 0.15 : 1),
-  })).sort((a, b) => b.fit - a.fit);
-  const [a, b] = rated;
-  const mine = view.picks[me];
-  const people = mates.filter((id) => !isBot(id));
-  const boss = view.decider ? view.decider === me : leads(me, mates);
-
-  if (mine === undefined) {
-    if (now_ && view.guesses >= Math.max(1, now_.number)) {
-      return boss ? { action: { t: 'stop' }, say: ['We found {0}. I stop here, that is safer.', view.guesses] } : null;
-    }
-    if (now_ && view.guesses && a.fit < 0.25) return boss ? { action: { t: 'stop' }, say: ['No other word fits well enough. I stop.'] } : null;
-    // At the very end a wrong word loses. Let the surer side go first.
-    if (view.phase === 'sudden' && a.fit < 0.3) {
-      memory.sudden ??= now + 8000;
-      if (memory.sudden > now) return { wait: memory.sudden - now };
-    }
-    const clue = now_?.word ?? '';
-    return {
-      action: { t: 'pick', i: a.i },
-      say: guessWords(a, b, now_, clue),
-    };
-  }
-  if (!missing(view, me, mine).length) return boss ? { action: { t: 'guess', i: mine } } : null;
-  // Join the pick of a person on my side.
-  const friend = people.find((id) => view.picks[id] !== undefined && view.picks[id] !== mine)
-    ?? (mates[0] === me ? undefined : mates.slice(0, 1).find((id) => isBot(id) && !people.length && view.picks[id] !== undefined && view.picks[id] !== mine));
-  if (!friend) return null;
-  const key = `${view.turns}/${view.guesses}/${view.picks[friend]}`;
-  if (memory.join !== key) Object.assign(memory, { join: key, at: now + 2500 });
-  if (memory.at > now) return { wait: memory.at - now };
-  return { action: { t: 'pick', i: view.picks[friend] }, say: ['OK, I go with {0}.', nameOf(friend)] };
+  return guessers(view).includes(me) ? guessNow(view, me, mates, { memory, now, nameOf }) : null;
 }

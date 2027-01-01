@@ -35,20 +35,22 @@ export const isOpenCell = (words, key) =>
 // ---- Map cards ----
 
 // Shortest safe way from the explored cells to a target.
+// Goes back from the target to the first cell that is not explored.
+function wayTo(target, from, explored) {
+  const path = [];
+  for (let k = target; !explored.has(k); k = from.get(k)) path.unshift(k);
+  return path;
+}
+
 function safePath(map, explored, target) {
   const from = new Map([...explored].map((k) => [k, null]));
   const queue = [...explored];
   for (const key of queue) {
     for (const next of neighbors(key)) {
       if (from.has(next)) continue;
-      const type = map[next];
-      if (next !== target && ['trap', 'curse', 'exit'].includes(type)) continue;
+      if (next !== target && ['trap', 'curse', 'exit'].includes(map[next])) continue;
       from.set(next, key);
-      if (next === target) {
-        const path = [];
-        for (let k = next; !explored.has(k); k = from.get(k)) path.unshift(k);
-        return path;
-      }
+      if (next === target) return wayTo(target, from, explored);
       queue.push(next);
     }
   }
@@ -174,42 +176,44 @@ export const guessers = (state) =>
 export const missing = (state, key) => notYet(guessers(state), state.marks, key, state.decider);
 
 // Runs one player action. Returns an error text or null.
+// All moves. They return what is wrong, or null.
+const ACTIONS = {
+  clue(state, action, { isGuide }) {
+    if (!isGuide || state.phase !== 'clue') return 'Not now.';
+    const word = typeof action.word === 'string' ? action.word.trim() : '';
+    const error = checkClue(state, word);
+    if (error) return error;
+    state.clue = word;
+    state.phase = 'place';
+    return null;
+  },
+  undo(state, action, { isGuide }) {
+    if (!isGuide || state.phase !== 'place') return 'Not now.';
+    Object.assign(state, { clue: null, marks: {}, decider: null, phase: 'clue' });
+    return null;
+  },
+  decider(state, { id }, { player }) {
+    if (state.phase !== 'place') return 'Not now.';
+    return setDecider(state, player, id, guessers(state));
+  },
+  mark(state, { key }, { player, isGuide }) {
+    if (isGuide || state.phase !== 'place') return 'Not now.';
+    if (!isOpenCell(state.words, key)) return 'Pick a space next to a word.';
+    state.marks[player] = key;
+    return null;
+  },
+  explore(state, { key }, { player, isGuide }) {
+    if (isGuide || state.phase !== 'place') return 'Not now.';
+    if (state.marks[player] !== key || !key) return 'Pick a space first.';
+    if (missing(state, key).length) return state.decider ? 'Another player decides now.' : 'First all must pick the same space.';
+    explore(state, key);
+    return null;
+  },
+};
+
 export function act(state, player, action) {
-  const isGuide = player === state.guide;
-  switch (action.t) {
-    case 'clue': {
-      if (!isGuide || state.phase !== 'clue') return 'Not now.';
-      const word = typeof action.word === 'string' ? action.word.trim() : '';
-      const error = checkClue(state, word);
-      if (error) return error;
-      state.clue = word;
-      state.phase = 'place';
-      return null;
-    }
-    case 'undo':
-      if (!isGuide || state.phase !== 'place') return 'Not now.';
-      state.clue = null;
-      state.marks = {};
-      state.decider = null;
-      state.phase = 'clue';
-      return null;
-    case 'decider':
-      if (state.phase !== 'place') return 'Not now.';
-      return setDecider(state, player, action.id, guessers(state));
-    case 'mark':
-      if (isGuide || state.phase !== 'place') return 'Not now.';
-      if (!isOpenCell(state.words, action.key)) return 'Pick a space next to a word.';
-      state.marks[player] = action.key;
-      return null;
-    case 'explore':
-      if (isGuide || state.phase !== 'place') return 'Not now.';
-      if (state.marks[player] !== action.key || !action.key) return 'Pick a space first.';
-      if (missing(state, action.key).length) return state.decider ? 'Another player decides now.' : 'First all must pick the same space.';
-      explore(state, action.key);
-      return null;
-    default:
-      return 'Unknown action.';
-  }
+  if (!Object.hasOwn(ACTIONS, action.t)) return 'Unknown action.';
+  return ACTIONS[action.t](state, action, { player, isGuide: player === state.guide });
 }
 
 // What one player may see. Only the guide gets the full map.
