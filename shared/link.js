@@ -163,6 +163,10 @@ export function mailbox(peer) {
   return (data) => { if (listener) listener(data); else if (waiting.length < 20) waiting.push(data); };
 }
 
+// Both sides make the same channel before they connect. If only one side made it,
+// the other one would have to wait for a notice, and browsers can lose that.
+const openChannel = (pc) => pc.createDataChannel('game', { negotiated: true, id: 0 });
+
 // Wraps a connection. Set `onmessage` and `onstate` on the result.
 function wrap(pc, channel) {
   const peer = {
@@ -196,7 +200,7 @@ function wrap(pc, channel) {
 // Host side. Show `code`, then call `accept` with the reply.
 export async function createOffer() {
   const pc = new RTCPeerConnection();
-  const channel = pc.createDataChannel('game');
+  const channel = openChannel(pc);
   const peer = wrap(pc, channel);
   await setShortLogin(pc, await pc.createOffer());
   await gathered(pc);
@@ -228,13 +232,10 @@ export async function createOffer() {
 // Guest side. Show `code` to the host. `onopen` gets the peer.
 export async function createAnswer(offer, { onopen, onfail }) {
   const pc = new RTCPeerConnection();
+  const channel = openChannel(pc);
+  const peer = wrap(pc, channel);
   let opened = false;
-  pc.addEventListener('datachannel', ({ channel }) => {
-    const peer = wrap(pc, channel);
-    const open = () => { if (!opened) { opened = true; onopen(peer); } };
-    if (channel.readyState === 'open') open();
-    else channel.addEventListener('open', open);
-  });
+  channel.addEventListener('open', () => { opened = true; onopen(peer); });
   pc.addEventListener('connectionstatechange', () => {
     if (pc.connectionState === 'failed' && !opened) { pc.close(); onfail(); }
   });
@@ -304,7 +305,7 @@ export const LISTEN_LATE = /Firefox/.test(globalThis.navigator?.userAgent ?? '')
 // Keeps a connection open for the device with this print.
 export async function createSpare(print, { onopen, onfail }) {
   const pc = new RTCPeerConnection();
-  const channel = pc.createDataChannel('game');
+  const channel = openChannel(pc);
   const peer = wrap(pc, channel);
   const login = `${randomText(8)}~${randomText(24)}`;
   let listening = false;
@@ -336,11 +337,9 @@ export async function redeem(ticket, ms = 6000) {
   const pc = new RTCPeerConnection({ certificates: [await getCertificate()] });
   try {
     const opened = new Promise((done, fail) => {
-      pc.addEventListener('datachannel', ({ channel }) => {
-        const peer = wrap(pc, channel);
-        if (channel.readyState === 'open') done(peer);
-        else channel.addEventListener('open', () => done(peer));
-      });
+      const channel = openChannel(pc);
+      const peer = wrap(pc, channel);
+      channel.addEventListener('open', () => done(peer));
       pc.addEventListener('connectionstatechange', () => {
         if (pc.connectionState === 'failed') fail(new Error('No connection'));
       });
