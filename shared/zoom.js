@@ -34,8 +34,9 @@ function barWidth() {
 export function createZoom({ stage, table, buttons, pictures }) {
   let fitted = 1; // the size that fills the screen
   let own = 1; // what the player adds with the buttons
-  let pics = 1; // the size of the pictures, the text stays as it is
-  let grown = 1; // how much the cards grow by themselves
+  let pics = 1; // the size of the pictures, the text stays as it is. 1 means: not chosen by the player
+  let grown = 1; // how much the cards grow by themselves, until the player chooses a size
+  let fitWide = 0; // the width of the last fit
   let game = null;
   const footer = document.getElementById('footer');
 
@@ -126,9 +127,13 @@ export function createZoom({ stage, table, buttons, pictures }) {
   }, true);
 
   function changePictures(factor) {
-    const limited = (size) => { const next = Math.min(PICTURE_LIMITS[1], Math.max(PICTURE_LIMITS[0], size)); return Math.abs(next - 1) < 0.02 ? 1 : next; };
-    const before = pics;
-    pics = factor === null ? 1 : limited(pics * factor);
+    // Where cards grow by themselves, 1 is a size like any other. So it must not look like "not chosen".
+    const normal = GROWS.has(game) ? 1.001 : 1;
+    const limited = (size) => { const next = Math.min(PICTURE_LIMITS[1], Math.max(PICTURE_LIMITS[0], size)); return Math.abs(next - 1) < 0.02 ? normal : next; };
+    // The chosen size replaces the automatic one. Or the cards would change after each turn.
+    const before = pics * grown;
+    if (factor !== null) grown = 1;
+    pics = factor === null ? 1 : limited(before * factor);
     drawPictures(pics);
     if (factor > 1 && !byWidth()) growMore(before);
     const last = pictures.bigger.disabled;
@@ -159,6 +164,9 @@ export function createZoom({ stage, table, buttons, pictures }) {
   // Looks for the biggest size where everything is visible without scrolling.
   function fit() {
     if (!game || wide() <= 0) return;
+    // The player chose a size, and only the height is new, like when the address bar of a phone hides.
+    if (fitWide === wide() && (pics !== 1 || own !== 1)) { showPictures(); apply(); return; }
+    fitWide = wide();
     const narrowest = innerWidth > innerHeight ? 780 : 340;
     let low = 1;
     let high = Math.max(1, Math.min(MAX_FIT, wide() / narrowest));
@@ -173,7 +181,7 @@ export function createZoom({ stage, table, buttons, pictures }) {
       }
       fitted = low;
     }
-    grow(goal);
+    if (pics === 1) grow(goal);
     showPictures();
     apply();
   }
@@ -219,7 +227,7 @@ export function createZoom({ stage, table, buttons, pictures }) {
     const now = performance.now();
     if (now - seen > CALM) tries = 0;
     seen = now;
-    const tooTall = own === 1 && (fitted > 1.01 || grown > 1.01) && height() > space() + 1;
+    const tooTall = own === 1 && pics === 1 && (fitted > 1.01 || grown > 1.01) && height() > space() + 1;
     if (!tooTall && !(used > 1 && tooWide())) return;
     tries += 1;
     if (tries > MOST_TRIES) return;
@@ -231,6 +239,7 @@ export function createZoom({ stage, table, buttons, pictures }) {
       if (id === game) return;
       game = id;
       middle = 0.5;
+      fitWide = 0;
       own = Number(localStorage.getItem(`zoom-${id}`)) || 1;
       pictures.bar.hidden = false;
       pics = Number(localStorage.getItem(`pics-${id}`)) || 1;

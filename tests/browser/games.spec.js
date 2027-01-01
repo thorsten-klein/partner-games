@@ -310,6 +310,31 @@ test('Hanabi: private notes stay after a refresh, the history opens', async ({ t
   await expect(host.locator('dialog .happened li').last()).toContainText('You to');
 });
 
+test('Hanabi: the chosen size of the cards stays after the turns of others, and A is the newest card', async ({ table }) => {
+  const host = await table.host('Thea');
+  await host.click('#add-bot');
+  await table.start(host, 'hanabi');
+  await expect(host.locator('.held-own .spot')).toHaveText(['A newest', 'B', 'C', 'D', 'E']);
+  // With all tokens there, a card can still be thrown away.
+  await host.locator('.held-own .card').nth(2).click();
+  await host.getByRole('button', { name: 'Throw away' }).click();
+  await expect(host.locator('.trash summary')).toContainText('Thrown away');
+  const mine = host.locator('.own header', { hasText: 'Your turn' });
+  await mine.waitFor();
+  const size = () => host.evaluate(() => Math.round(document.querySelector('.held-own .card').getBoundingClientRect().width));
+  const before = await size();
+  await host.click('#pics-in');
+  await host.click('#pics-in');
+  const chosen = await size();
+  expect(chosen).toBeGreaterThan(before);
+  for (let i = 0; i < 2; i++) {
+    await host.locator('header .mini:not([disabled])').first().click();
+    await host.locator('.clue-row button').first().click();
+    await mine.waitFor();
+    expect(await size()).toBe(chosen);
+  }
+});
+
 test('The Game: open cards, new settings in a running game, and a move back', async ({ table }) => {
   const host = await table.host('Thea');
   const guest = await table.join(host, 'Ben');
