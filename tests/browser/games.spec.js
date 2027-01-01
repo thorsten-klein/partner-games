@@ -366,6 +366,25 @@ test('Hanabi: the cards never change their size by themselves', async ({ table }
   expect(await places()).toEqual(before);
 });
 
+test('the chat button does not cover the button at the bottom', async ({ table }) => {
+  const host = await table.host('Thea');
+  for (let i = 0; i < 2; i++) await host.click('#add-bot');
+  const apart = async (button) => {
+    await expect(host.locator('#chat')).toBeVisible();
+    for (const at of [0, 1e5]) {
+      await host.evaluate((y) => scrollTo(0, y), at);
+      const [a, b] = [await host.locator('#chat').boundingBox(), await host.locator(button).boundingBox()];
+      const free = a.x >= b.x + b.width || b.x >= a.x + a.width || a.y >= b.y + b.height || b.y >= a.y + a.height;
+      expect(free, `${button} ${at} ${JSON.stringify([a, b])}`).toBe(true);
+    }
+  };
+  await host.click('#to-menu');
+  await host.click('.game-card.landmarks');
+  await apart('#start');
+  await host.click('#start');
+  await apart('#start-roles');
+});
+
 test('windows with a text field move up when the keyboard of a phone opens', async ({ table }) => {
   const host = await table.host('Thea');
   await host.emulateMedia({ reducedMotion: 'reduce' });

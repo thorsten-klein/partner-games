@@ -139,6 +139,8 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 #lobby-hint { margin: 0; text-align: center; font-weight: 600; }
 #lobby-hint:empty { display: none; }
 :is(#lobby > .cta:has(:enabled), #setup-form > .cta, #roles > .cta) { position: sticky; bottom: .8rem; z-index: 2; }
+/* The chat button has its own place next to the button at the bottom. */
+@media (max-width: 1200px) { body:has(#chat:not([hidden])) :is(#setup-form, #roles) > .cta { padding-inline: 56px; } }
 @media (min-width: 820px) {
   #lobby { max-width: 1080px; grid-template-columns: 1.3fr 1fr; align-items: start; }
   .lobby-scene, #lobby-hint, #lobby > .tools, #lobby > .cta { grid-column: 1 / -1; }
