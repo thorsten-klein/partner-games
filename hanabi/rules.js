@@ -77,12 +77,11 @@ export function act(state, player, action) {
   if (action.t !== 'play' && action.t !== 'discard') return 'Unknown action.';
   const i = hand.findIndex((card) => card.id === action.card);
   if (i < 0) return 'Pick one of your cards.';
-  if (action.t === 'discard' && state.clues === MAX_CLUES) return 'All clue tokens are there. Play a card or give a clue.';
   const [card] = hand.splice(i, 1);
   const { color, number } = card;
   let type = 'discard';
   if (action.t === 'discard') {
-    state.clues += 1;
+    state.clues = Math.min(MAX_CLUES, state.clues + 1); // with all tokens there, it brings none
     state.trash.push({ color, number });
   } else if (state.fires[color] === number - 1) {
     type = 'play';

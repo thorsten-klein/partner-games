@@ -381,6 +381,7 @@ needs <b>{0}</b> => braucht <b>{0}</b>
 <b>Clue</b>−1 :idea: => <b>Hinweis</b>−1 :idea:
 <b>Play</b>must fit, or −1 :bomb: => <b>Spielen</b>muss passen, sonst −1 :bomb:
 <b>Throw away</b>+1 :idea: => <b>Abwerfen</b>+1 :idea:
+<b>Throw away</b>no :idea: back => <b>Abwerfen</b>kein :idea: zurück
 Put the cards back => Karten zurücklegen
 mandatory each round => Pflicht in jeder Runde
 stay => bleiben

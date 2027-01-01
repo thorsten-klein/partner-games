@@ -88,7 +88,7 @@ function ownSeat(history, me, game, chipButton, everyone) {
         ${game.chips[me] ? chipButton(game.chips[me], me) : html`<span class="chip-face none"></span>`}</div>
       <div class="cta"><button class="primary" data-send="${json({ t: 'ready' })}" ${everyone && !game.ready.includes(me) ? '' : 'disabled'}>
         ${readyText(game, me, everyone)}</button></div>
-      <details class="poker"><summary>Poker hands, best first</summary><ol>${HANDS.map(([name, text]) => html`<li class="${name === game.mine ? 'now' : ''}"><b>${name}</b> ${text}</li>`)}</ol></details>
+      <details class="poker" data-fold="poker"><summary>Poker hands, best first</summary><ol>${HANDS.map(([name, text]) => html`<li class="${name === game.mine ? 'now' : ''}"><b>${name}</b> ${text}</li>`)}</ol></details>
     </div>`;
 }
 

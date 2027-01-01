@@ -36,7 +36,25 @@ test('empty clues, clues to yourself and wrong turns are refused', () => {
   if (missing) assert.ok(rules.act(state, 'ana', { t: 'clue', to: 'ben', kind: 'number', value: missing }));
   assert.ok(rules.act(state, 'ana', { t: 'clue', to: 'ana', kind: 'number', value: 1 }));
   assert.ok(rules.act(state, 'ben', { t: 'play', card: state.hands.ben[0].id }));
-  assert.ok(rules.act(state, 'ana', { t: 'discard', card: state.hands.ana[0].id }), 'all tokens are there');
+});
+
+test('a card can always be thrown away, but there are never more than 8 tokens', () => {
+  const state = start();
+  const old = state.hands.ana[0].id;
+  assert.equal(rules.act(state, 'ana', { t: 'discard', card: old }), null);
+  assert.equal(state.clues, rules.MAX_CLUES);
+  assert.equal(state.trash.length, 1);
+  assert.ok(!state.hands.ana.some((card) => card.id === old));
+  state.clues = 3;
+  rules.act(state, 'ben', { t: 'discard', card: state.hands.ben[0].id });
+  assert.equal(state.clues, 4);
+});
+
+test('the newest card is the first one', () => {
+  const state = start();
+  const next = state.deck.at(-1).id;
+  rules.act(state, 'ana', { t: 'discard', card: state.hands.ana[2].id });
+  assert.equal(state.hands.ana[0].id, next);
 });
 
 test('right cards build, wrong cards burn a fuse', () => {
