@@ -26,18 +26,24 @@ function partDone(side, at) {
 
 // How far a land is on the way to its next stone, from 0 to 1.
 function progress(view, land) {
-  const at = view.lands[land];
-  const side = view.sides[land];
-  if (land === 'desert') return side === 'A' ? (at.one.length + 3 * at.two.length) / 9
-    : (at.done.length * 2 + CHAINS.reduce((n, chain, i) => n + (at.done.includes(i) ? 0 : (chain.filter((c) => at.cells[c]).length / chain.length) ** 1.5), 0)) / 10;
-  if (land === 'fortress') {
-    if (side === 'A') return (at.open.length * 4 + [2, 3, 4].reduce((n, v) => n + at.parts[v].length, 0)) / 12;
+  return PROGRESS[land + view.sides[land]](view.lands[land]);
+}
+
+const filled = (at, line) => line.filter((c) => at.cells[c]).length / line.length;
+
+const PROGRESS = {
+  desertA: (at) => (at.one.length + 3 * at.two.length) / 9,
+  desertB: (at) => (at.done.length * 2 + CHAINS.reduce((n, chain, i) => n + (at.done.includes(i) ? 0 : filled(at, chain) ** 1.5), 0)) / 10,
+  fortressA: (at) => (at.open.length * 4 + [2, 3, 4].reduce((n, v) => n + at.parts[v].length, 0)) / 12,
+  fortressB(at) {
     const all = [2, 3, 4].map((v) => ([0, 3, 7][at.level[v]] + at.parts[v].length) / 12);
     return Math.max(...all) + all.reduce((a, b) => a + b, 0) * 0.25;
-  }
-  if (land === 'forest') return partDone(side, at);
-  return side === 'A' ? at.row.length / 6 : LINES.reduce((n, [line]) => n + (line.filter((c) => at.cells[c]).length / line.length) ** 2, 0) / 5;
-}
+  },
+  forestA: (at) => partDone('A', at),
+  forestB: (at) => partDone('B', at),
+  caveA: (at) => at.row.length / 6,
+  caveB: (at) => LINES.reduce((n, [line]) => n + filled(at, line) ** 2, 0) / 5,
+};
 const guards = (view, land) => {
   const at = view.lands[land];
   const count = (list) => list.filter(Boolean).length;
@@ -90,43 +96,51 @@ function bestSpots(view, land, all) {
 }
 
 // All sensible ways to place dice.
+// Places on the B-sides of desert and cave: only the best fields.
+function onFields(view, land, picked) {
+  const n = picked.length;
+  if (land === 'cave' ? n > 1 : picked[0].value !== 1) return [];
+  const free = view.lands[land].cells.flatMap((d, i) => (d ? [] : [i]));
+  if (n > free.length) return [];
+  const fits = combos(free, n).filter((s) => !whyNot(view, land, picked, s));
+  return bestSpots(view, land, fits).map((spots) => ({ to: land, spots }));
+}
+
+function onLand(view, land, picked) {
+  const spotty = view.sides[land] === 'B' && (land === 'desert' || land === 'cave');
+  if (spotty) return onFields(view, land, picked);
+  return whyNot(view, land, picked) ? [] : [{ to: land }];
+}
+
+// All places for these dice: lands, enemies and the counter vortex.
+function targets(view, picked, lands) {
+  const dice = picked.map((d) => d.id);
+  return [...lands.flatMap((land) => onLand(view, land, picked)), ...view.foes.map((foe) => ({ to: 'foe', foe: foe.id })), { to: 'counter' }]
+    .map((target) => ({ t: 'place', dice, ...target }));
+}
+
+// Dice of the same number, from all of them down to one. Bonus dice go first.
+function sameDice(view) {
+  return [...new Set(view.rolled.map((d) => d.value))].flatMap((v) => {
+    const same = view.rolled.filter((d) => d.value === v).sort((a, b) => (a.owner === 'bonus') - (b.owner === 'bonus')).reverse();
+    return same.map((_, i) => same.slice(0, same.length - i));
+  });
+}
+
+// More places by the power of a hero.
+const HERO_PLACES = {
+  warrior: (view) => combos(view.rolled, 2).filter(([a, b]) => a.value !== b.value).flatMap((two) => targets(view, two, ['fortress', 'forest'])),
+  frostrunner(view) {
+    const lands = ['fortress', 'forest', ...(view.sides.desert === 'A' ? ['desert'] : [])];
+    const ice = (view.lands.cave.row ?? view.lands.cave.cells).filter(Boolean);
+    return ice.flatMap((cold) => view.rolled.flatMap((die) => lands.filter((land) => !whyNot(view, land, [die, cold]))
+      .map((land) => ({ t: 'place', dice: [die.id], to: land, frost: cold.id }))));
+  },
+};
+
 function placements(view, me) {
-  const moves = [];
-  const hero = view.heroes[me];
-  for (const v of new Set(view.rolled.map((d) => d.value))) {
-    const same = view.rolled.filter((d) => d.value === v).sort((a, b) => (a.owner === 'bonus') - (b.owner === 'bonus')).reverse(); // bonus dice first
-    for (let n = same.length; n > 0; n--) {
-      const picked = same.slice(0, n);
-      const dice = picked.map((d) => d.id);
-      for (const land of LANDS) {
-        const spotty = view.sides[land] === 'B' && (land === 'desert' || land === 'cave');
-        if (!spotty) {
-          if (!whyNot(view, land, picked)) moves.push({ t: 'place', dice, to: land });
-          continue;
-        }
-        if (land === 'cave' ? n > 1 : v !== 1) continue;
-        const free = view.lands[land].cells.flatMap((d, i) => (d ? [] : [i]));
-        if (n > free.length) continue;
-        for (const spots of bestSpots(view, land, combos(free, n).filter((s) => !whyNot(view, land, picked, s)))) moves.push({ t: 'place', dice, to: land, spots });
-      }
-      for (const foe of view.foes) moves.push({ t: 'place', dice, to: 'foe', foe: foe.id });
-      moves.push({ t: 'place', dice, to: 'counter' });
-    }
-  }
-  if (hero === 'warrior' && !view.used) {
-    for (const [a, b] of combos(view.rolled, 2)) {
-      if (a.value === b.value) continue;
-      for (const land of ['fortress', 'forest']) if (!whyNot(view, land, [a, b])) moves.push({ t: 'place', dice: [a.id, b.id], to: land });
-      for (const foe of view.foes) moves.push({ t: 'place', dice: [a.id, b.id], to: 'foe', foe: foe.id });
-      moves.push({ t: 'place', dice: [a.id, b.id], to: 'counter' });
-    }
-  }
-  if (hero === 'frostrunner' && !view.used) {
-    for (const ice of (view.lands.cave.row ?? view.lands.cave.cells).filter(Boolean)) {
-      for (const die of view.rolled) for (const land of ['fortress', 'forest', ...(view.sides.desert === 'A' ? ['desert'] : [])]) if (!whyNot(view, land, [die, ice])) moves.push({ t: 'place', dice: [die.id], to: land, frost: ice.id });
-    }
-  }
-  return moves;
+  const more = view.used ? null : HERO_PLACES[view.heroes[me]];
+  return [...sameDice(view).flatMap((picked) => targets(view, picked, LANDS)), ...(more?.(view) ?? [])];
 }
 
 function answers(view) {

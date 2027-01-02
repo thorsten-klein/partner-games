@@ -375,173 +375,306 @@ function dieBar(ownerColor, d) {
   return html`<i style="background:${raw(ownerColor(d.owner))}"></i>`;
 }
 
-function render({ me, players, game }, local) {
-  const turn = active(game);
-  const mine = turn === me;
-  const ask = mine ? game.ask[0] : null;
-  const over = isOver(game);
-  const ownerColor = (owner) => colorOfOwner(owner, players);
-  const face = (die, look = '') => html`<span class="die ad ${ownerClass(die)} ${look}" style="background:${raw(ownerColor(die.owner))}">${pips(die.value)}</span>`;
+const ONE_TO_6 = [1, 2, 3, 4, 5, 6];
+const isSpotty = (game, land) => game.sides[land] === 'B' && (land === 'desert' || land === 'cave'); // people pick the fields here
 
-  // ---- What the player has picked ----
+function faceOf(players) {
+  return (die, look = '') => html`<span class="die ad ${ownerClass(die)} ${look}" style="background:${raw(colorOfOwner(die.owner, players))}">${pips(die.value)}</span>`;
+}
+
+// What the player has picked, and what can be done with it.
+function picksOf({ me, game }, local) {
+  const mine = active(game) === me;
+  const ask = mine ? game.ask[0] : null;
+  const hero = game.heroes[me];
   const moving = ask?.t === 'avenge';
   const source = diceToShow(moving, ask, mine, game);
-  const chosen = source.filter((d) => local[`d${d.id}`]);
-  const hero = game.heroes[me];
+  const chosen = source.filter((d) => local[markKey(d)]);
   const ready = mine && game.phase === 'place' && !ask && !game.used;
   const power = ready && local.power;
-  const frost = ready && hero === 'frostrunner' ? (game.lands.cave.row ?? game.lands.cave.cells).find((d) => d && d.id === local.frost) : null;
-  const clear = Object.fromEntries([...source.map((d) => [`d${d.id}`, null]), ['spots', null], ['power', null], ['frost', null]]);
-  const spots = local.spots ?? [];
-  const two = new Set(chosen.map((d) => d.value)).size > 1;
-  const fine = chosen.length > 0 && !power && (moving ? chosen.length === 1 : !two || (hero === 'warrior' && !game.used && new Set(chosen.map((d) => d.value)).size === 2));
-  const load = (land) => (frost && land !== 'cave' ? [...chosen, frost] : chosen);
-  const sendTo = (land, at = []) => json(moving ? { t: 'answer', die: chosen[0].id, to: land, spots: at } : { t: 'place', dice: chosen.map((d) => d.id), to: land, spots: at, ...(frost && land !== 'cave' ? { frost: frost.id } : {}) });
+  const { cave } = game.lands;
+  const numbers = new Set(chosen.map((d) => d.value)).size;
+  const allowed = hero === 'warrior' && !game.used ? 2 : 1;
+  return {
+    mine, ask, hero, moving, source, chosen, ready, power,
+    frost: ready && hero === 'frostrunner' ? (cave.row ?? cave.cells).find((d) => d && d.id === local.frost) : null,
+    clear: Object.fromEntries([...source.map((d) => [markKey(d), null]), ['spots', null], ['power', null], ['frost', null]]),
+    spots: local.spots ?? [],
+    two: numbers > 1,
+    fine: chosen.length > 0 && !power && (moving ? chosen.length === 1 : numbers <= allowed),
+  };
+}
 
-  // ---- Lands ----
+// All that the parts of the screen need to know.
+function seatOf(view, local) {
+  const { me, players, game } = view;
+  const picks = picksOf(view, local);
+  const { moving, chosen, frost, clear } = picks;
+  const face = faceOf(players);
+  const frostFor = (land) => (frost && land !== 'cave' ? frost : null);
   // A field: with a die, or with the number that it needs.
   const field = (die, needs, extra = '') => html`<span class="ad-field ${extra}">${fieldContent(die, face, needs)}</span>`;
-  const row = (dice, size, needs) => Array.from({ length: size }, (_, i) => field(dice[i], needs));
-  // A field that people tap, on the B-sides of desert and cave.
-  const spotButton = (land, i, needs, mark = '') => {
-    const die = game.lands[land].cells[i];
-    const list = load(land);
-    const open = fine && !die && (land === 'cave' ? list.length === 1 && !whyNot(game, land, list, [i]) : list.every((d) => d.value === 1));
-    const picked = land === 'desert' && spots.includes(i);
-    const next = picked ? spots.filter((s) => s !== i) : [...spots, i].slice(-Math.max(1, list.length));
-    // The last field sends the dice.
-    const now = open && (land === 'cave' || (!picked && next.length === list.length));
-    return html`<button class="ad-field spot s${i} ${open ? 'target' : ''} ${picked ? 'picked' : ''} ${mark}" ${open ? '' : 'disabled'} ${fieldAction(now, clear, sendTo, land, i, next)}
-      aria-label="${LAND[land]}, field ${i + 1}">${fieldContent(die, face, needs)}</button>`;
+  return {
+    me, players, game, local, ...picks, face, field,
+    row: (dice, size, needs) => Array.from({ length: size }, (_, i) => field(dice[i], needs)),
+    load: (land) => (frostFor(land) ? [...chosen, frost] : chosen),
+    sendTo: (land, at = []) => json(moving ? { t: 'answer', die: chosen[0].id, to: land, spots: at }
+      : { t: 'place', dice: chosen.map((d) => d.id), to: land, spots: at, ...(frostFor(land) && { frost: frost.id }) }),
+    wide: (label, action, main = 'primary') => html`<button class="${main}" data-set="${json(clear)}" data-send="${json(action)}">${label}</button>`,
   };
-  // Colored lines show which fields belong together.
-  const lines = (size, spot, list, done = []) => raw(`<svg class="ad-lines" viewBox="${size}" aria-hidden="true">${list.map((cells, i) => pathLine(cells, spot, i, done)).join('')}</svg>`);
-  const board = {
-    desertA: (at) => html`<div class="ad-row">${row(at.one, 3, 1)}</div><div class="ad-down">:down:</div><div class="ad-row two">${row(at.two, 3)}<span class="ad-end">${gem(2)}</span></div>
-      ${at.eaten.length > 0 && eatenDice(at, face)}`,
-    desertB: (at) => html`<div class="ad-worm">${lines('0 0 154 78', WORM, CHAINS, at.done)}${at.cells.map((_, i) => spotButton('desert', i, 1))}</div>
-      <div class="ad-chains" aria-label="Chains"><img src="${art('icon-chain')}" alt="" draggable="false">${CHAINS.map((chain, i) => chainSpan(at, i, chain))}${gem(2)}</div>`,
-    fortressA: (at) => html`<div class="ad-gates">${[2, 3, 4].map((v) => gateHtml(at, v, row))}</div>`,
-    fortressB: (at) => html`<div class="ad-gates">${[2, 3, 4].map((v) => towerGate(row, at, v))}</div>`,
-    forestA: (at) => (at.stones >= THORNS.length ? html`<p class="ad-note">The path ends here.</p>` : html`<div class="ad-path">${row(at.path, THORNS[at.stones], 6)}<img class="thorns" src="${art('icon-thorns')}" alt="" draggable="false">${gem(3)}</div>`),
-    forestB: (at) => html`<div class="ad-arch">${Array.from({ length: ARCH }, (_, i) => archCell(i, at, field))}</div>
-      ${gateOf(at) > 0 && archNote(at)}`,
-    caveA: (at) => html`<div class="ad-row six">${[1, 2, 3, 4, 5, 6].map((v) => field(at.row.find((d) => d.value === v), v))}</div>
-      <p class="ad-gifts"><span class="${at.row.length >= 4 ? 'on' : ''}">4 :dice:</span><span class="${at.row.length >= 5 ? 'on' : ''}">5 :taswords:</span><span>6 :paheart:</span></p>`,
-    caveB: (at) => html`<div class="ad-shrine">${lines('0 0 112 98', SHRINE, LINES.map(([line]) => line))}${at.cells.map((_, i) => spotButton('cave', i, 0))}</div>
-      <p class="ad-gifts">${LINES.map(([line, gift], i) => lineSpan(at, line, i, gift))}</p>`,
-  };
-  const foeCard = (foe) => {
-    const [name, land, rank] = FOES[foe.kind];
-    const kill = ask?.t === 'kill';
-    const hit = kill || (fine && !moving);
-    return html`<div class="ad-foe"><button class="${hit ? 'target' : ''}" ${hit ? '' : 'disabled'} ${hit && hitAction(clear, kill, foe, chosen)}
-        aria-label="${name}, rank ${rank}"><img src="${art(`foe-${foe.kind}`)}" alt="" draggable="false"><b class="rank">${rank}</b>${foe.dice.length > 0 && html`<span class="on-foe">${foe.dice.map((d) => face(d, 'tiny'))}</span>`}</button>
-      ${tip(name, FOE_HELP[land ?? foe.kind])}</div>`;
-  };
-  const landBox = (land) => {
-    const at = game.lands[land];
-    const kind = land + game.sides[land];
-    const limit = TRACK - game.lost[land];
-    const spotty = game.sides[land] === 'B' && (land === 'desert' || land === 'cave');
-    const ok = fine && !spotty && !whyNot(game, land, load(land));
-    const heal = ask?.t === 'heal' || (power && hero === 'healer' && chosen.length === 1);
-    const canHeal = heal && game.damage[land] > 0;
-    const foes = game.foes.filter((f) => FOES[f.kind][1] === land);
-    const hot = game.news.some(([type, where]) => where === land && ['damage', 'lost', 'broken'].includes(type));
-    return html`<section class="ad-land ${land} ${kind} ${hot ? 'hot' : ''}" style="background-image:${raw('linear-gradient(#0006, #0009)')}, url(${art(sideArt(land, game))})">
-      <header>${tip(LAND[land], HELP[kind])}<span class="ad-track" role="img" aria-label="Damage ${game.damage[land]} of ${limit}">${Array.from({ length: TRACK }, (_, i) => html`<i class="${damageClass(i, limit, game, land)}">${i === game.damage[land] - 1 ? ':paskull:' : ''}</i>`)}</span></header>
-      <div class="ad-play"><div class="ad-board">${board[kind](at)}</div>
-      ${ok && html`<button class="primary ad-here" data-set="${json(clear)}" data-send="${sendTo(land)}">Place here</button>`}
-      ${canHeal && html`<button class="primary ad-here" data-set="${json(clear)}" data-send="${json(ask ? { t: 'answer', land } : { t: 'power', die: chosen[0].id, land })}">Heal here</button>`}</div>
-      ${foes.length > 0 && foeList(foes, foeCard)}</section>`;
-  };
+}
 
-  // ---- The vortexes ----
+// ---- Lands ----
+
+// Do the picked dice fit on this field?
+function opens({ game, fine }, land, list, i) {
+  if (!fine || game.lands[land].cells[i]) return false;
+  return land === 'cave' ? list.length === 1 && !whyNot(game, land, list, [i]) : list.every((d) => d.value === 1);
+}
+
+// A field that people tap, on the B-sides of desert and cave.
+function spotButton(seat, land, i, needs) {
+  const { game, load, spots, clear, sendTo, face } = seat;
+  const list = load(land);
+  const open = opens(seat, land, list, i);
+  const picked = land === 'desert' && spots.includes(i);
+  const next = picked ? spots.filter((s) => s !== i) : [...spots, i].slice(-Math.max(1, list.length));
+  // The last field sends the dice.
+  const now = open && (land === 'cave' || (!picked && next.length === list.length));
+  return html`<button class="ad-field spot s${i} ${open ? 'target' : ''} ${picked ? 'picked' : ''} " ${open ? '' : 'disabled'} ${fieldAction(now, clear, sendTo, land, i, next)}
+      aria-label="${LAND[land]}, field ${i + 1}">${fieldContent(game.lands[land].cells[i], face, needs)}</button>`;
+}
+
+// Colored lines show which fields belong together.
+function linesHtml(size, spot, list, done = []) {
+  const paths = list.map((cells, i) => pathLine(cells, spot, i, done)).join('');
+  return raw(`<svg class="ad-lines" viewBox="${size}" aria-hidden="true">${paths}</svg>`);
+}
+
+// The fields, for each side of each land.
+const BOARDS = {
+  desertA: (at, { row, face }) => html`<div class="ad-row">${row(at.one, 3, 1)}</div><div class="ad-down">:down:</div><div class="ad-row two">${row(at.two, 3)}<span class="ad-end">${gem(2)}</span></div>
+      ${at.eaten.length > 0 && eatenDice(at, face)}`,
+  desertB: (at, seat) => html`<div class="ad-worm">${linesHtml('0 0 154 78', WORM, CHAINS, at.done)}${at.cells.map((_, i) => spotButton(seat, 'desert', i, 1))}</div>
+      <div class="ad-chains" aria-label="Chains"><img src="${art('icon-chain')}" alt="" draggable="false">${CHAINS.map((chain, i) => chainSpan(at, i, chain))}${gem(2)}</div>`,
+  fortressA: (at, { row }) => html`<div class="ad-gates">${[2, 3, 4].map((v) => gateHtml(at, v, row))}</div>`,
+  fortressB: (at, { row }) => html`<div class="ad-gates">${[2, 3, 4].map((v) => towerGate(row, at, v))}</div>`,
+  forestA(at, { row }) {
+    if (at.stones >= THORNS.length) return html`<p class="ad-note">The path ends here.</p>`;
+    return html`<div class="ad-path">${row(at.path, THORNS[at.stones], 6)}<img class="thorns" src="${art('icon-thorns')}" alt="" draggable="false">${gem(3)}</div>`;
+  },
+  forestB: (at, { field }) => html`<div class="ad-arch">${Array.from({ length: ARCH }, (_, i) => archCell(i, at, field))}</div>
+      ${gateOf(at) > 0 && archNote(at)}`,
+  caveA: (at, { field }) => html`<div class="ad-row six">${ONE_TO_6.map((v) => field(at.row.find((d) => d.value === v), v))}</div>
+      <p class="ad-gifts"><span class="${at.row.length >= 4 ? 'on' : ''}">4 :dice:</span><span class="${at.row.length >= 5 ? 'on' : ''}">5 :taswords:</span><span>6 :paheart:</span></p>`,
+  caveB: (at, seat) => html`<div class="ad-shrine">${linesHtml('0 0 112 98', SHRINE, LINES.map(([line]) => line))}${at.cells.map((_, i) => spotButton(seat, 'cave', i, 0))}</div>
+      <p class="ad-gifts">${LINES.map(([line, gift], i) => lineSpan(at, line, i, gift))}</p>`,
+};
+
+const onFoe = (foe, face) => html`<span class="on-foe">${foe.dice.map((d) => face(d, 'tiny'))}</span>`;
+
+function foeCard(foe, { ask, fine, moving, clear, chosen, face }) {
+  const [name, land, rank] = FOES[foe.kind];
+  const kill = ask?.t === 'kill';
+  const hit = kill || (fine && !moving);
+  const picture = art(`foe-${foe.kind}`);
+  return html`<div class="ad-foe"><button class="${hit ? 'target' : ''}" ${hit ? '' : 'disabled'} ${hit && hitAction(clear, kill, foe, chosen)}
+        aria-label="${name}, rank ${rank}"><img src="${picture}" alt="" draggable="false"><b class="rank">${rank}</b>${foe.dice.length > 0 && onFoe(foe, face)}</button>
+      ${tip(name, FOE_HELP[land ?? foe.kind])}</div>`;
+}
+
+const damageMark = (i, limit, game, land) => html`<i class="${damageClass(i, limit, game, land)}">${i === game.damage[land] - 1 ? ':paskull:' : ''}</i>`;
+
+// The buttons of a land: place dice here, or heal it.
+function landButtons({ game, ask, fine, load, power, hero, chosen, clear, sendTo }, land) {
+  const ok = fine && !isSpotty(game, land) && !whyNot(game, land, load(land));
+  const heal = ask?.t === 'heal' || (power && hero === 'healer' && chosen.length === 1);
+  const canHeal = heal && game.damage[land] > 0;
+  return [
+    ok && html`<button class="primary ad-here" data-set="${json(clear)}" data-send="${sendTo(land)}">Place here</button>`,
+    canHeal && html`<button class="primary ad-here" data-set="${json(clear)}" data-send="${json(ask ? { t: 'answer', land } : { t: 'power', die: chosen[0].id, land })}">Heal here</button>`,
+  ];
+}
+
+function landBox(land, seat) {
+  const { game } = seat;
+  const kind = land + game.sides[land];
+  const limit = TRACK - game.lost[land];
+  const foes = game.foes.filter((f) => FOES[f.kind][1] === land);
+  const hot = game.news.some(([type, where]) => where === land && ['damage', 'lost', 'broken'].includes(type));
+  const track = Array.from({ length: TRACK }, (_, i) => damageMark(i, limit, game, land));
+  return html`<section class="ad-land ${land} ${kind} ${hot ? 'hot' : ''}" style="background-image:${raw('linear-gradient(#0006, #0009)')}, url(${art(sideArt(land, game))})">
+      <header>${tip(LAND[land], HELP[kind])}<span class="ad-track" role="img" aria-label="Damage ${game.damage[land]} of ${limit}">${track}</span></header>
+      <div class="ad-play"><div class="ad-board">${BOARDS[kind](game.lands[land], seat)}</div>
+      ${landButtons(seat, land)}</div>
+      ${foes.length > 0 && foeList(foes, (foe) => foeCard(foe, seat))}</section>`;
+}
+
+// ---- The vortexes ----
+
+function vortexHtml(seat) {
+  const { me, game, ask, ready, hero, fine, moving, clear, chosen, face } = seat;
   const counted = game.counter.reduce((n, d) => n + d.value, 0);
-  const freeing = ask?.t === 'free' || (ready && hero === 'protector');
-  const vortexes = html`<section class="ad-vortexes">
-    <div class="ad-vortex" style="background-image:${raw('linear-gradient(#0007, #0007)')}, url(${art('vortex')})">${tip('Vortex', 'Lost dice. The counter vortex frees them.')}<div class="ad-dice">${game.vortex.map((d) => {
-    const can = ask?.t === 'free' || (freeing && d.owner !== me && d.owner in game.pool);
-    return poolDie(can, ask, d, face);
-  })}${!game.vortex.length && html`<small>empty</small>`}</div></div>
+  const helps = ready && hero === 'protector';
+  const can = (d) => ask?.t === 'free' || (helps && d.owner !== me && d.owner in game.pool);
+  return html`<section class="ad-vortexes">
+    <div class="ad-vortex" style="background-image:${raw('linear-gradient(#0007, #0007)')}, url(${art('vortex')})">${tip('Vortex', 'Lost dice. The counter vortex frees them.')}<div class="ad-dice">${
+  game.vortex.map((d) => poolDie(can(d), ask, d, face))}${!game.vortex.length && html`<small>empty</small>`}</div></div>
     <div class="ad-vortex counter" style="background-image:${raw('linear-gradient(#0007, #0007)')}, url(${art('counter')})">${tip('Counter vortex', 'Dice with a sum of 10 free all dice from the vortex. Placing here ends your turn.')}<div class="ad-dice">${game.counter.map((d) => face(d))}<b>${counted} / 10</b></div>
       ${fine && !moving && stayButton(clear, chosen)}</div></section>`;
+}
 
-  const wild = game.foes.filter((f) => !FOES[f.kind][1]);
-  const last = game.last && html`<section class="ad-news"><img src="${art(foeArt(game))}" alt="" draggable="false"><div aria-live="polite">${(game.news.length ? game.news : game.lastNews).slice(-7).map((n) => newsLine(n))}</div></section>`;
-  const firstNews = !game.last && game.news.length > 0 && html`<p class="news center">${game.news.map((n) => newsPart(n))}</p>`;
-  const [, goalName] = GOALS.find(([n]) => n === game.goal) ?? GOALS[0];
+// ---- The own part at the bottom ----
 
-  // ---- The own part at the bottom ----
-  const dieButton = (d, set, on, label = '') => html`<button class="die-button ${on ? 'chosen' : ''}" ${set ? putAction(set) : 'disabled'} aria-label="${label || dieName(d)}">${face(d)}</button>`;
-  const toggle = (d) => dieButton(d, { [`d${d.id}`]: local[`d${d.id}`] ? null : true, spots: null }, local[`d${d.id}`]);
-  // The first tap picks all dice with this number. Later taps change single dice.
-  const firstTap = (d) => dieButton(d, { ...Object.fromEntries(game.rolled.filter((x) => x.value === d.value).map((x) => [`d${x.id}`, true])), spots: null }, false);
-  const wide = (label, action, main = 'primary') => html`<button class="${main}" data-set="${json(clear)}" data-send="${json(action)}">${label}</button>`;
-  const numbers = (make) => html`<div class="row center ad-numbers">${[1, 2, 3, 4, 5, 6].map((v) => numberButton(clear, make, v))}</div>`;
+const dieButton = (d, face, set, on) => html`<button class="die-button ${on ? 'chosen' : ''}" ${set ? putAction(set) : 'disabled'} aria-label="${dieName(d)}">${face(d)}</button>`;
 
-  let bar;
-  if (over) bar = html`<p class="result center ${game.won ? 'good' : 'bad'}">${game.won ? 'The Lord of Shadows is beaten!' : 'The Lord of Shadows wins.'}</p>${!game.won && lostReason(game)}`;
-  else if (!game.order.includes(me)) bar = html`<p class="center">You are watching.</p>`;
-  else if (!mine) {
-    bar = html`<p class="center">${game.ask.length ? decidesText(players, turn) : playsText(players, turn)}</p>
+// The first tap picks all dice with this number. Later taps change single dice.
+function rolledDie({ game, local, chosen, power, moving, face }, d) {
+  const key = markKey(d);
+  if (chosen.length || power || moving) return dieButton(d, face, { [key]: local[key] ? null : true, spots: null }, local[key]);
+  const same = game.rolled.filter((x) => x.value === d.value).map((x) => [markKey(x), true]);
+  return dieButton(d, face, { ...Object.fromEntries(same), spots: null }, false);
+}
+
+// Dice that can be picked for an answer.
+function pickRow({ face, local }, own) {
+  return html`<div class="row center">${own.map((d) => dieButton(d, face, { [pickKey(d)]: local[pickKey(d)] ? null : true }, local[pickKey(d)]))}</div>`;
+}
+
+function pickedDice(seat) {
+  const { ask, game, me, source, local } = seat;
+  const marked = source.length ? [] : ask.dice ?? [];
+  const own = ownDice(ask, game, me, marked, game.lands.desert);
+  return { own, on: own.filter((d) => local[pickKey(d)]) };
+}
+
+const idsOf = (dice) => dice.map((d) => d.id);
+
+// The questions to the active player.
+const ASKS = {
+  cave: ({ wide }) => html`<p class="center">The ice cave can help now. Take it, or wait for more?</p><div class="cta">${wide('Take it', { t: 'answer', take: true })}${wide('Wait for more', { t: 'answer', take: false }, 'quiet')}</div>`,
+  pass: ({ ask, game, players, face }) => html`<p class="center">${ask.from === 'one' ? 'Which die moves on? The others come back.' : 'The desert keeps one die forever. Which one?'}</p>
+        <div class="row center">${game.lands.desert[ask.from].map((d) => pathDie(d, players, face))}</div>`,
+  chain(seat) {
+    const { own, on } = pickedDice(seat);
+    const { wide } = seat;
+    return html`<p class="center">A chain is done. Pick the dice that come back. The others stay and help the next chain.</p>${pickRow(seat, own)}
+        <div class="cta">${wide(on.length ? takeBackText(on) : 'Leave all', { t: 'answer', dice: idsOf(on) })}${on.length === 0 && wide('Take all back', { t: 'answer', dice: idsOf(own) }, 'quiet')}</div>`;
+  },
+  without: ({ ask, players, wide }) => html`<p class="center">There are not enough bonus dice. Who gets none?</p><div class="cta">${ask.players.map((id) => wide(nameOf(players, id), { t: 'answer', player: id }, 'quiet'))}</div>`,
+  kill: () => html`<p class="center">Beat an enemy for free. Tap it.</p>`,
+  heal: ({ ask }) => html`<p class="center">${ask.n >= TRACK ? 'Heal one land fully.' : healText(ask)}</p>`,
+  free: () => html`<p class="center">Free one die. Tap it in the vortex.</p>`,
+  steal(seat) {
+    const { own, on } = pickedDice(seat);
+    return html`<p class="center">Thief: take up to two of your dice and roll them again.</p>${pickRow(seat, own)}
+        <div class="cta">${on.length <= 2 && seat.wide(on.length ? rollText(on) : 'No, thanks', { t: 'answer', dice: idsOf(on) })}</div>`;
+  },
+  avenge: ({ ask, chosen, clear, local, face, wide }) => html`<p class="center">${chosen.length ? 'Tap a land.' : 'Avenger: move the dice to the lands, one by one.'}</p><div class="row center">${ask.dice.map((d) =>
+    dieButton(d, face, { ...clear, [markKey(d)]: local[markKey(d)] ? null : true }, local[markKey(d)]))}</div><div class="cta">${wide('Take the rest back', { t: 'answer' }, 'quiet')}</div>`,
+};
+
+// What to do while the power of the hero is on.
+const POWER_HELP = {
+  healer: ({ length }) => (length === 1 ? 'Tap the land that you heal.' : 'Pick the die that you put aside.'),
+  summoner: (chosen) => (bonusDie(chosen) ? 'Turn it to:' : 'Pick a bonus die.'),
+  sorcerer: ({ length }) => (length === 2 ? 'The first one goes into the vortex. Turn the second one to:' : 'Pick two dice. The left one goes into the vortex.'),
+};
+const bonusDie = (chosen) => chosen.length === 1 && chosen[0].owner === 'bonus' && chosen[0];
+
+function helpText({ me, game, hero, ready, power, chosen, two, fine, spots }) {
+  if (power) return !chosen.length && hero === 'healer' ? HEROES.healer[1] : POWER_HELP[hero]?.(chosen);
+  const canFree = ready && hero === 'protector' && game.vortex.some((d) => d.owner !== me && d.owner in game.pool);
+  if (canFree && !chosen.length) return 'Pick dice of one number. You can also free a die of another player from the vortex.';
+  return placeHelp(chosen, two, fine, spots);
+}
+
+function canUsePower({ game, ready, hero }) {
+  if (!ready || !['adventurer', 'healer', 'summoner', 'sorcerer'].includes(hero)) return false;
+  return hero !== 'summoner' || game.rolled.some((d) => d.owner === 'bonus');
+}
+
+// The numbers to turn a die to, for two heroes.
+function numbersRow({ hero, power, chosen, clear }) {
+  const bonus = hero === 'summoner' && bonusDie(chosen);
+  const both = hero === 'sorcerer' && chosen.length === 2;
+  if (!power || (!bonus && !both)) return false;
+  const make = (value) => (bonus ? { t: 'power', die: bonus.id, value } : { t: 'power', die: chosen[0].id, other: chosen[1].id, value });
+  return html`<div class="row center ad-numbers">${ONE_TO_6.map((v) => numberButton(clear, make, v))}</div>`;
+}
+
+function placeBar(seat) {
+  const { game, hero, ready, chosen, frost, clear, power, wide, face } = seat;
+  const { cave } = game.lands;
+  const ice = ready && hero === 'frostrunner' && chosen.length > 0 ? (cave.row ?? cave.cells).filter(Boolean) : [];
+  return html`<p class="ad-power"><img src="${art(powerArt(hero))}" alt="" draggable="false"><span>${helpText(seat)}</span>${canUsePower(seat) && powerButton(hero, wide, clear, power)}</p>
+      <div class="row center">${game.rolled.map((d) => rolledDie(seat, d))}</div>
+      ${numbersRow(seat)}
+      ${ice.length > 0 && iceRow(ice, frost, face)}`;
+}
+
+function waitBar({ me, players, game, face }) {
+  const turn = active(game);
+  return html`<p class="center">${game.ask.length ? decidesText(players, turn) : playsText(players, turn)}</p>
       ${game.rolled.length > 0 && html`<div class="row center">${game.rolled.map((d) => face(d))}</div>`}
       ${game.pool[me].length > 0 && ownDiceNote(game, me, face)}`;
-  } else if (ask) {
-    const at = game.lands.desert;
-    const marked = source.length ? [] : ask.dice ?? [];
-    const own = ownDice(ask, game, me, marked, at);
-    const on = own.filter((d) => local[`p${d.id}`]);
-    const pickDice = () => html`<div class="row center">${own.map((d) => dieButton(d, { [pickKey(d)]: local[pickKey(d)] ? null : true }, local[pickKey(d)]))}</div>`;
-    bar = {
-      cave: () => html`<p class="center">The ice cave can help now. Take it, or wait for more?</p><div class="cta">${wide('Take it', { t: 'answer', take: true })}${wide('Wait for more', { t: 'answer', take: false }, 'quiet')}</div>`,
-      pass: () => html`<p class="center">${ask.from === 'one' ? 'Which die moves on? The others come back.' : 'The desert keeps one die forever. Which one?'}</p>
-        <div class="row center">${at[ask.from].map((d) => pathDie(d, players, face))}</div>`,
-      chain: () => html`<p class="center">A chain is done. Pick the dice that come back. The others stay and help the next chain.</p>${pickDice()}
-        <div class="cta">${wide(on.length ? takeBackText(on) : 'Leave all', { t: 'answer', dice: on.map((d) => d.id) })}${on.length === 0 && wide('Take all back', { t: 'answer', dice: own.map((d) => d.id) }, 'quiet')}</div>`,
-      without: () => html`<p class="center">There are not enough bonus dice. Who gets none?</p><div class="cta">${ask.players.map((id) => wide(nameOf(players, id), { t: 'answer', player: id }, 'quiet'))}</div>`,
-      kill: () => html`<p class="center">Beat an enemy for free. Tap it.</p>`,
-      heal: () => html`<p class="center">${ask.n >= TRACK ? 'Heal one land fully.' : healText(ask)}</p>`,
-      free: () => html`<p class="center">Free one die. Tap it in the vortex.</p>`,
-      steal: () => html`<p class="center">Thief: take up to two of your dice and roll them again.</p>${pickDice()}
-        <div class="cta">${on.length <= 2 && wide(on.length ? rollText(on) : 'No, thanks', { t: 'answer', dice: on.map((d) => d.id) })}</div>`,
-      avenge: () => html`<p class="center">${chosen.length ? 'Tap a land.' : 'Avenger: move the dice to the lands, one by one.'}</p><div class="row center">${ask.dice.map((d) =>
-        dieButton(d, { ...clear, [markKey(d)]: local[markKey(d)] ? null : true }, local[markKey(d)]))}</div><div class="cta">${wide('Take the rest back', { t: 'answer' }, 'quiet')}</div>`,
-    }[ask.t]();
-  } else if (game.phase === 'start' && game.pool[me].length) {
-    bar = html`<p class="center">Your turn!</p><div class="row center">${game.pool[me].map((d) => face(d, 'blank'))}</div><div class="cta">${wide('Roll the dice', { t: 'roll' })}</div>`;
-  } else if (game.phase !== 'place') {
-    bar = html`<p class="center">${game.phase === 'start' ? 'You have no dice now.' : 'All your dice are placed.'}</p><div class="cta">${wide('Show the next enemy', { t: 'enemy' })}</div>`;
-  } else {
-    const one = chosen.length === 1 ? chosen[0] : null;
-    const bonusDie = one?.owner === 'bonus' ? one : null;
-    const canUse = ready && ['adventurer', 'healer', 'summoner', 'sorcerer'].includes(hero) && (hero !== 'summoner' || game.rolled.some((d) => d.owner === 'bonus'));
-    let help = placeHelp(chosen, two, fine, spots);
-    if (power) help = one || chosen.length === 2 ? help : HEROES[hero][1];
-    if (power && (chosen.length || hero !== 'healer')) help = { healer: one ? 'Tap the land that you heal.' : 'Pick the die that you put aside.', summoner: bonusDie ? 'Turn it to:' : 'Pick a bonus die.', sorcerer: chosen.length === 2 ? 'The first one goes into the vortex. Turn the second one to:' : 'Pick two dice. The left one goes into the vortex.' }[hero];
-    else if (ready && hero === 'protector' && !chosen.length && game.vortex.some((d) => d.owner !== me && d.owner in game.pool)) help = 'Pick dice of one number. You can also free a die of another player from the vortex.';
-    const ice = ready && hero === 'frostrunner' && chosen.length > 0 && (game.lands.cave.row ?? game.lands.cave.cells).filter(Boolean);
-    bar = html`<p class="ad-power"><img src="${art(powerArt(hero))}" alt="" draggable="false"><span>${help}</span>${canUse && (powerButton(hero, wide, clear, power))}</p>
-      <div class="row center">${game.rolled.map((d) => (chosen.length || power || moving ? toggle(d) : firstTap(d)))}</div>
-      ${power && hero === 'summoner' && bonusDie && numbers((value) => ({ t: 'power', die: bonusDie.id, value }))}
-      ${power && hero === 'sorcerer' && chosen.length === 2 && numbers((value) => ({ t: 'power', die: chosen[0].id, other: chosen[1].id, value }))}
-      ${ice && ice.length > 0 && iceRow(ice, frost, face)}`;
+}
+
+const overBar = ({ game }) => html`<p class="result center ${game.won ? 'good' : 'bad'}">${game.won ? 'The Lord of Shadows is beaten!' : 'The Lord of Shadows wins.'}</p>${!game.won && lostReason(game)}`;
+
+function barHtml(seat) {
+  const { me, game, mine, ask, wide, face } = seat;
+  if (isOver(game)) return overBar(seat);
+  if (!game.order.includes(me)) return html`<p class="center">You are watching.</p>`;
+  if (!mine) return waitBar(seat);
+  if (ask) return ASKS[ask.t](seat);
+  if (game.phase === 'place') return placeBar(seat);
+  if (game.phase === 'start' && game.pool[me].length) {
+    return html`<p class="center">Your turn!</p><div class="row center">${game.pool[me].map((d) => face(d, 'blank'))}</div><div class="cta">${wide('Roll the dice', { t: 'roll' })}</div>`;
   }
+  return html`<p class="center">${game.phase === 'start' ? 'You have no dice now.' : 'All your dice are placed.'}</p><div class="cta">${wide('Show the next enemy', { t: 'enemy' })}</div>`;
+}
 
-  const heroCard = (id) => html`<div class="ad-hero ${id === turn ? 'now' : ''}"><img src="${art(heroArt(game, id))}" alt="" draggable="false"><div>${who(players, id)}<small>${tip(HEROES[game.heroes[id]][0], HEROES[game.heroes[id]][1])}</small>
-    <span class="ad-count" aria-label="Free dice: ${game.pool[id].length}">${(id === turn && game.rolled.length ? game.rolled : game.pool[id]).map((d) => dieBar(ownerColor, d))}</span></div></div>`;
+// ---- The top ----
 
+function heroCard({ players, game }, id) {
+  const now = id === active(game);
+  const dice = now && game.rolled.length ? game.rolled : game.pool[id];
+  const bars = dice.map((d) => dieBar((owner) => colorOfOwner(owner, players), d));
+  return html`<div class="ad-hero ${now ? 'now' : ''}"><img src="${art(heroArt(game, id))}" alt="" draggable="false"><div>${who(players, id)}<small>${tip(HEROES[game.heroes[id]][0], HEROES[game.heroes[id]][1])}</small>
+    <span class="ad-count" aria-label="Free dice: ${game.pool[id].length}">${bars}</span></div></div>`;
+}
+
+// What the last enemy did. Before the first enemy: what the players did.
+function newsHtml({ game }) {
+  if (!game.last) return game.news.length > 0 && html`<p class="news center">${game.news.map((n) => newsPart(n))}</p>`;
+  const list = (game.news.length ? game.news : game.lastNews).slice(-7);
+  return html`<section class="ad-news"><img src="${art(foeArt(game))}" alt="" draggable="false"><div aria-live="polite">${list.map((n) => newsLine(n))}</div></section>`;
+}
+
+const stoneMark = (i, count) => html`<i class="${i < count ? 'on' : ''}">${i < count && gem(i)}</i>`;
+
+function goalHtml({ goal, stones }) {
+  const [, name] = GOALS.find(([n]) => n === goal) ?? GOALS[0];
+  const picture = art(`goal-${goal}`);
+  const marks = Array.from({ length: goal }, (_, i) => stoneMark(i, stones.length));
+  return html`<section class="ad-goal"><img src="${picture}" alt="" draggable="false"><div><b>${name}</b><span class="ad-stones" role="img" aria-label="Power stones: ${stones.length} of ${goal}">${marks}</span></div></section>`;
+}
+
+function render(view, local) {
+  const seat = seatOf(view, local);
+  const { game, mine } = seat;
+  const wild = game.foes.filter((f) => !FOES[f.kind][1]);
   return html`<div class="felt wide-felt ad-table">
     <div class="stats">${stat('Round', game.round)}${stat('Enemy cards', game.deck.length ?? game.deck)}
-      ${!over && steps(['Place dice', 'Enemy'], game.phase === 'enemy' ? 1 : 0)}</div>
-    <section class="ad-goal"><img src="${art(`goal-${game.goal}`)}" alt="" draggable="false"><div><b>${goalName}</b><span class="ad-stones" role="img" aria-label="Power stones: ${game.stones.length} of ${game.goal}">${Array.from({ length: game.goal }, (_, i) => html`<i class="${i < game.stones.length ? 'on' : ''}">${i < game.stones.length && gem(i)}</i>`)}</span></div></section>
-    ${last || firstNews}
-    <div class="ad-lands">${LANDS.map(landBox)}</div>
-    ${wild.length > 0 && html`<div class="ad-foes wild">${wild.map(foeCard)}</div>`}
-    ${vortexes}
-    <div class="ad-heroes">${game.order.map(heroCard)}</div>
-    <div class="sheet dock own ${mine ? 'my-turn' : ''}">${bar}</div>
+      ${!isOver(game) && steps(['Place dice', 'Enemy'], game.phase === 'enemy' ? 1 : 0)}</div>
+    ${goalHtml(game)}
+    ${newsHtml(seat)}
+    <div class="ad-lands">${LANDS.map((land) => landBox(land, seat))}</div>
+    ${wild.length > 0 && html`<div class="ad-foes wild">${wild.map((foe) => foeCard(foe, seat))}</div>`}
+    ${vortexHtml(seat)}
+    <div class="ad-heroes">${game.order.map((id) => heroCard(seat, id))}</div>
+    <div class="sheet dock own ${mine ? 'my-turn' : ''}">${barHtml(seat)}</div>
   </div>`;
 }
 

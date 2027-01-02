@@ -159,98 +159,125 @@ function returned(state, dice, land) {
 
 // ---- The lands ----
 
+const FULL = 'There is not so much space.';
+const withValue = (dice, v) => dice.filter((d) => d.value === v).length;
+
+function whyNotFortress(at, dice, side) {
+  for (const v of new Set(dice.map((d) => d.value))) {
+    if (!at.parts[v]) return 'The fortress needs a 2, 3 or 4.';
+    if (side === 'A' && at.open.includes(v)) return 'This gate is open already.';
+    if (at.parts[v].length + withValue(dice, v) > sizeOf(side, at, v)) return FULL;
+  }
+  return null;
+}
+
+// Why dice do not fit, for each side of each land.
+const WHY_NOT = {
+  desertA(at, dice) {
+    if (dice.some((d) => d.value !== 1)) return 'The desert needs ones.';
+    return at.one.length + dice.length > 3 ? FULL : null;
+  },
+  desertB(at, dice, spots) {
+    if (dice.some((d) => d.value !== 1)) return 'The desert needs ones.';
+    const fine = spots.length === dice.length && new Set(spots).size === spots.length && spots.every((s) => at.cells[s] === null);
+    return fine ? null : 'Pick a free field for each die.';
+  },
+  fortressA: (at, dice) => whyNotFortress(at, dice, 'A'),
+  fortressB: (at, dice) => whyNotFortress(at, dice, 'B'),
+  forestA(at, dice) {
+    if (at.stones >= THORNS.length) return 'The path ends here.';
+    if (dice.some((d) => d.value < 5)) return 'The forest needs a 5 or 6.';
+    return at.path.length + dice.length > THORNS[at.stones] ? FULL : null;
+  },
+  forestB(at, dice) {
+    const gate = gateOf(at);
+    if (gate) return dice.length === 1 && dice[0].value === gate ? null : 'The arch is full. It needs one die with the number of the gate.';
+    if (dice.some((d) => d.value < 5)) return 'The forest needs a 5 or 6.';
+    const [left, right] = [at.left.length + withValue(dice, 6), at.right.length + withValue(dice, 5)];
+    if (left + right > ARCH) return FULL;
+    return left === ARCH || right === ARCH ? 'The arch needs fives and sixes.' : null;
+  },
+  caveA(at, dice) {
+    if (dice.length > 1) return 'The ice cave takes one die of a roll.';
+    return at.row.some((d) => d.value === dice[0].value) ? 'This number is there already.' : null;
+  },
+  caveB(at, dice, [spot, ...more]) {
+    if (dice.length > 1) return 'The ice cave takes one die of a roll.';
+    if (more.length || !(spot in at.cells) || at.cells[spot] !== null) return 'Pick a free field.';
+    const beside = NEXT_TO.filter((pair) => pair.includes(spot)).flat().filter((c) => c !== spot);
+    return beside.some((c) => at.cells[c]?.value === dice[0].value) ? 'The same number must not lie next to it.' : null;
+  },
+};
+
 // Returns why these dice do not fit, or null. `spots` are fields, for side B of desert and cave.
 export function whyNot(state, land, dice, spots = []) {
-  const at = state.lands[land];
-  const side = state.sides[land];
-  const values = [...new Set(dice.map((d) => d.value))];
   if (!dice.length) return 'Pick a die first.';
-  if (land === 'desert') {
-    if (values.some((v) => v !== 1)) return 'The desert needs ones.';
-    if (side === 'A') return at.one.length + dice.length > 3 ? 'There is not so much space.' : null;
-    if (spots.length !== dice.length || new Set(spots).size !== spots.length || spots.some((s) => at.cells[s] !== null)) return 'Pick a free field for each die.';
-    return null;
-  }
-  if (land === 'fortress') {
-    for (const v of values) {
-      if (!at.parts[v]) return 'The fortress needs a 2, 3 or 4.';
-      if (side === 'A' && at.open.includes(v)) return 'This gate is open already.';
-      if (at.parts[v].length + dice.filter((d) => d.value === v).length > (side === 'A' ? 4 : SECTION[at.level[v]])) return 'There is not so much space.';
-    }
-    return null;
-  }
-  if (land === 'forest') {
-    if (side === 'A') {
-      if (at.stones >= THORNS.length) return 'The path ends here.';
-      if (values.some((v) => v < 5)) return 'The forest needs a 5 or 6.';
-      return at.path.length + dice.length > THORNS[at.stones] ? 'There is not so much space.' : null;
-    }
-    const gate = gateOf(at);
-    if (gate) return dice.length === 1 && values[0] === gate ? null : 'The arch is full. It needs one die with the number of the gate.';
-    if (values.some((v) => v < 5)) return 'The forest needs a 5 or 6.';
-    const count = (v) => dice.filter((d) => d.value === v).length;
-    const [left, right] = [at.left.length + count(6), at.right.length + count(5)];
-    if (left + right > ARCH) return 'There is not so much space.';
-    return left === ARCH || right === ARCH ? 'The arch needs fives and sixes.' : null;
-  }
-  if (dice.length > 1) return 'The ice cave takes one die of a roll.';
-  if (side === 'A') return at.row.some((d) => d.value === dice[0].value) ? 'This number is there already.' : null;
-  if (spots.length !== 1 || !(spots[0] in at.cells) || at.cells[spots[0]] !== null) return 'Pick a free field.';
-  const same = NEXT_TO.some(([a, b]) => (a === spots[0] && at.cells[b]?.value === dice[0].value) || (b === spots[0] && at.cells[a]?.value === dice[0].value));
-  return same ? 'The same number must not lie next to it.' : null;
+  return WHY_NOT[land + state.sides[land]](state.lands[land], dice, spots);
 }
 // Forest, side B: the number that closes the arch, or 0.
 export const gateOf = ({ left, right }) => (left.length + right.length === ARCH ? left.length : 0);
 export const sizeOf = (side, at, v) => (side === 'A' ? 4 : SECTION[at.level[v]]);
 
 function put(state, land, dice, spots = []) {
-  const at = state.lands[land];
-  const side = state.sides[land];
-  if (land === 'desert' && side === 'A') {
+  PUT[land + state.sides[land]](state, state.lands[land], dice, spots);
+}
+
+function putFortress(state, at, dice, side) {
+  for (const die of dice) at.parts[die.value].push(die);
+  for (const v of [2, 3, 4]) {
+    if (at.parts[v].length < sizeOf(side, at, v)) continue;
+    const back = at.parts[v];
+    at.parts[v] = [];
+    if (side === 'A') at.open.push(v); else at.level[v] += 1;
+    state.news.push(['gate', v]);
+    returned(state, back, 'fortress');
+    if (side === 'A' && at.open.length === 3) { at.open = []; stone(state, 'fortress'); }
+    if (side === 'B' && at.level[v] === 3) { at.level[v] = 0; stone(state, 'fortress'); }
+  }
+}
+
+// What happens when dice come, for each side of each land.
+const PUT = {
+  desertA(state, at, dice) {
     at.one.push(...dice);
     if (at.one.length === 3) passOn(state, 'one');
-  } else if (land === 'desert') {
+  },
+  desertB(state, at, dice, spots) {
     dice.forEach((d, i) => { at.cells[spots[i]] = d; });
     checkChains(state);
-  } else if (land === 'fortress') {
-    for (const die of dice) at.parts[die.value].push(die);
-    for (const v of [2, 3, 4]) {
-      if (at.parts[v].length < sizeOf(side, at, v)) continue;
-      const back = at.parts[v];
-      at.parts[v] = [];
-      if (side === 'A') at.open.push(v); else at.level[v] += 1;
-      state.news.push(['gate', v]);
-      returned(state, back, land);
-      if (side === 'A' && at.open.length === 3) { at.open = []; stone(state, land); }
-      if (side === 'B' && at.level[v] === 3) { at.level[v] = 0; stone(state, land); }
-    }
-  } else if (land === 'forest' && side === 'A') {
+  },
+  fortressA: (state, at, dice) => putFortress(state, at, dice, 'A'),
+  fortressB: (state, at, dice) => putFortress(state, at, dice, 'B'),
+  forestA(state, at, dice) {
     at.path.push(...dice);
-    if (at.path.length === THORNS[at.stones]) {
-      const back = at.path;
-      at.path = [];
-      at.stones += 1;
-      returned(state, back, land);
-      stone(state, land);
+    if (at.path.length !== THORNS[at.stones]) return;
+    const back = at.path;
+    at.path = [];
+    at.stones += 1;
+    returned(state, back, 'forest');
+    stone(state, 'forest');
+  },
+  forestB(state, at, dice) {
+    if (!gateOf(at)) {
+      for (const die of dice) (die.value === 6 ? at.left : at.right).push(die);
+      return;
     }
-  } else if (land === 'forest') {
-    if (gateOf(at)) {
-      state.vortex.push(...dice);
-      const back = [...at.left, ...at.right];
-      Object.assign(at, { left: [], right: [] });
-      returned(state, back, land);
-      stone(state, land);
-    } else for (const die of dice) (die.value === 6 ? at.left : at.right).push(die);
-  } else if (side === 'A') {
+    state.vortex.push(...dice);
+    const back = [...at.left, ...at.right];
+    Object.assign(at, { left: [], right: [] });
+    returned(state, back, 'forest');
+    stone(state, 'forest');
+  },
+  caveA(state, at, dice) {
     at.row.push(dice[0]);
     if (at.row.length === 6) claimRow(state);
     else if (at.row.length >= 4) state.ask.push({ t: 'cave' });
-  } else {
-    at.cells[spots[0]] = dice[0];
-    const full = fullLines(at);
-    if (full.some(([line]) => line.includes(spots[0]))) state.ask.push({ t: 'cave' });
-  }
-}
+  },
+  caveB(state, at, dice, [spot]) {
+    at.cells[spot] = dice[0];
+    if (fullLines(at).some(([line]) => line.includes(spot))) state.ask.push({ t: 'cave' });
+  },
+};
 
 // Desert, side A: one die goes on to the next part, the others come back.
 function passOn(state, from) {
@@ -336,39 +363,51 @@ function askHeal(state, n) { if (LANDS.some((land) => state.damage[land])) state
 
 // The dice that an attack takes from a land.
 function taken(state, land) {
-  const at = state.lands[land];
-  const side = state.sides[land];
-  const drop = (list) => {
-    const die = list.length && cheapest(state, list);
-    if (!die) return [];
-    list.splice(list.indexOf(die), 1);
-    return [die];
-  };
-  if (land === 'desert' && side === 'A') return drop(at.one);
-  if (land === 'fortress') return [2, 3, 4].flatMap((v) => drop(at.parts[v]));
-  if (land === 'forest' && side === 'B') return [...drop(at.left), ...drop(at.right)];
-  if (land === 'forest') {
-    return [5, 6].flatMap((v) => {
-      const die = cheapest(state, at.path.filter((d) => d.value === v));
-      if (die) at.path.splice(at.path.indexOf(die), 1);
-      return die ? [die] : [];
-    });
-  }
-  if (land === 'cave' && side === 'A') {
-    const top = [...at.row].sort((a, b) => b.value - a.value)[0];
+  return TAKEN[land + state.sides[land]](state, state.lands[land]);
+}
+
+// Takes the cheapest die out of a list.
+function drop(state, list) {
+  const die = list.length && cheapest(state, list);
+  if (!die) return [];
+  list.splice(list.indexOf(die), 1);
+  return [die];
+}
+
+function clearCell(at, die) {
+  at.cells[at.cells.indexOf(die)] = null;
+  return die;
+}
+
+const dropParts = (state, at) => [2, 3, 4].flatMap((v) => drop(state, at.parts[v]));
+
+const TAKEN = {
+  desertA: (state, at) => drop(state, at.one),
+  // Two dice: first those that help the fewest open chains.
+  desertB(state, at) {
+    const help = (die) => CHAINS.filter((chain, i) => !at.done.includes(i) && chain.includes(at.cells.indexOf(die))).length;
+    return at.cells.filter(Boolean).sort((a, b) => help(a) - help(b)).slice(0, 2).map((die) => clearCell(at, die));
+  },
+  fortressA: dropParts,
+  fortressB: dropParts,
+  forestA: (state, at) => [5, 6].flatMap((v) => {
+    const die = cheapest(state, at.path.filter((d) => d.value === v));
+    if (die) at.path.splice(at.path.indexOf(die), 1);
+    return die ? [die] : [];
+  }),
+  forestB: (state, at) => [...drop(state, at.left), ...drop(state, at.right)],
+  // The cave loses its highest number.
+  caveA(state, at) {
+    const [top] = [...at.row].sort((a, b) => b.value - a.value);
     if (top) at.row.splice(at.row.indexOf(top), 1);
     return top ? [top] : [];
-  }
-  const clear = (die) => { at.cells[at.cells.indexOf(die)] = null; return die; };
-  const dice = at.cells.filter(Boolean);
-  if (land === 'cave') {
+  },
+  caveB(state, at) {
+    const dice = at.cells.filter(Boolean);
     const best = Math.max(...dice.map((d) => d.value));
-    return dice.length ? [clear(cheapest(state, dice.filter((d) => d.value === best)))] : [];
-  }
-  // Two dice of the desert: first those that help the fewest open chains.
-  const help = (die) => CHAINS.filter((chain, i) => !at.done.includes(i) && chain.includes(at.cells.indexOf(die))).length;
-  return [...dice].sort((a, b) => help(a) - help(b)).slice(0, 2).map(clear);
-}
+    return dice.length ? [clearCell(at, cheapest(state, dice.filter((d) => d.value === best)))] : [];
+  },
+};
 
 function strike(state, land) {
   if (state.phase === 'over') return;
@@ -406,38 +445,48 @@ function attack(state, foe, random) {
 
 function dragon(state, number) {
   const gone = [];
-  const sift = (list) => { const keep = list.filter((d) => d.value !== number); gone.push(...list.filter((d) => d.value === number)); return keep; };
-  for (const land of LANDS) {
-    const at = state.lands[land];
+  const burns = (d) => d?.value === number;
+  const sift = (list) => { gone.push(...list.filter(burns)); return list.filter((d) => !burns(d)); };
+  for (const at of LANDS.map((land) => state.lands[land])) {
     for (const key of ['one', 'path', 'left', 'right', 'row']) if (at[key]) at[key] = sift(at[key]);
-    if (at.parts) for (const v of [2, 3, 4]) at.parts[v] = sift(at.parts[v]);
-    if (at.cells) at.cells = at.cells.map((d) => (d?.value === number ? (gone.push(d), null) : d));
+    for (const v of Object.keys(at.parts ?? {})) at.parts[v] = sift(at.parts[v]);
+    if (at.cells) {
+      gone.push(...at.cells.filter(burns));
+      at.cells = at.cells.map((d) => (burns(d) ? null : d));
+    }
   }
   state.counter = sift(state.counter);
   state.vortex.push(...gone);
   state.news.push(['fire', number, gone.length]);
 }
 
+// The Lord of Shadows: all enemies attack, and then he does. His card goes back into the deck.
+function master(state, card, random) {
+  for (const foe of state.foes) attack(state, foe, random);
+  if (state.phase !== 'over') {
+    state.news.push(['attack', 'master']);
+    const lands = rollLand(state, random);
+    for (const land of lands) hurt(state, land, lands.length > 1 ? 1 : 2);
+  }
+  state.deck = shuffle([...state.deck, card], random);
+}
+
+// A new enemy: the weaker ones attack first.
+function newFoe(state, { id, kind }, random) {
+  const rank = FOES[kind][2];
+  for (const foe of state.foes) if (FOES[foe.kind][2] < rank) attack(state, foe, random);
+  const foe = { id, kind, dice: [] };
+  state.foes.push(foe);
+  attack(state, foe, random);
+}
+
 function reveal(state, random) {
   const card = state.deck.shift();
   state.news = [];
   state.last = card;
-  if (card.kind === 'master') {
-    for (const foe of state.foes) attack(state, foe, random);
-    if (state.phase !== 'over') {
-      state.news.push(['attack', 'master']);
-      const lands = rollLand(state, random);
-      for (const land of lands) hurt(state, land, lands.length > 1 ? 1 : 2);
-    }
-    state.deck = shuffle([...state.deck, card], random);
-  } else if (card.kind === 'dragon') dragon(state, card.number);
-  else {
-    const rank = FOES[card.kind][2];
-    for (const foe of state.foes) if (FOES[foe.kind][2] < rank) attack(state, foe, random);
-    const foe = { id: card.id, kind: card.kind, dice: [] };
-    state.foes.push(foe);
-    attack(state, foe, random);
-  }
+  if (card.kind === 'master') master(state, card, random);
+  else if (card.kind === 'dragon') dragon(state, card.number);
+  else newFoe(state, card, random);
   state.lastNews = state.news;
   if (state.phase === 'over') return;
   state.turn = (state.turn + 1) % state.order.length;
@@ -485,200 +534,255 @@ function goOn(state, random, again = true) {
 
 const pick = (list, ids) => ids.map((id) => list.find((d) => d.id === id));
 
+const isNumber = (n) => Number.isInteger(n) && n >= 1 && n <= 6;
+const remove = (list, item) => { list.splice(list.indexOf(item), 1); };
+
+// The powers that a player starts. Each returns what is wrong, or null.
+const POWERS = {
+  adventurer(state, me, a, random) {
+    for (const d of state.rolled) d.value = roll(random);
+    return null;
+  },
+  healer(state, me, { die: id, land }) {
+    const [die] = pick(state.rolled, [id]);
+    if (!die) return 'Pick a die first.';
+    if (!LANDS.includes(land) || !state.damage[land]) return 'This land has no damage.';
+    remove(state.rolled, die);
+    state.pool[me].push(die);
+    state.damage[land] -= 1;
+    state.news = [['healed', land, 1]];
+    return null;
+  },
+  protector(state, me, { die }) {
+    const lost = state.vortex.find((d) => d.id === die);
+    if (!lost || lost.owner === me || !(lost.owner in state.pool)) return 'Pick a die of another player in the vortex.';
+    remove(state.vortex, lost);
+    giveBack(state, [lost]);
+    return null;
+  },
+  summoner(state, me, { die: id, value }) {
+    const [die] = pick(state.rolled, [id]);
+    if (die?.owner !== 'bonus' || !isNumber(value)) return 'Pick one of your bonus dice.';
+    die.value = value;
+    return null;
+  },
+  sorcerer(state, me, { die: id, other: second, value }) {
+    const [die, other] = pick(state.rolled, [id, second]);
+    if (!die || !other || die === other || !isNumber(value)) return 'Pick two dice.';
+    remove(state.rolled, die);
+    state.vortex.push(die);
+    other.value = value;
+    return null;
+  },
+};
+
 function power(state, a, random) {
   const me = turnOf(state);
   const hero = state.heroes[me];
   if (state.used) return 'You used your power in this turn.';
-  const [die, other] = pick(state.rolled, [a.die, a.other]);
-  const isNumber = Number.isInteger(a.value) && a.value >= 1 && a.value <= 6;
-  if (hero === 'adventurer') for (const d of state.rolled) d.value = roll(random);
-  else if (hero === 'healer') {
-    if (!die) return 'Pick a die first.';
-    if (!LANDS.includes(a.land) || !state.damage[a.land]) return 'This land has no damage.';
-    state.rolled.splice(state.rolled.indexOf(die), 1);
-    state.pool[me].push(die);
-    state.damage[a.land] -= 1;
-    state.used = true;
-    state.news = [['healed', a.land, 1]];
-    goOn(state, random);
-    return null;
-  } else if (hero === 'protector') {
-    const lost = state.vortex.find((d) => d.id === a.die);
-    if (!lost || lost.owner === me || !(lost.owner in state.pool)) return 'Pick a die of another player in the vortex.';
-    state.vortex.splice(state.vortex.indexOf(lost), 1);
-    giveBack(state, [lost]);
-  } else if (hero === 'summoner') {
-    if (die?.owner !== 'bonus' || !isNumber) return 'Pick one of your bonus dice.';
-    die.value = a.value;
-  } else if (hero === 'sorcerer') {
-    if (!die || !other || die === other || !isNumber) return 'Pick two dice.';
-    state.rolled.splice(state.rolled.indexOf(die), 1);
-    state.vortex.push(die);
-    other.value = a.value;
-  } else return 'This power works by itself.';
+  if (!POWERS[hero]) return 'This power works by itself.';
+  const error = POWERS[hero](state, me, a, random);
+  if (error) return error;
   state.used = true;
+  if (hero === 'healer') goOn(state, random); // this was maybe the last die
   return null;
 }
 
-function place(state, a, random) {
-  const me = turnOf(state);
-  const ids = Array.isArray(a.dice) ? a.dice : [];
-  const dice = pick(state.rolled, ids);
+const spotsOf = ({ spots }) => (Array.isArray(spots) ? spots.map(Number) : []);
+const idsOf = ({ dice }) => (Array.isArray(dice) ? dice : []);
+
+// Are these dice of the roll fine together? Returns what is wrong, or null.
+function whyNotDice(state, ids, dice) {
   if (!dice.length || dice.some((d) => !d) || new Set(ids).size !== ids.length) return 'Pick a die first.';
-  const values = new Set(dice.map((d) => d.value));
-  const two = values.size > 1;
-  if (two && !(state.heroes[me] === 'warrior' && !state.used && values.size === 2)) return 'Pick dice of one number only.';
-  const spots = Array.isArray(a.spots) ? a.spots.map(Number) : [];
+  const count = new Set(dice.map((d) => d.value)).size;
+  const warrior = state.heroes[turnOf(state)] === 'warrior' && !state.used;
+  return count > (warrior ? 2 : 1) ? 'Pick dice of one number only.' : null;
+}
+
+// The frost runner takes a die from the ice cave along.
+function whyNotFrost(state, { frost, to }) {
+  const { cave } = state.lands;
+  const found = (cave.row ?? cave.cells).some((d) => d?.id === frost);
+  const can = state.heroes[turnOf(state)] === 'frostrunner' && !state.used;
+  return found && can && LANDS.includes(to) && to !== 'cave' ? null : 'This die cannot move there.';
+}
+
+function takeFrost({ lands: { cave } }, id) {
+  const die = (cave.row ?? cave.cells).find((d) => d?.id === id);
+  if (cave.row) remove(cave.row, die);
+  else clearCell(cave, die);
+  return die;
+}
+
+// This ends the turn. The other dice stay with their player.
+function toCounter(state, dice) {
+  state.counter.push(...dice);
+  if (sum(state.counter) >= FREE) {
+    const back = [...state.counter, ...state.vortex];
+    state.counter = [];
+    state.vortex = [];
+    state.news.push(['free', back.length]);
+    giveBack(state, back);
+  }
+  state.pool[turnOf(state)].push(...state.rolled);
+  state.rolled = [];
+}
+
+function place(state, a, random) {
+  const ids = idsOf(a);
+  const dice = pick(state.rolled, ids);
+  const wrong = whyNotDice(state, ids, dice);
+  if (wrong) return wrong;
+  const toLand = LANDS.includes(a.to);
   const foe = a.to === 'foe' && state.foes.find((f) => f.id === a.foe);
-  if (!LANDS.includes(a.to) && a.to !== 'counter' && !foe) return 'Pick a land, an enemy or the counter vortex.';
-  let frost = null;
-  if (a.frost !== undefined && a.frost !== null) {
-    const at = state.lands.cave;
-    frost = (at.row ?? at.cells).find((d) => d?.id === a.frost);
-    if (!frost || state.heroes[me] !== 'frostrunner' || state.used || !LANDS.includes(a.to) || a.to === 'cave') return 'This die cannot move there.';
-  }
-  const all = frost ? [...dice, frost] : dice;
-  if (LANDS.includes(a.to)) {
-    const why = whyNot(state, a.to, all, spots);
-    if (why) return why;
-  }
+  if (!toLand && a.to !== 'counter' && !foe) return 'Pick a land, an enemy or the counter vortex.';
+  const withFrost = a.frost !== undefined && a.frost !== null;
+  const noFrost = withFrost ? whyNotFrost(state, a) : null;
+  if (noFrost) return noFrost;
+  const { cave } = state.lands;
+  const all = withFrost ? [...dice, (cave.row ?? cave.cells).find((d) => d?.id === a.frost)] : dice;
+  const why = toLand ? whyNot(state, a.to, all, spotsOf(a)) : null;
+  if (why) return why;
+
   state.news = [];
   state.rolled = state.rolled.filter((d) => !dice.includes(d));
-  if (two || frost) state.used = true;
-  if (frost) {
-    const at = state.lands.cave;
-    if (at.row) at.row.splice(at.row.indexOf(frost), 1); else at.cells[at.cells.indexOf(frost)] = null;
-  }
+  if (withFrost) takeFrost(state, a.frost);
+  if (withFrost || new Set(dice.map((d) => d.value)).size > 1) state.used = true;
   if (foe) {
     foe.dice.push(...dice);
     checkFoe(state, foe);
-  } else if (a.to === 'counter') {
-    state.counter.push(...dice);
-    if (sum(state.counter) >= FREE) {
-      const back = [...state.counter, ...state.vortex];
-      state.counter = [];
-      state.vortex = [];
-      state.news.push(['free', back.length]);
-      giveBack(state, back);
-    }
-    // This ends the turn. The other dice stay with their player.
-    state.pool[me].push(...state.rolled);
-    state.rolled = [];
-  } else put(state, a.to, all, spots);
+  } else if (toLand) put(state, a.to, all, spotsOf(a));
+  else toCounter(state, dice);
   goOn(state, random);
   return null;
 }
 
-function answer(state, a, random) {
-  const me = turnOf(state);
-  const ask = state.ask[0];
-  const ids = Array.isArray(a.dice) ? a.dice : [];
-  const done = () => { state.ask.shift(); goOn(state, random); return null; };
-  // New decisions of one answer come before the older ones.
-  const first = (work) => {
-    const later = state.ask.splice(0);
-    work();
-    if (state.phase !== 'over') state.ask.push(...later.slice(1));
-    goOn(state, random);
-    return null;
-  };
-  if (ask.t === 'cave') return first(() => { if (a.take) { if (state.sides.cave === 'A') claimRow(state); else claimLines(state); } });
-  if (ask.t === 'pass') {
-    if (!state.lands.desert[ask.from].some((d) => d.id === a.die)) return 'Pick one of these dice.';
-    return first(() => moveOn(state, ask.from, a.die));
-  }
-  if (ask.t === 'chain') {
-    const at = state.lands.desert;
-    const cells = ask.cells.filter((c) => ids.includes(at.cells[c]?.id));
-    const back = cells.map((c) => at.cells[c]);
-    for (const c of cells) at.cells[c] = null;
-    return first(() => returned(state, back, 'desert'));
-  }
-  if (ask.t === 'without') {
-    if (!ask.players.includes(a.player)) return 'Pick a player.';
-    const left = ask.players.filter((id) => id !== a.player);
-    if (left.length > state.bonus) ask.players = left;
-    else { left.forEach((id) => bonusFor(state, id)); return done(); }
-    return null;
-  }
-  if (ask.t === 'kill') {
-    const foe = state.foes.find((f) => f.id === a.foe);
+// The decision is done.
+function decided(state, random) {
+  state.ask.shift();
+  goOn(state, random);
+  return null;
+}
+
+// Does the work of an answer. Its new decisions come before the older ones.
+function first(state, random, work) {
+  const later = state.ask.splice(0);
+  work();
+  if (state.phase !== 'over') state.ask.push(...later.slice(1));
+  goOn(state, random);
+  return null;
+}
+
+// The answers to each question.
+const ANSWERS = {
+  cave(state, ask, { take }, random) {
+    const claim = state.sides.cave === 'A' ? claimRow : claimLines;
+    return first(state, random, () => { if (take) claim(state); });
+  },
+  pass(state, { from }, { die }, random) {
+    if (!state.lands.desert[from].some((d) => d.id === die)) return 'Pick one of these dice.';
+    return first(state, random, () => moveOn(state, from, die));
+  },
+  chain(state, ask, a, random) {
+    const { cells } = state.lands.desert;
+    const ids = idsOf(a);
+    const free = ask.cells.filter((c) => ids.includes(cells[c]?.id));
+    const back = free.map((c) => cells[c]);
+    for (const c of free) cells[c] = null;
+    return first(state, random, () => returned(state, back, 'desert'));
+  },
+  without(state, ask, { player }, random) {
+    if (!ask.players.includes(player)) return 'Pick a player.';
+    const left = ask.players.filter((id) => id !== player);
+    if (left.length > state.bonus) { ask.players = left; return null; }
+    left.forEach((id) => bonusFor(state, id));
+    return decided(state, random);
+  },
+  kill(state, ask, { foe: id }, random) {
+    const foe = state.foes.find((f) => f.id === id);
     if (!foe) return 'Pick an enemy.';
     beat(state, foe);
     giveBack(state, foe.dice);
     if (!state.foes.length) state.ask = state.ask.filter((x) => x.t !== 'kill' || x === ask);
-    return done();
-  }
-  if (ask.t === 'heal') {
-    if (!LANDS.includes(a.land) || !state.damage[a.land]) return 'This land has no damage.';
-    const n = Math.min(ask.n, state.damage[a.land]);
-    state.damage[a.land] -= n;
-    state.news.push(['healed', a.land, n]);
-    return done();
-  }
-  if (ask.t === 'free') {
-    const die = state.vortex.find((d) => d.id === a.die);
+    return decided(state, random);
+  },
+  heal(state, ask, { land }, random) {
+    if (!LANDS.includes(land) || !state.damage[land]) return 'This land has no damage.';
+    const n = Math.min(ask.n, state.damage[land]);
+    state.damage[land] -= n;
+    state.news.push(['healed', land, n]);
+    return decided(state, random);
+  },
+  free(state, ask, { die: id }, random) {
+    const die = state.vortex.find((d) => d.id === id);
     if (!die) return 'Pick a die in the vortex.';
-    state.vortex.splice(state.vortex.indexOf(die), 1);
+    remove(state.vortex, die);
     giveBack(state, [die]);
-    return done();
-  }
-  if (ask.t === 'steal') {
-    const own = ids.filter((id) => ask.dice.includes(id));
-    if (own.length !== ids.length || ids.length > 2) return 'Pick up to two of these dice.';
-    const dice = pick(state.pool[me], own);
+    return decided(state, random);
+  },
+  steal(state, ask, a, random) {
+    const me = turnOf(state);
+    const ids = idsOf(a);
+    if (ids.length > 2 || !ids.every((id) => ask.dice.includes(id))) return 'Pick up to two of these dice.';
+    const dice = pick(state.pool[me], ids);
     state.pool[me] = state.pool[me].filter((d) => !dice.includes(d));
     state.rolled.push(...dice);
     if (dice.length) {
       state.used = true;
       state.ask = [ask, ...state.ask.filter((x) => x.t !== 'steal')];
     }
-    return done();
-  }
+    return decided(state, random);
+  },
   // The avenger moves the dice one by one. Without a land, the rest comes back.
-  const die = ask.dice.find((d) => d.id === a.die);
-  if (!a.to) { giveBack(state, ask.dice); return done(); }
-  if (!die || !LANDS.includes(a.to)) return 'Pick a die first.';
-  const spots = Array.isArray(a.spots) ? a.spots.map(Number) : [];
-  const why = whyNot(state, a.to, [die], spots);
-  if (why) return why;
-  ask.dice.splice(ask.dice.indexOf(die), 1);
-  const more = ask.dice.some((d) => LANDS.some((land) => places(state, land, d).length));
-  return first(() => {
-    put(state, a.to, [die], spots);
-    if (state.phase === 'over') return;
-    if (more) state.ask.push(ask); else giveBack(state, ask.dice);
-  });
+  avenge(state, ask, a, random) {
+    if (!a.to) { giveBack(state, ask.dice); return decided(state, random); }
+    const die = ask.dice.find((d) => d.id === a.die);
+    if (!die || !LANDS.includes(a.to)) return 'Pick a die first.';
+    const why = whyNot(state, a.to, [die], spotsOf(a));
+    if (why) return why;
+    remove(ask.dice, die);
+    const more = ask.dice.some((d) => LANDS.some((land) => places(state, land, d).length));
+    return first(state, random, () => {
+      put(state, a.to, [die], spotsOf(a));
+      if (state.phase === 'over') return;
+      if (more) state.ask.push(ask); else giveBack(state, ask.dice);
+    });
+  },
+};
+
+function answer(state, a, random) {
+  const [ask] = state.ask;
+  return ANSWERS[ask.t](state, ask, a, random);
+}
+
+function rollDice(state, random) {
+  const me = turnOf(state);
+  state.news = [];
+  state.rolled = state.pool[me].sort((x, y) => x.id - y.id);
+  state.pool[me] = [];
+  state.phase = 'place';
+  for (const die of state.rolled) die.value = roll(random);
+  return null;
+}
+
+function nextEnemy(state, a, random, error) {
+  if (a.t !== 'enemy') return error;
+  reveal(state, random);
+  return null;
 }
 
 export function act(state, player, a, random = Math.random) {
   if (state.phase === 'over') return 'The game is over.';
   if (!state.order.includes(player)) return 'You are not in this game.';
-  const me = turnOf(state);
-  if (player !== me) return 'It is not your turn.';
+  if (player !== turnOf(state)) return 'It is not your turn.';
   if (state.ask.length) return a.t === 'answer' ? answer(state, a, random) : 'First decide.';
+  if (state.phase === 'enemy') return nextEnemy(state, a, random, 'Now show the next enemy.');
   if (state.phase === 'start') {
-    if (!state.pool[me].length) {
-      if (a.t !== 'enemy') return 'You have no dice. Show the next enemy.';
-      reveal(state, random);
-      return null;
-    }
-    if (a.t !== 'roll') return 'First roll your dice.';
-    state.news = [];
-    state.rolled = state.pool[me].sort((x, y) => x.id - y.id);
-    state.pool[me] = [];
-    state.phase = 'place';
-    for (const die of state.rolled) die.value = roll(random);
-    return null;
-  }
-  if (state.phase === 'enemy') {
-    if (a.t !== 'enemy') return 'Now show the next enemy.';
-    reveal(state, random);
-    return null;
+    if (!state.pool[player].length) return nextEnemy(state, a, random, 'You have no dice. Show the next enemy.');
+    return a.t === 'roll' ? rollDice(state, random) : 'First roll your dice.';
   }
   if (a.t === 'place') return place(state, a, random);
-  if (a.t === 'power') return power(state, a, random);
-  return 'This is not possible now.';
+  return a.t === 'power' ? power(state, a, random) : 'This is not possible now.';
 }
 
 // The dice of this player become ally dice.
