@@ -4,6 +4,7 @@ import * as rules from './judge.js';
 import { seeded } from './random.js';
 import { PEOPLE, playOut, report } from './testplay.js';
 import { CARDS } from '../darkcards/cards.js';
+import { extras, story, tell } from '../darkcards/game.js';
 
 const start = (more) => rules.newGame({ players: ['ana', 'ben', 'cem'], ...CARDS.en, random: seeded(2), ...more });
 const hand = (state, id) => rules.act(state, id, { t: 'hand', cards: state.hands[id].slice(0, state.prompt.pick) }, seeded(1));
@@ -48,6 +49,50 @@ test('if the last missing player leaves, the round goes on', () => {
   assert.equal(state.phase, 'judge');
 });
 
+test('two players: Mr. Random adds 3 answers, and nobody knows which', () => {
+  const state = start({ players: ['ana', 'ben'] });
+  const own = state.hands.ben.slice(0, state.prompt.pick);
+  hand(state, 'ben');
+  assert.deepEqual([state.phase, state.entries.length], ['judge', 4]);
+  const view = rules.viewFor(state, 'ana');
+  assert.ok(view.entries.every((e) => !e.by && e.cards.length === state.prompt.pick));
+  const all = state.entries.flatMap((e) => e.cards);
+  assert.equal(new Set([...all, ...Object.values(state.hands).flat(), ...state.deck]).size, CARDS.en.answers.length, 'each answer is there once');
+  // He gets the point like all others.
+  rules.act(state, 'ana', { t: 'win', i: state.entries.findIndex((e) => e.by === 'random') });
+  assert.deepEqual(state.points, { ana: 0, ben: 0, random: 1 });
+  const players = ['ana', 'ben'].map((id) => ({ id, name: id }));
+  const shown = rules.viewFor(state, 'ana');
+  assert.match(tell(story(shown), players).text, /Mr\. Random \+1/);
+  assert.match(extras[0].draw({ players, game: shown }).text, /Mr\. Random/);
+  rules.act(state, 'ben', { t: 'next' });
+  assert.equal(state.judge, 'ben');
+  hand(state, 'ana');
+  rules.act(state, 'ben', { t: 'win', i: state.entries.findIndex((e) => e.by === 'ana') });
+  assert.deepEqual(state.points, { ana: 1, ben: 0, random: 1 });
+  assert.ok(own.every((c) => !state.hands.ben.includes(c)));
+});
+
+test('two players: Mr. Random needs twice as many points', () => {
+  for (const [by, most] of [['random', 10], ['player', 5]]) {
+    const state = start({ players: ['ana', 'ben'] });
+    while (state.phase !== 'over') {
+      const player = state.players.find((id) => id !== state.judge);
+      hand(state, player);
+      rules.act(state, state.judge, { t: 'win', i: state.entries.findIndex((e) => (e.by === 'random') === (by === 'random')) });
+      rules.act(state, player, { t: 'next' }, seeded(state.round));
+    }
+    assert.equal(Math.max(...Object.values(state.points)), most);
+  }
+});
+
+test('a game of three ends when someone leaves', () => {
+  const state = start();
+  assert.ok(!('random' in state.points));
+  assert.equal(rules.removePlayer(state, 'dia', []), true); // only watched
+  assert.equal(rules.removePlayer(state, 'ben', []), false);
+});
+
 test('there are enough different cards', () => {
   for (const { answers, prompts } of Object.values(CARDS)) {
     assert.equal(new Set(answers).size, answers.length);
@@ -56,7 +101,7 @@ test('there are enough different cards', () => {
 });
 
 test('people can play it', (t) => {
-  for (const n of [3, 5, 8]) {
+  for (const n of [2, 3, 5, 8]) {
     const random = seeded(n);
     const players = [...PEOPLE, 'hana'].slice(0, n);
     const think = (view, id) => {
@@ -66,7 +111,7 @@ test('people can play it', (t) => {
       return { t: 'hand', cards: view.hand.slice(0, view.prompt.pick) };
     };
     const end = playOut({ rules, state: rules.newGame({ players, ...CARDS.de, size: 10, random }), ids: players, random, think, isOver: (s) => s.phase === 'over' });
-    assert.equal(Math.max(...Object.values(end.points)), 5);
+    assert.ok(Object.entries(end.points).some(([id, n]) => n === rules.goalOf(end, id)));
     report(t, `${n} players: ${end.round} rounds`);
   }
 });

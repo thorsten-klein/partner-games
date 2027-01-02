@@ -25,7 +25,7 @@ export const GAMES = [
   game('bandida', 'Bandida', 'Catch Bandida, or help her escape. With objects and alarms.', 2, 4),
   game('kompromat', 'Kompromat', 'Two agents, four missions, 21 points. Push your luck.', 2, 2),
   game('targi', 'Targi', 'Trade in the desert and grow your tribe.', 2, 2),
-  game('darkcards', 'Dark Cards', 'Fill the gap with the worst answer. For adults.', 3, 8),
+  game('darkcards', 'Dark Cards', 'Fill the gap with the worst answer. For adults.', 2, 8),
   game('dixit', 'Dixit', 'Tell a tiny story to a dream picture.', 2, 8),
   game('mysterium', 'Mysterium', 'A silent ghost sends dreams. Find out what happened.', 2, 7),
 ];

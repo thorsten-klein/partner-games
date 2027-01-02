@@ -69,7 +69,7 @@ const range = (text, usual) => {
 };
 const MISSIONS = [
   ...[5, 24, 40].map((mission) => ['crew', { mission }]),
-  ['dixit', {}], // with three players, as two play against the ghost rabbit
+  ['dixit', {}], ['darkcards', {}], // with three players, as two play by other rules
   ...range(process.env.BOMBS, [18, 20, 31, 35]).map((mission) => ['bombbusters', { mission }]),
   ...range(process.env.FLIGHTS, [18, 22, 23]).map((airport) => ['skyteam', { airport }]),
 ];
@@ -1442,6 +1442,23 @@ test('Dixit with two players: both vote, and the ghost rabbit joins in', async (
   await expect(host.locator('#table .dream-card .rabbit')).toHaveCount(4);
   await expect(host.locator('#table .race > div')).toHaveText([/^Your team/, /Ghost rabbit/]);
   await host.screenshot({ path: `.local/farm/ghost-show-${info.project.name}.png`, fullPage: true });
+});
+
+test('Dark Cards with two players: Mr. Random adds answers', async ({ table }, info) => {
+  const host = await table.host('Thea');
+  const guest = await table.join(host, 'Ben');
+  await table.start(host, 'darkcards');
+  await inGame(guest);
+  await expect(host.locator('#table')).toContainText('Mr. Random adds 3 answers.');
+  const play = guest.locator('#table .dock .primary');
+  for (let i = 0; i < 2 && !await play.isEnabled(); i++) await guest.locator('#table .answer:not(.chosen)').first().click();
+  await play.click();
+  await expect(host.locator('#table .answer:enabled')).toHaveCount(4);
+  await expect(host.locator('#table .answers')).not.toContainText('Ben'); // nobody knows whose it is
+  await host.locator('#table .answer').first().click();
+  await expect(host.locator('#table .answers small', { hasText: 'Mr. Random' })).toHaveCount(3);
+  await expect(host.locator('#table')).toContainText(/Mr. Random [01] of 10/);
+  await host.screenshot({ path: `.local/farm/random-${info.project.name}.png`, fullPage: true });
 });
 
 test('Mysterium has no own pictures to choose, Dixit has', async ({ table }) => {

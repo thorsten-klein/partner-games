@@ -31,7 +31,7 @@ Browser games for players in the same room. No game server, no account.
 | The Crew: Mission Deep Sea | 2–5 |
 | Kompromat (against each other) | 2 |
 | Targi (against each other) | 2 |
-| Dark Cards (against each other, for adults) | 3–8 |
+| Dark Cards (against each other, for adults) | 2–8 |
 
 ## Play
 
