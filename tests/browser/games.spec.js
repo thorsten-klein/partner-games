@@ -69,6 +69,7 @@ const range = (text, usual) => {
 };
 const MISSIONS = [
   ...[5, 24, 40].map((mission) => ['crew', { mission }]),
+  ['dixit', {}], // with three players, as two play against the ghost rabbit
   ...range(process.env.BOMBS, [18, 20, 31, 35]).map((mission) => ['bombbusters', { mission }]),
   ...range(process.env.FLIGHTS, [18, 22, 23]).map((airport) => ['skyteam', { airport }]),
 ];
@@ -1413,6 +1414,34 @@ test('a green check mark shows the missions that are done', async ({ table }, in
   await expect(host.locator('[data-rule=mission] label:has(input[value="2"]) .done')).toBeVisible();
   await host.locator('[data-rule=mission]').scrollIntoViewIfNeeded();
   await host.screenshot({ path: `.local/farm/done-${info.project.name}.png` });
+});
+
+test('Dixit with two players: both vote, and the ghost rabbit joins in', async ({ table }, info) => {
+  const host = await table.host('Thea');
+  const guest = await table.join(host, 'Ben');
+  await table.start(host, 'dixit');
+  await inGame(guest);
+  // A tap waits a moment, as a second one would open the big view.
+  const pick = async (page, card) => { await card.click(); await expect(page.locator('#table .dream-card.chosen')).toHaveCount(1); };
+  await pick(host, host.locator('#table .dream-card').first());
+  await host.fill('[name=clue]', 'Home');
+  await host.click('#table form .primary');
+  await expect(host.locator('#table')).toContainText('Ben looks for a picture.');
+  await pick(guest, guest.locator('#table .dream-card').first());
+  await guest.click('#table .sheet .primary');
+  for (const [page, name] of [[host, 'Ben'], [guest, 'Thea']]) {
+    await expect(page.locator('#table .dream-card')).toHaveCount(6);
+    await expect(page.locator('#table')).toContainText(`Which picture is from ${name}?`);
+    await expect(page.locator('#table .dream-card:disabled')).toHaveCount(1); // the own one
+    await pick(page, page.locator('#table .dream-card:enabled').first());
+    await page.screenshot({ path: `.local/farm/ghost-vote-${info.project.name}.png` });
+    await page.click('#table .dock .primary');
+    if (page === host) await expect(host.locator('#table')).toContainText('Waiting for Ben.');
+  }
+  await expect(host.locator('#table .dream-card.right')).toHaveCount(2);
+  await expect(host.locator('#table .dream-card .rabbit')).toHaveCount(4);
+  await expect(host.locator('#table .race > div')).toHaveText([/^Your team/, /Ghost rabbit/]);
+  await host.screenshot({ path: `.local/farm/ghost-show-${info.project.name}.png`, fullPage: true });
 });
 
 test('Mysterium has no own pictures to choose, Dixit has', async ({ table }) => {

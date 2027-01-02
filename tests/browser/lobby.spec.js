@@ -194,8 +194,8 @@ test('the games stand in a shelf, and each box can be opened', async ({ table },
   await host.click('#to-menu');
   const cards = host.locator('#games .game-card');
   await expect(cards).toHaveCount(count);
-  await expect(host.locator('.game-card.dixit')).toBeDisabled(); // needs 3 players
-  await expect(host.locator('.game-card.dixit small')).toHaveText('3–8 players');
+  await expect(host.locator('.game-card.belratti')).toBeDisabled(); // needs 3 players
+  await expect(host.locator('.game-card.belratti small')).toHaveText('3–7 players');
   // From A to Z, and the search finds names and words of the text.
   const names = await cards.locator('b').allTextContents();
   expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
@@ -208,8 +208,8 @@ test('the games stand in a shelf, and each box can be opened', async ({ table },
   await host.click('dialog .add-bot');
   await host.locator('dialog header button').last().click();
   await expect(host.locator('#games .game-card:visible')).toHaveCount(1);
-  await host.fill('#menu .game-search', 'dixit');
-  await expect(host.locator('.game-card.dixit')).toBeEnabled();
+  await host.fill('#menu .game-search', 'belratti');
+  await expect(host.locator('.game-card.belratti')).toBeEnabled();
   await host.fill('#menu .game-search', 'zzz');
   await expect(host.locator('#menu .shelf-none')).toBeVisible();
   await host.fill('#menu .game-search', '');

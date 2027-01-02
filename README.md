@@ -22,7 +22,7 @@ Browser games for players in the same room. No game server, no account.
 | Tippi Toppi | 2–4 |
 | Mysterium | 2–7 |
 | Ultraviolet (team or each for yourself) | 2–6 |
-| Dixit (against each other) | 3–8 |
+| Dixit (against each other, or two against a ghost rabbit) | 2–8 |
 | Belratti | 3–7 |
 | Paleo | 2–4 |
 | Roll for Adventure | 2–4 |

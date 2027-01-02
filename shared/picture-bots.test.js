@@ -26,6 +26,16 @@ for (const theme of ['drawn', 'dreamland']) {
     assert.ok(found / votes > 0.4, 'better than guessing');
   });
 }
+for (const theme of ['drawn', 'dreamland']) {
+  test(`Dixit with two players, ${theme}`, async (t) => {
+    const all = await run(t, 'dixit', {
+      counts: [2], games: 20, human: next('show'), create: (r, players, random) => r.newGame({ players, theme, pictures: dixit({ theme }).count, random }),
+      note: (list) => `${theme}: ${share(list, (s) => s.won)} won, ${mean(list, (s) => s.race.team)} to ${mean(list, (s) => s.race.ghost)} points`,
+    });
+    const won = all[2].filter((s) => s.won).length;
+    assert.ok(won > 3 && won < 19, 'not too hard, and not too easy');
+  });
+}
 for (const theme of ['drawn', 'manor']) {
   for (const extra of [1, 4]) {
     test(`Mysterium, ${theme}, ${extra} more cards`, async (t) => {
