@@ -1,7 +1,11 @@
 // Dixit: one tells a story to a picture, the others hide it among theirs.
+// Two players are a team against the ghost rabbit. Its pictures come from the deck, and both look for
+// the picture of the other one. Then `race` has the points, and not `points`.
 import { shuffle } from '../shared/random.js';
 
 export const HAND = 6;
+const GHOST_CARDS = 4;
+const GHOST_POINTS = 3; // for the team or the rabbit, each round
 
 export function newGame({ players, pictures, own = false, theme = null, goal = 30, random = Math.random }) {
   const state = {
@@ -9,6 +13,7 @@ export function newGame({ players, pictures, own = false, theme = null, goal = 3
     deck: shuffle(Array.from({ length: pictures }, (_, i) => i), random), trash: [],
     hands: Object.fromEntries(players.map((id) => [id, []])),
     points: Object.fromEntries(players.map((id) => [id, 0])),
+    race: players.length === 2 ? { team: 0, ghost: 0 } : null,
   };
   newRound(state, random);
   return state;
@@ -17,15 +22,20 @@ export function newGame({ players, pictures, own = false, theme = null, goal = 3
 // With three players the others give two pictures each.
 export const cardsEach = (state) => (state.players.length === 3 ? 2 : 1);
 
+// Takes up to `n` cards from the deck. An empty deck gets the old cards again.
+function draw(state, n, random) {
+  const cards = [];
+  while (cards.length < n) {
+    if (!state.deck.length) state.deck = shuffle(state.trash.splice(0), random);
+    if (!state.deck.length) break;
+    cards.push(state.deck.pop());
+  }
+  return cards;
+}
+
 function newRound(state, random) {
   state.round += 1;
-  for (const id of state.players) {
-    while (state.hands[id].length < HAND) {
-      if (!state.deck.length) state.deck = shuffle(state.trash.splice(0), random);
-      if (!state.deck.length) break;
-      state.hands[id].push(state.deck.pop());
-    }
-  }
+  for (const id of state.players) state.hands[id].push(...draw(state, HAND - state.hands[id].length, random));
   Object.assign(state, {
     phase: 'tell', // tell -> hide -> vote -> show -> tell ... -> over
     clue: null, table: [], votes: {}, gained: {},
@@ -33,15 +43,30 @@ function newRound(state, random) {
 }
 
 const others = (state) => state.players.filter((id) => id !== state.teller);
+const voters = (state) => (state.race ? state.players : others(state));
 
 function checkHidden(state, random) {
   if (!others(state).every((id) => state.table.filter((c) => c.by === id).length >= cardsEach(state))) return;
+  if (state.race) state.table.push(...draw(state, GHOST_CARDS, random).map((card) => ({ card, by: null })));
   state.table = shuffle(state.table, random);
   state.phase = 'vote';
 }
 
+// The team needs both right votes. Nobody can vote for the own picture, so each other one of a player is right.
+function scoreRace(state) {
+  const both = Object.values(state.votes).every((vote) => state.table[vote].by !== null);
+  const winner = both ? 'team' : 'ghost';
+  state.race[winner] += GHOST_POINTS;
+  state.gained = { [winner]: GHOST_POINTS };
+}
+
 function checkVotes(state) {
-  if (!others(state).every((id) => state.votes[id] !== undefined)) return;
+  if (!voters(state).every((id) => state.votes[id] !== undefined)) return;
+  state.phase = 'show';
+  if (state.race) scoreRace(state); else score(state);
+}
+
+function score(state) {
   const right = state.table.findIndex((c) => c.by === state.teller);
   const found = others(state).filter((id) => state.votes[id] === right);
   const add = (id, n) => { state.gained[id] = (state.gained[id] ?? 0) + n; };
@@ -53,7 +78,6 @@ function checkVotes(state) {
     if (by !== state.teller) add(by, 1);
   }
   for (const [id, n] of Object.entries(state.gained)) if (id in state.points) state.points[id] += n;
-  state.phase = 'show';
 }
 
 const playCard = (hand, card) => hand.splice(hand.indexOf(card), 1);
@@ -79,8 +103,8 @@ const ACTIONS = {
     checkHidden(state, random);
     return null;
   },
-  vote(state, { i }, { player, teller }) {
-    if (state.phase !== 'vote' || teller) return 'Not now.';
+  vote(state, { i }, { player }) {
+    if (state.phase !== 'vote' || !voters(state).includes(player)) return 'Not now.';
     if (state.votes[player] !== undefined) return 'You already voted.';
     if (!state.table[i]) return 'Pick a picture.';
     if (state.table[i].by === player) return 'You cannot pick your own picture.';
@@ -91,8 +115,9 @@ const ACTIONS = {
   next(state, action, { random }) {
     if (state.phase !== 'show') return 'Not now.';
     state.trash.push(...state.table.map((c) => c.card));
-    if (Object.values(state.points).some((n) => n >= state.goal)) {
+    if (Object.values(state.race ?? state.points).some((n) => n >= state.goal)) {
       state.phase = 'over';
+      if (state.race) state.won = state.race.team > state.race.ghost;
       return null;
     }
     state.teller = state.players[(state.players.indexOf(state.teller) + 1) % state.players.length];
@@ -150,8 +175,10 @@ function leave(state, player, random) {
     checkHidden(state, random);
   }
 }
-// The game can go on without this player.
+// Can the game go on without this player? It needs three, as two play by other rules.
 export function removePlayer(state, player, _players, random = Math.random) {
-  if (state.players.includes(player)) leave(state, player, random);
+  if (!state.players.includes(player)) return true;
+  if (state.players.length <= 3) return false;
+  leave(state, player, random);
   return true;
 }

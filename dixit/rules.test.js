@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as rules from './rules.js';
+import { extras, story, tell } from './game.js';
 import { seeded } from '../shared/random.js';
 import { PEOPLE, playOut, report } from '../shared/testplay.js';
 
@@ -56,6 +57,61 @@ test('the game goes on when someone leaves', () => {
   rules.act(state, 'ben', { t: 'hide', card: state.hands.ben[0] });
   rules.removePlayer(state, 'ana', [], seeded(1));
   assert.deepEqual([state.phase, state.teller, state.hands.ben.length], ['tell', 'ben', 6]);
+});
+
+// Two players against the ghost rabbit. `right` says who finds the picture of the other one.
+function ghostRound(state, right) {
+  const other = state.players.find((id) => id !== state.teller);
+  rules.act(state, state.teller, { t: 'tell', card: state.hands[state.teller][0], clue: 'Home' });
+  rules.act(state, other, { t: 'hide', card: state.hands[other][0] }, seeded(1));
+  assert.deepEqual([state.table.length, state.table.filter((c) => c.by === null).length], [6, 4]);
+  for (const id of state.players) {
+    const i = state.table.findIndex((c) => (right.includes(id) ? c.by && c.by !== id : c.by === null));
+    assert.equal(rules.act(state, id, { t: 'vote', i }), null);
+  }
+}
+const TWO = ['ana', 'ben'];
+
+test('two players: the team needs both right votes, else the ghost rabbit gets the points', () => {
+  for (const [right, race] of [[TWO, { team: 3, ghost: 0 }], [['ana'], { team: 0, ghost: 3 }], [['ben'], { team: 0, ghost: 3 }], [[], { team: 0, ghost: 3 }]]) {
+    const state = rules.newGame({ players: TWO, pictures: 160, random: seeded(3) });
+    ghostRound(state, right);
+    assert.deepEqual([state.phase, state.race], ['show', race]);
+    const { text } = tell(story(rules.viewFor(state, 'ana')), TWO.map((id) => ({ id, name: id })));
+    assert.match(text, right.length === 2 ? /Your team \+3/ : /Ghost rabbit \+3/);
+    rules.act(state, 'ben', { t: 'next' });
+    assert.deepEqual([state.teller, state.hands.ana.length, state.hands.ben.length], ['ben', 6, 6]);
+  }
+});
+
+test('two players: the first at the goal wins, and a small deck is enough', () => {
+  for (const [right, won] of [[TWO, true], [['ana'], false]]) {
+    const state = rules.newGame({ players: TWO, pictures: 50, goal: 45, random: seeded(3) });
+    while (state.phase !== 'over') { ghostRound(state, right); rules.act(state, 'ana', { t: 'next' }, seeded(2)); }
+    assert.deepEqual([state.round, state.won], [15, won]);
+    const seen = [...state.deck, ...state.trash, ...Object.values(state.hands).flat()];
+    assert.deepEqual([seen.length, new Set(seen).size], [50, 50], 'no picture is lost or twice there');
+  }
+});
+
+test('two players: both vote, and nobody sees too much', () => {
+  const state = rules.newGame({ players: TWO, pictures: 160, random: seeded(3) });
+  rules.act(state, 'ana', { t: 'tell', card: state.hands.ana[0], clue: 'Home' });
+  rules.act(state, 'ben', { t: 'hide', card: state.hands.ben[0] });
+  for (const id of TWO) {
+    const view = rules.viewFor(state, id);
+    assert.ok(view.table.every((c) => c.by === undefined) && view.table.filter((c) => c.mine).length === 1);
+    assert.match(rules.act(state, id, { t: 'vote', i: view.table.findIndex((c) => c.mine) }), /own/);
+  }
+  rules.act(state, 'ana', { t: 'vote', i: state.table.findIndex((c) => c.by !== 'ana') });
+  assert.deepEqual([state.phase, rules.viewFor(state, 'ben').votes], ['vote', null]);
+  assert.match(extras[0].draw({ players: [], game: rules.viewFor(state, 'ben') }).text, /ghost rabbit/);
+});
+
+test('a game of three ends when someone leaves, as two play by other rules', () => {
+  const state = rules.newGame({ players: FOUR.slice(0, 3), pictures: 160, random: seeded(3) });
+  assert.equal(rules.removePlayer(state, 'dia'), true); // only watched
+  assert.equal(rules.removePlayer(state, 'ana'), false);
 });
 
 test('people can play it', (t) => {

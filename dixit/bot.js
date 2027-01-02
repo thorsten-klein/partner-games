@@ -25,14 +25,15 @@ export function think(view, me, { random, lang = 'en' }) {
     // On a painting with many things, the word must fit to all of it.
     if (eye(view.hand[0]).painted) for (const idea of ideas) idea.value = 0.1 + dreamText(eye(idea.card), idea.word) * 2;
     if (!ideas.length) ideas.push({ card: view.hand[0], word: eye(view.hand[0]).things[0][0], value: 1 });
-    const { card, word } = weighted(ideas, (x) => x.value ** 2, random);
+    // In a team of two, both want to be found. So the clue is clearer.
+    const { card, word } = weighted(ideas, (x) => x.value ** (view.race ? 6 : 2), random);
     return { action: { t: 'tell', card, clue: word } };
   }
   if (view.phase === 'hide' && !teller && view.given < view.each) {
     const [best] = view.hand.map((card) => ({ card, value: dreamText(eye(card), view.clue) + random() * 0.1 })).sort((a, b) => b.value - a.value);
     return { action: { t: 'hide', card: best.card } };
   }
-  if (view.phase === 'vote' && !teller && view.myVote === null) {
+  if (view.phase === 'vote' && (view.race || !teller) && view.myVote === null) {
     const [a, b] = view.table.map((c, i) => ({ i, mine: c.mine, value: dreamText(eye(c.card), view.clue) + random() * 0.02 }))
       .filter((c) => !c.mine).sort((x, y) => y.value - x.value);
     return {
