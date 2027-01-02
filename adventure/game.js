@@ -598,7 +598,7 @@ function canUsePower({ game, ready, hero }) {
 function numbersRow({ hero, power, chosen, clear }) {
   const bonus = hero === 'summoner' && bonusDie(chosen);
   const both = hero === 'sorcerer' && chosen.length === 2;
-  if (!power || (!bonus && !both)) return false;
+  if (!power || (!bonus && !both)) return html``;
   const make = (value) => (bonus ? { t: 'power', die: bonus.id, value } : { t: 'power', die: chosen[0].id, other: chosen[1].id, value });
   return html`<div class="row center ad-numbers">${ONE_TO_6.map((v) => numberButton(clear, make, v))}</div>`;
 }

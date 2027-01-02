@@ -392,8 +392,8 @@ const JOBS = {
 function cutTurned({ view, me, rule, closed }, odds, ideas) {
   const flip = rule === 'flip' && view.captain === me && closed.find((w) => w.flip);
   if (!flip) return null;
-  const [value, p] = Object.entries(odds.get(flip.id) ?? {}).sort((a, b) => b[1] - a[1])[0] ?? [];
-  if (value === 'red' || (ideas.length && !(p > 1 - EPS))) return null;
+  const [value, p = 0] = Object.entries(odds.get(flip.id) ?? {}).sort((a, b) => b[1] - a[1])[0] ?? [];
+  if (value === 'red' || (ideas.length && p <= 1 - EPS)) return null;
   const v = value === 'yellow' ? value : Number(value);
   const same = usable(view, me).filter((w) => w.value === v).length;
   const all = v === 'yellow' ? view.markers.yellow.count : 4;

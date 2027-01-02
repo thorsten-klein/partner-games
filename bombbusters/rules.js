@@ -50,7 +50,8 @@ function drawMarkers(kind, [count, shown = count], blue, random) {
   const extra = kind === 'yellow' ? 0.1 : 0.5;
   const sizes = shuffle(Array.from({ length: Math.min(blue, TOP_SIZE) }, (_, i) => i + 1), random).slice(0, shown).map((n) => n + extra);
   const inside = sizes.slice(0, count).map((size) => ({ kind, value: kind, size }));
-  return { inside, marker: { sizes: sizes.sort((a, b) => a - b), count } };
+  sizes.sort((a, b) => a - b);
+  return { inside, marker: { sizes, count } };
 }
 
 // In two missions these wires go to fixed players. Returns their stands, or null.

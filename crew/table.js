@@ -47,7 +47,7 @@ const wonText = ({ name, lastTrick }) => `${name(lastTrick.winner)} won this tri
 function trickText(seat, text) {
   const { trick, lastTrick, look } = seat;
   if (trick.length) return html`<b class="follow ${suitOf(trick[0].card)}">${look.signs[suitOf(trick[0].card)]}</b> ${text}`;
-  return lastTrick ? wonText(seat) : 'First trick';
+  return html`${lastTrick ? wonText(seat) : 'First trick'}`;
 }
 
 // The cards on the table. The last trick can be seen again.

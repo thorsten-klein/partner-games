@@ -596,7 +596,8 @@ function whyNotDice(state, ids, dice) {
   if (!dice.length || dice.some((d) => !d) || new Set(ids).size !== ids.length) return 'Pick a die first.';
   const count = new Set(dice.map((d) => d.value)).size;
   const warrior = state.heroes[turnOf(state)] === 'warrior' && !state.used;
-  return count > (warrior ? 2 : 1) ? 'Pick dice of one number only.' : null;
+  const most = warrior ? 2 : 1;
+  return count > most ? 'Pick dice of one number only.' : null;
 }
 
 // The frost runner takes a die from the ice cave along.

@@ -370,7 +370,7 @@ const traineeHtml = (seat) => html`<section class="gauge"><h3>${titled('Trainee'
 const leakHtml = ({ game }) => html`<section class="gauge"><h3>${titled('Leak', fuelText(game))}</h3><small>Leak: play equal engine dice.</small></section>`;
 
 function skillsHtml({ game, choosing }) {
-  if (!game.skills.length) return false;
+  if (!game.skills.length) return html``;
   return html`<section class="gauge skills"><h3>${choosing ? pickTitle(game) : 'Skills'}</h3>
     ${(choosing ? SKILLS : game.skills).map((id) => skillButton(game, id, choosing))}</section>`;
 }

@@ -469,13 +469,13 @@ function limitText({ me, game, rule }, id) {
   return id === me && rule === 'secret' && game.weak !== me ? 'You are not the weak link.' : LIMIT_TEXT[game.limit[id]];
 }
 
-const CAPTAIN_RULES = ['rookie', 'careless', 'liar', 'flip', 'prank']; // here the captain is special
+const CAPTAIN_RULES = new Set(['rookie', 'careless', 'liar', 'flip', 'prank']); // here the captain is special
 
 // The stands of one player.
 function seatHtml(id, seat) {
   const { me, players, game, rule, phase, turn, stands } = seat;
   return html`<div class="seat ${turn === id && phase === 'play' ? 'turn' : ''}">
-    <header>${id === me ? 'Your wires' : who(players, id)}${id === game.captain && CAPTAIN_RULES.includes(rule) && html`<small class="job">Captain</small>`}
+    <header>${id === me ? 'Your wires' : who(players, id)}${id === game.captain && CAPTAIN_RULES.has(rule) && html`<small class="job">Captain</small>`}
       ${game.limit[id] && html`<small class="job">${limitText(seat, id)}</small>`}
       <small>${game.detector.includes(id) && phase === 'play' ? 'Detector ready' : ''}</small></header>
     ${phase !== 'over' && html`<p class="low-high" aria-hidden="true"><span>low</span><i></i><span>high</span></p>`}
@@ -483,14 +483,14 @@ function seatHtml(id, seat) {
 }
 
 const gearArt = (id) => `./bombbusters/art/gear-${String(id).padStart(2, '0')}.webp`;
-const DIRECT = [6, 9, 13]; // equipment that needs no choice
+const DIRECT = new Set([6, 9, 13]); // equipment that needs no choice
 
 function canUseGear({ me, game, playing, phase, mine }, g) {
   if (!g.open || g.used || !playing || phase !== 'play' || !mayUseGear(game, me, g.id)) return false;
   return (mine || !OWN_TURN.includes(g.id)) && !(g.id === 6 && game.lives >= game.maxLives);
 }
 
-const useButton = ({ start }, g) => (DIRECT.includes(g.id) ? button({ t: 'gear', id: g.id }, 'Use it') : html`<button class="primary" data-put="${start(gearKey(g))}">Use it</button>`);
+const useButton = ({ start }, g) => (DIRECT.has(g.id) ? button({ t: 'gear', id: g.id }, 'Use it') : html`<button class="primary" data-put="${start(gearKey(g))}">Use it</button>`);
 
 // The equipment that the player reads, or nothing.
 function readBox(seat) {
@@ -525,11 +525,11 @@ const STRIPS = {
   secret: secretRow,
   guess: ({ me, game, playing }) => playing && html`<p class="hint center">Your number cards: ${game.held[me].map((n) => card(n))}</p>`,
 };
-const NEEDS_CARDS = ['order', 'arrow', 'boxes', 'bat', 'cards', 'four', 'noble'];
+const NEEDS_CARDS = new Set(['order', 'arrow', 'boxes', 'bat', 'cards', 'four', 'noble']);
 
 function strip(seat) {
   const { rule, game, phase } = seat;
-  if (phase === 'over' || (NEEDS_CARDS.includes(rule) && !game.cards.length)) return false;
+  if (phase === 'over' || (NEEDS_CARDS.has(rule) && !game.cards.length)) return false;
   return STRIPS[rule]?.(seat);
 }
 
