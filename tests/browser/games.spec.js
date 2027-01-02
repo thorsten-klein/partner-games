@@ -211,7 +211,11 @@ for (const [width, height] of [[1920, 950], [1366, 650], [820, 1180], [844, 390]
     await host.setViewportSize({ width, height });
     await host.click('#add-bot');
     await table.start(host, 'bandido');
-    for (let i = 0; i < 60 && await host.locator('.bd-card').count() < 6; i++) {
+    // Some games are over after a few cards. Then the next one starts. At the end it is the own turn, so nothing moves.
+    const ready = async () => await host.locator('.bd-card').count() >= 6 && await host.locator('.bd-hand:enabled').count() > 0;
+    for (let i = 0; i < 150 && !await ready(); i++) {
+      const again = host.locator('#after button', { hasText: /Play again|Now with/ });
+      if (await again.isVisible()) { await again.click(); await inGame(host); }
       const did = await host.evaluate(step, 'bandido');
       if (did) await host.locator('[data-tap]').first().click({ timeout: 1500 }).catch(() => {});
       await host.waitForTimeout(100);
