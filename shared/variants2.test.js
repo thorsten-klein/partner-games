@@ -5,7 +5,7 @@ import { IDS, mean, nextRound, run, share } from './bots-helper.js';
 
 test('The Gang with challenges', async (t) => {
   await run(t, 'gang', {
-    counts: [3, 5], games: 8, human: nextRound, create: (r, players, random) => r.newGame({ players, challenges: true, random }),
+    counts: [2, 3, 5], games: 8, human: nextRound, create: (r, players, random) => r.newGame({ players, challenges: true, random }),
     note: (list) => `${share(list, (s) => s.vaults === 3)} won`,
   });
 });

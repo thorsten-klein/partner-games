@@ -14,7 +14,7 @@ export const GAMES = [
   game('justone', 'Just One', 'Write a clue that nobody else writes.', 3, 7),
   game('crew', 'The Crew', 'Win the right tricks in space, with little radio.', 2, 5),
   game('deepsea', 'The Crew: Mission Deep Sea', 'Dive to a sunken city. 96 different tasks, and a sonar.', 2, 5),
-  game('gang', 'The Gang', 'Rank your poker hands together. Crack three vaults.', 3, 6),
+  game('gang', 'The Gang', 'Rank your poker hands together. Crack three vaults.', 2, 6),
   game('thegame', 'The Game', 'Four piles, 98 cards. Get rid of them all.', 2, 5),
   game('tippitoppi', 'Tippi Toppi', 'Match colors and numbers to solve all tasks.', 2, 4),
   game('ultraviolet', 'Ultraviolet', 'Draw silly sentences without seeing your lines.', 2, 6),

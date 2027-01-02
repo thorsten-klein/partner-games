@@ -1,9 +1,11 @@
 // The Gang: poker together. Take chips to show who has the best hand.
+// Two players also have a secret hand. One of its cards is open, and both can move its chip.
 import { shuffle } from '../shared/random.js';
 
 export const SUITS = ['spade', 'heart', 'club', 'diamond'];
 export const ROUNDS = 4; // cards on the table: 0, 3, 4, 5
 const GOAL = 3;
+export const SECRET = 'secret'; // the id of the secret hand
 // After the first open vault each round has one of these.
 export const CHALLENGES = ['late', 'secret', 'hold', 'short'];
 
@@ -15,6 +17,9 @@ export function newGame({ players, maxAlarms = GOAL, challenges = false, random 
   return state;
 }
 
+// All hands: of the players, and the secret one.
+export const seatsOf = ({ players }) => (players.length === 2 ? [...players, SECRET] : players);
+
 function newHeist(state, random) {
   const deck = shuffle(DECK, random);
   const next = CHALLENGES.filter((c) => c !== state.challenge);
@@ -23,7 +28,7 @@ function newHeist(state, random) {
     heist: state.heist + 1,
     phase: 'chips',
     round: state.challenge === 'late' ? 1 : 0,
-    hands: Object.fromEntries(state.players.map((id) => [id, deck.splice(0, 2)])),
+    hands: Object.fromEntries(seatsOf(state).map((id) => [id, deck.splice(0, 2)])),
     river: deck.splice(0, 5),
     chips: {}, // player -> number, 1 is the weakest hand
     history: state.challenge === 'late' ? [{}] : [], // chips of the earlier rounds
@@ -85,7 +90,7 @@ export const handName = (hand) => NAMES[hand[0]];
 // ---- Actions ----
 
 function reveal(state) {
-  const order = state.players
+  const order = seatsOf(state)
     .map((player) => ({ player, chip: state.chips[player], hand: bestHand([...state.hands[player], ...state.river]) }))
     .sort((a, b) => a.chip - b.chip)
     .map((entry, i, all) => ({
@@ -114,19 +119,22 @@ function nextRound(state) {
 
 // All moves. They return what is wrong, or null.
 const ACTIONS = {
-  take(state, player, { chip }) {
+  // With `secret`, the chip is for the secret hand.
+  take(state, player, { chip, secret }) {
+    const seats = seatsOf(state);
+    const seat = secret && seats.includes(SECRET) ? SECRET : player;
     if (state.phase !== 'chips') return 'Not now.';
-    if (!Number.isInteger(chip) || chip < 1 || chip > state.players.length) return 'Pick a chip.';
-    const owner = state.players.find((id) => state.chips[id] === chip);
-    if (owner && owner !== player && state.challenge === 'hold') return 'This time you cannot take chips from others.';
+    if (!Number.isInteger(chip) || chip < 1 || chip > seats.length) return 'Pick a chip.';
+    const owner = seats.find((id) => state.chips[id] === chip);
+    if (owner && ![player, SECRET].includes(owner) && state.challenge === 'hold') return 'This time you cannot take chips from others.';
     if (owner) delete state.chips[owner];
-    if (owner !== player) state.chips[player] = chip; // a tap on your own chip gives it back
+    if (owner !== seat) state.chips[seat] = chip; // a tap on your own chip gives it back
     state.ready = [];
     return null;
   },
   ready(state, player) {
     if (state.phase !== 'chips') return 'Not now.';
-    if (state.players.some((id) => !state.chips[id])) return 'First all players need a chip.';
+    if (seatsOf(state).some((id) => !state.chips[id])) return 'First all players need a chip.';
     if (!state.ready.includes(player)) state.ready.push(player);
     if (state.ready.length === state.players.length) nextRound(state);
     return null;
@@ -148,11 +156,16 @@ export function viewFor(state, player) {
   const { hands, river, ...open } = state;
   const all = state.phase !== 'chips';
   const table = tableCards(state);
+  const seen = (id) => {
+    if (all || id === player) return hands[id];
+    return id === SECRET ? [hands[id][0], null] : null;
+  };
   return {
     ...open,
+    seats: seatsOf(state),
     history: state.challenge === 'secret' && !all ? [] : state.history,
     table: state.phase === 'chips' ? table : river,
-    hands: Object.fromEntries(state.players.map((id) => [id, all || id === player ? hands[id] : null])),
+    hands: Object.fromEntries(seatsOf(state).map((id) => [id, seen(id)])),
     mine: hands[player] ? handName(bestHand([...hands[player], ...table])) : null,
   };
 }

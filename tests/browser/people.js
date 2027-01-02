@@ -126,7 +126,11 @@ export function step(id) {
     deepsea() { return games.crew(); },
     gang() {
       if (main.length) return tap(main[0], 'done');
-      return document.querySelector('.mine .chip-button') ? null : tap(any(open('.pool .chip-button')), 'chip');
+      if (!document.querySelector('.mine .chip-button')) return tap(any(open('.pool .chip-button')), 'chip');
+      // Two players also give a chip to the secret hand: the one that is left.
+      const secret = document.querySelector('.secret-hand');
+      const left = document.querySelector('.pool .chip-button')?.textContent;
+      return secret && !secret.querySelector('.has') ? tap(open('.secret-hand .chip-button').find((button) => button.textContent === left), 'chip') : null;
     },
     thegame() {
       if (!open('.my-turn').length) return null;

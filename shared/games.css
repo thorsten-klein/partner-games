@@ -770,6 +770,8 @@ body:has(#game:not([hidden])) #chat-bubble p { -webkit-line-clamp: 2; font-size:
 .trick .mini { align-self: center; }
 .could, .clue-by { margin: .3rem 0; } .clue-by { margin-block: 0 .2rem; line-height: 1.25; }
 .sheet > h3:first-child { margin-top: 0; }
+.gang-seats:has(.secret-hand) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); }
+.secret-hand .row { gap: .4rem; flex-wrap: wrap; } .secret-hand .give { display: flex; flex-wrap: wrap; gap: .3rem; margin-left: auto; } .secret-hand .chip-button:not(.has) { opacity: .45; } .secret-hand .hint { margin: .3rem 0 0; }
 .gang-seats .who { font-size: .9rem; white-space: nowrap; }
 /* The buttons stay between the clover and the cards, so they cover nothing. */
 :has(> .tray-buttons) { display: flex; flex-direction: column; gap: .6rem; } .tray-buttons { order: -1; }

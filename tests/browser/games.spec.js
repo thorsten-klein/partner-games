@@ -72,6 +72,7 @@ const MISSIONS = [
   ['dixit', {}], // with three players, as two play against the ghost rabbit
   ...range(process.env.BOMBS, [18, 20, 31, 35]).map((mission) => ['bombbusters', { mission }]),
   ...range(process.env.FLIGHTS, [18, 22, 23]).map((airport) => ['skyteam', { airport }]),
+  ['gang', {}], // with three players, as two also have a secret hand
 ];
 for (const [id, options] of MISSIONS) {
   test(`${id} ${JSON.stringify(options)}`, async ({ table }) => {
@@ -210,7 +211,11 @@ for (const [width, height] of [[1920, 950], [1366, 650], [820, 1180], [844, 390]
     await host.setViewportSize({ width, height });
     await host.click('#add-bot');
     await table.start(host, 'bandido');
-    for (let i = 0; i < 60 && await host.locator('.bd-card').count() < 6; i++) {
+    // Some games are over after a few cards. Then the next one starts. At the end it is the own turn, so nothing moves.
+    const ready = async () => await host.locator('.bd-card').count() >= 6 && await host.locator('.bd-hand:enabled').count() > 0;
+    for (let i = 0; i < 150 && !await ready(); i++) {
+      const again = host.locator('#after button', { hasText: /Play again|Now with/ });
+      if (await again.isVisible()) { await again.click(); await inGame(host); }
       const did = await host.evaluate(step, 'bandido');
       if (did) await host.locator('[data-tap]').first().click({ timeout: 1500 }).catch(() => {});
       await host.waitForTimeout(100);
@@ -1392,6 +1397,29 @@ test('a half picture is hidden, and a text and a bar show that it loads', async 
   await expect(host.locator('img.loading')).toHaveCount(0);
   const pictures = host.locator('#table img.own-picture');
   expect(await pictures.evaluateAll((all) => all.every((img) => img.naturalWidth > 0 && getComputedStyle(img).objectPosition === '50% 50%'))).toBe(true);
+});
+
+test('The Gang with two players: both give chips to the secret hand', async ({ table }, info) => {
+  const host = await table.host('Thea');
+  const guest = await table.join(host, 'Ben');
+  await table.start(host, 'gang');
+  await inGame(guest);
+  const secret = (page) => page.locator('#table .secret-hand');
+  await expect(secret(host).locator('.card')).toHaveCount(2);
+  await expect(secret(host).locator('.card.back')).toHaveCount(1);
+  await host.locator('#table .pool .chip-button').last().click();
+  await guest.locator('#table .pool .chip-button').first().click();
+  await secret(host).locator('.chip-button').nth(1).click();
+  await expect(secret(guest).locator('.has')).toHaveText('2');
+  await host.screenshot({ path: `.local/farm/secret-${info.project.name}.png`, fullPage: true });
+  await expect(host.locator('#table .own .primary')).toBeEnabled();
+  await secret(guest).locator('.has').click(); // a second tap takes it back
+  await expect(secret(host).locator('.has')).toHaveCount(0);
+  await expect(host.locator('#table .own .primary')).toBeDisabled();
+  await secret(host).locator('.chip-button').nth(1).click();
+  for (const page of [host, guest]) await page.locator('#table .own .primary').click();
+  await expect(secret(host).locator('.past')).toHaveText('2');
+  expect(await host.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
 test('a green check mark shows the missions that are done', async ({ table }, info) => {
