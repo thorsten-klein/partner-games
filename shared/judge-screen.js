@@ -1,5 +1,6 @@
 // The screen for games with one judge: Dark Cards.
 import { ranking } from './extras.js';
+import { RANDOM, goalOf } from './judge.js';
 import { html, json, mountScreen, nameOf, plain, stat, steps, who } from './screen.js';
 
 export const judgeRules = (what) => `
@@ -9,16 +10,20 @@ export const judgeRules = (what) => `
     <li>The cards are mixed and shown. The judge reads them out loud and picks the best.</li>
     <li>Its owner gets a point. Then the next player is the judge.</li>
   </ol>
-  <p>Once per game you can swap your whole hand. The first with enough points wins.</p>`;
+  <p>Once per game you can swap your whole hand. The first with enough points wins.</p>
+  <p><b>With two players</b> there is a third one: Mr. Random. He adds 3 answers from the deck. Is one of them the best? Then he gets the point. He plays in each round, so he needs twice as many points to win.</p>`;
+
+const MR_RANDOM = { id: RANDOM, name: 'Mr. Random' };
+const nameFor = (players, id) => (id === RANDOM ? MR_RANDOM.name : nameOf(players, id));
 
 // The best card of each round.
 export const judgeStory = (game) => game.phase === 'show' && { id: game.round, prompt: game.prompt, by: game.entries[game.winner].by, cards: game.entries[game.winner].cards };
-export const judgeTell = (drawPrompt) => ({ prompt, by, cards }, players) => html`${drawPrompt(prompt, cards)}<small class="good">${nameOf(players, by)} +1</small>`;
+export const judgeTell = (drawPrompt) => ({ prompt, by, cards }, players) => html`${drawPrompt(prompt, cards)}<small class="${by === RANDOM ? 'bad' : 'good'}">${nameFor(players, by)} +1</small>`;
 
 // Extra help: who leads.
 export const judgeExtras = [{
   name: 'points', label: 'Show points so far', button: 'Points so far',
-  draw: ({ players, game }) => ranking(game.points, players, game.goal),
+  draw: ({ players, game }) => ranking(game.points, [...players, MR_RANDOM], game.goal, { [RANDOM]: goalOf(game, RANDOM) }),
 }];
 
 export const judgeOptions = [
@@ -51,7 +56,7 @@ function playLabel(picks, need) {
 }
 
 function writePanel(judge, game, me, sent, picks, toggled, need) {
-  if (judge) return html`<div class="sheet center"><p class="result">You are the judge</p><p>The others pick their cards.</p></div>`;
+  if (judge) return html`<div class="sheet center"><p class="result">You are the judge</p><p>${RANDOM in game.points ? 'The other player picks. Mr. Random adds 3 answers.' : 'The others pick their cards.'}</p></div>`;
   if (!game.hand || !game.players.includes(me)) return html`<p class="center">You can join the next game.</p>`;
   if (sent) return html`<div class="sheet center"><p>You played:</p>${sent.map((c) => playedCard(c))}<p>Wait for the others.</p></div>`;
   return html`<div class="answers">${game.hand.map((card) => handAnswer(picks, card, toggled, need))}</div>
@@ -61,7 +66,7 @@ function writePanel(judge, game, me, sent, picks, toggled, need) {
 }
 
 function roundText(show, players, game, judge, judgeName) {
-  if (show) return `${nameOf(players, game.entries[game.winner].by)} gets the point!`;
+  if (show) return `${nameFor(players, game.entries[game.winner].by)} gets the point!`;
   if (judge) return 'Read them out loud. Then tap the best one.';
   return `${judgeName} picks the best one.`;
 }
@@ -76,12 +81,14 @@ function judgeTag() {
   return html`<small class="job">:scales: Judge</small>`;
 }
 
+const partOf = (n, all) => `${n} of ${all}`;
+
 function playerStat(players, id, game, phase) {
-  return html`<span class="stat">${who(players, id)} <b>${game.points[id]}</b>${id === game.judge && phase !== 'over' ? judgeTag() : ''}</span>`;
+  return html`<span class="stat">${id === RANDOM ? MR_RANDOM.name : who(players, id)} <b>${id === RANDOM ? partOf(game.points[id], goalOf(game, id)) : game.points[id]}</b>${id === game.judge && phase !== 'over' ? judgeTag() : ''}</span>`;
 }
 
 function entryName(players, entry) {
-  return html`<small>${nameOf(players, entry.by)}</small>`;
+  return html`<small>${nameFor(players, entry.by)}</small>`;
 }
 
 function nextDock() {
@@ -94,14 +101,15 @@ export function mountJudge(root, { send, drawPrompt }) {
     const { phase, prompt } = game;
     const judge = me === game.judge;
     const judgeName = nameOf(players, game.judge);
+    const seats = [...game.players, ...(RANDOM in game.points ? [RANDOM] : [])];
     const picks = (local.picks ?? []).filter((c) => game.hand?.includes(c));
     const need = prompt.pick;
     const toggled = (card) => (picks.includes(card) ? picks.filter((c) => c !== card) : [...picks.slice(0, need - 1), card]);
-    const points = html`<div class="row center">${game.players.map((id) => playerStat(players, id, game, phase))}</div>`;
+    const points = html`<div class="row center">${seats.map((id) => playerStat(players, id, game, phase))}</div>`;
     if (phase === 'over') {
-      const best = Math.max(...Object.values(game.points));
-      const winners = game.players.filter((id) => game.points[id] === best);
-      return html`<div class="felt"><div class="sheet center"><p class="result">${winners.map((id) => nameOf(players, id)).join(' and ')} wins!</p><p>${best} points. What a sense of humor.</p></div>${points}</div>`;
+      const winners = seats.filter((id) => game.points[id] >= goalOf(game, id));
+      const best = game.points[winners[0]];
+      return html`<div class="felt"><div class="sheet center"><p class="result">${winners.map((id) => nameFor(players, id)).join(' and ')} wins!</p><p>${best} points. What a sense of humor.</p></div>${points}</div>`;
     }
     let body;
     if (phase === 'play') {

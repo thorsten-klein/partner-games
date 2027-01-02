@@ -61,6 +61,7 @@ for (const id of ['darkcards']) {
     globalThis.navigator ??= { language: 'en' };
     const game = await import(`../${id}/game.js`);
     const rules = await import('./judge.js');
+    const { CARDS } = await import(`../${id}/cards.js`);
     const { think } = await import(`../${id}/bot.js`);
     const { botsPlay } = await import('./testplay.js');
     const { seeded } = await import('./random.js');
@@ -71,6 +72,12 @@ for (const id of ['darkcards']) {
       const end = botsPlay({ rules, bot: { think }, ids, random, human: next('show'), isOver: game.isOver, state });
       assert.equal(Math.max(...Object.values(end.state.points)), 5);
       t.diagnostic(`${id} ${lang}: ${end.state.round} rounds`);
+      // Two players with Mr. Random. Computer players do not know what is funny, so he wins often.
+      const two = Array.from({ length: 40 }, (_, i) => botsPlay({ rules, bot: { think }, ids: IDS.slice(0, 2), random: seeded(i), human: next('show'), isOver: game.isOver,
+        state: rules.newGame({ ...CARDS[lang], players: IDS.slice(0, 2), random: seeded(i) }) }).state);
+      const lost = two.filter((s) => s.points.random === 10).length;
+      t.diagnostic(`${id} ${lang}, 2 players: Mr. Random wins ${lost} of 40 games, ${mean(two, (s) => s.points.random)} points`);
+      assert.ok(lost > 2 && lost < 38);
     }
   });
 }

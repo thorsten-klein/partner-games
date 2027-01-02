@@ -1,27 +1,39 @@
 // One player judges, the others hand in cards, the best one wins a point.
 // Dark Cards uses this.
+// Two players have a third one: Mr. Random. His answers come from the deck.
 import { shuffle } from './random.js';
 
 export const HAND = 7;
+export const RANDOM = 'random'; // the id of Mr. Random
+const RANDOM_ANSWERS = 3;
+// He plays in each round, and the players only in every second one. So he needs twice as many points.
+export const goalOf = (game, id) => (id === RANDOM ? 2 : 1) * game.goal;
 
 export function newGame({ players, prompts, answers, goal = 5, size = HAND, random = Math.random }) {
   const state = {
     players: [...players], goal, size, judge: players[0], round: 0,
     prompts: shuffle(prompts, random), deck: shuffle(answers, random), trash: [],
     hands: Object.fromEntries(players.map((id) => [id, []])),
-    points: Object.fromEntries(players.map((id) => [id, 0])),
+    points: Object.fromEntries([...players, ...(players.length === 2 ? [RANDOM] : [])].map((id) => [id, 0])),
     swapped: [],
   };
   newRound(state, random);
   return state;
 }
 
-function deal(state, id, random) {
-  while (state.hands[id].length < state.size) {
+// Takes up to `n` cards from the deck. An empty deck gets the old cards again.
+function draw(state, n, random) {
+  const cards = [];
+  while (cards.length < n) {
     if (!state.deck.length) state.deck = shuffle(state.trash.splice(0), random);
-    if (!state.deck.length) return;
-    state.hands[id].push(state.deck.pop());
+    if (!state.deck.length) break;
+    cards.push(state.deck.pop());
   }
+  return cards;
+}
+
+function deal(state, id, random) {
+  state.hands[id].push(...draw(state, state.size - state.hands[id].length, random));
 }
 
 function newRound(state, random) {
@@ -38,6 +50,9 @@ function newRound(state, random) {
 
 const checkEntries = (state, random) => {
   if (state.entries.length < state.players.length - 1) return;
+  if (RANDOM in state.points) {
+    for (let i = 0; i < RANDOM_ANSWERS; i++) state.entries.push({ by: RANDOM, cards: draw(state, state.prompt.pick, random) });
+  }
   state.entries = shuffle(state.entries, random); // so nobody knows who it was
   state.phase = 'judge';
 };
@@ -85,7 +100,7 @@ const ACTIONS = {
   next(state, action, { random }) {
     if (state.phase !== 'show') return 'Not now.';
     state.trash.push(...state.entries.flatMap((e) => e.cards));
-    if (Object.values(state.points).some((n) => n >= state.goal)) {
+    if (Object.entries(state.points).some(([id, n]) => n >= goalOf(state, id))) {
       state.phase = 'over';
       return null;
     }
@@ -129,8 +144,10 @@ function leave(state, player, random) {
   } else if (state.judge === player) state.judge = state.players[(i || state.players.length) - 1];
   delete state.points[player];
 }
-// The game can go on without this player.
+// Can the game go on without this player? It needs three, as two play with Mr. Random.
 export function removePlayer(state, player, players, random = Math.random) {
-  if (state.players.includes(player)) leave(state, player, random);
+  if (!state.players.includes(player)) return true;
+  if (state.players.length <= 3) return false;
+  leave(state, player, random);
   return true;
 }

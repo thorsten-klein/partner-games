@@ -41,9 +41,9 @@ function scoreRow(players, id, n, goal) {
   return html`<li>${who(players, id)}<b>${n}</b>${goal && goalNote(n, goal)}</li>`;
 }
 
-// Points of all players, best first.
-export const ranking = (points, players, goal) => html`<ol class="x-rank">${Object.entries(points).sort((a, b) => b[1] - a[1]).map(([id, n]) =>
-  scoreRow(players, id, n, goal))}</ol>`;
+// Points of all players, best first. `goals` has the goal of somebody who needs more or less than the others.
+export const ranking = (points, players, goal, goals = {}) => html`<ol class="x-rank">${Object.entries(points).sort((a, b) => b[1] - a[1]).map(([id, n]) =>
+  scoreRow(players, id, n, goals[id] ?? goal))}</ol>`;
 
 const time = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
 
