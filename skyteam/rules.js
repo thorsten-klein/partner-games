@@ -144,23 +144,28 @@ function crash(state, reason) {
   state.reason = reason;
 }
 
+// Flaps and brakes go in order. Does this field have to wait for the one before?
+export function isLater(state, { id, group }) {
+  const n = Number(id.at(-1));
+  return ['flaps', 'brakes', 'ice'].includes(group) && n > 1 && !state.switches[`${id.slice(0, -1)}${n - 1}`];
+}
+
+// The special rules of some fields.
+const FITS = {
+  fuel: (state) => has(state, 'fuel'),
+  coffee: (state, s, value, extra) => extra !== 'token',
+  brakes: (state) => !has(state, 'ice'),
+  ice: (state, { id }) => has(state, 'ice') && !state.switches[id],
+  trainee: ({ tokens }, { role }, value, extra) => !extra && tokens.length > 0 && value !== (role === 'pilot' ? tokens[0] : tokens.at(-1)),
+};
+
 // `extra` is 'token' for a token of the trainee and 'bonus' for the extra die.
 export function canPlace(state, role, id, value, extra = null) {
   const s = slotOf(id);
-  if (!s || state.placed[id] || (s.role && s.role !== role && extra !== 'bonus') || !s.values.includes(value)) return false;
-  const { group } = s;
-  if (group === 'fuel' && !has(state, 'fuel')) return false;
-  if (group === 'coffee' && extra === 'token') return false;
-  if (group === 'brakes' && has(state, 'ice')) return false;
-  if (group === 'ice' && (!has(state, 'ice') || state.switches[id])) return false;
-  if (group === 'trainee') {
-    if (extra || !state.tokens.length) return false;
-    return value !== (s.role === 'pilot' ? state.tokens[0] : state.tokens.at(-1));
-  }
-  // Flaps and brakes go in order.
-  const n = Number(id.at(-1));
-  if (['flaps', 'brakes', 'ice'].includes(group) && n > 1 && !state.switches[`${id.slice(0, -1)}${n - 1}`]) return false;
-  return true;
+  if (!s || state.placed[id] || !s.values.includes(value)) return false;
+  if (s.role && s.role !== role && extra !== 'bonus') return false;
+  if (FITS[s.group] && !FITS[s.group](state, s, value, extra)) return false;
+  return !isLater(state, s);
 }
 
 function stepsFor(state) {
@@ -169,56 +174,78 @@ function stepsFor(state) {
   return 2;
 }
 
-function apply(state, s, value, random) {
-  state.news = [];
-  const both = (name) => {
-    const [p, c] = [state.placed[`${name}-p`], state.placed[`${name}-c`]];
-    return p && c ? [p.value, c.value] : null;
-  };
-  if (s.group === 'axis' && both('axis')) {
-    const [p, c] = both('axis');
-    state.axis += p - c;
-    if (Math.abs(state.axis) >= 3) return crash(state, 'spin');
-    if (state.wind !== null) state.wind = (state.wind + state.axis + 20) % 20;
-    if (p === c && skill(state, 'level')) state.coffee = Math.min(MAX_COFFEE, state.coffee + 1);
+// Both dice of the axis or the engines, or null.
+function bothOf({ placed }, name) {
+  const [p, c] = [placed[`${name}-p`], placed[`${name}-c`]];
+  return p && c ? [p.value, c.value] : null;
+}
+
+function addCoffee(state) { state.coffee = Math.min(MAX_COFFEE, state.coffee + 1); }
+
+// The plane flies on, space by space.
+function fly(state, steps) {
+  for (let i = 0; i < steps; i++) {
+    if (state.planes[state.position]) return crash(state, 'collision');
+    if (state.position === state.planes.length - 1) return crash(state, 'overshoot');
+    if (state.turns[state.position]?.includes(state.axis) === false) return crash(state, 'turn');
+    state.position += 1;
   }
-  if (s.group === 'engine' && both('engine')) {
-    const [p, c] = both('engine');
+}
+
+// Equal engine dice bring a new roll, but not more than there are.
+function addReroll(state) {
+  const rounds = rerollRounds(state);
+  const coming = rounds.filter((r) => r > state.round).length;
+  if (state.rerolls + coming < rounds.length + state.extraRolls) state.rerolls += 1;
+}
+
+const setSwitch = (state, s) => { state.switches[s.id] = true; };
+
+// What a die does, for each group of fields.
+const WORKS = {
+  axis(state) {
+    const both = bothOf(state, 'axis');
+    if (!both) return;
+    const [p, c] = both;
+    state.axis += p - c;
+    if (Math.abs(state.axis) >= 3) { crash(state, 'spin'); return; }
+    if (state.wind !== null) state.wind = (state.wind + state.axis + 20) % 20;
+    if (p === c && skill(state, 'level')) addCoffee(state);
+  },
+  engine(state) {
+    const both = bothOf(state, 'engine');
+    if (!both) return;
+    const [p, c] = both;
     state.speed = p + c + windOf(state);
-    if (p === c && skill(state, 'power')) {
-      const coming = rerollRounds(state).filter((r) => r > state.round).length;
-      if (state.rerolls + coming < rerollRounds(state).length + state.extraRolls) state.rerolls += 1;
-    }
-    if (has(state, 'leak')) {
-      state.fuel -= Math.abs(p - c) + 1;
-      if (state.fuel < 0) return crash(state, 'fuel');
-    }
+    if (p === c && skill(state, 'power')) addReroll(state);
+    if (has(state, 'leak')) state.fuel -= Math.abs(p - c) + 1;
+    if (has(state, 'leak') && state.fuel < 0) { crash(state, 'fuel'); return; }
     if (state.round === ROUNDS) return; // the last round is about the brakes
     const steps = stepsFor(state);
     state.news = [`moved-${steps}`];
-    for (let i = 0; i < steps; i++) {
-      if (state.planes[state.position]) return crash(state, 'collision');
-      if (state.position === state.planes.length - 1) return crash(state, 'overshoot');
-      if (state.turns[state.position]?.includes(state.axis) === false) return crash(state, 'turn');
-      state.position += 1;
-    }
-  }
-  if (s.group === 'radio') {
+    fly(state, steps);
+  },
+  radio(state, s, value) {
     const target = state.position + value - 1;
     const hit = state.planes[target] > 0;
     if (hit) state.planes[target] -= 1;
     state.news = [hit ? 'radio-hit' : 'radio-miss'];
-  }
-  if (['gear', 'flaps', 'brakes'].includes(s.group)) state.switches[s.id] = true;
-  if (s.group === 'ice') {
-    const n = s.id.at(-1);
-    if (state.placed[`ice-p${n}`] && state.placed[`ice-c${n}`]) {
-      state.switches[`ice-p${n}`] = true;
-      state.switches[`ice-c${n}`] = true;
-    }
-  }
-  if (s.group === 'fuel') state.fuel -= value;
-  if (s.group === 'coffee') state.coffee = Math.min(MAX_COFFEE, state.coffee + 1);
+  },
+  gear: setSwitch,
+  flaps: setSwitch,
+  brakes: setSwitch,
+  ice(state, { id }) {
+    const pair = ['p', 'c'].map((side) => `ice-${side}${id.at(-1)}`);
+    if (pair.every((x) => state.placed[x])) for (const x of pair) state.switches[x] = true;
+  },
+  fuel(state, s, value) { state.fuel -= value; },
+  coffee: addCoffee,
+};
+
+function apply(state, s, value, random) {
+  state.news = [];
+  WORKS[s.group]?.(state, s, value);
+  if (state.phase === 'over') return;
   const placed = (group) => SLOTS.some((x) => x.group === group && state.placed[x.id]);
   if (skill(state, 'extra') && !state.used.includes('extra') && placed('gear') && placed('flaps')) {
     state.used.push('extra');
@@ -301,11 +328,9 @@ function useSkill(state, role, action, random) {
   return null;
 }
 
-export function act(state, player, action, random = Math.random, now = Date.now()) {
-  const role = state.roles[player];
-  if (!role) return 'You can join the next game.';
-  if (state.phase === 'over') return 'The flight is over.';
-  if (action.t === 'ready') {
+// Moves before the dice are rolled.
+const TALK = {
+  ready(state, role, action, now) {
     if (state.phase !== 'talk') return 'Not now.';
     if (!state.ready.includes(role)) state.ready.push(role);
     if (state.ready.length === 2) {
@@ -313,71 +338,56 @@ export function act(state, player, action, random = Math.random, now = Date.now(
       if (has(state, 'clock')) state.ends = now + TIME;
     }
     return null;
-  }
-  if (action.t === 'choose') {
-    // Before the flight: take another skill. The oldest one goes away.
-    if (state.phase !== 'talk' || state.round !== 1 || !state.skills.length || !SKILLS.includes(action.id)) return 'Not now.';
-    if (!skill(state, action.id)) state.skills = [...state.skills.slice(1), action.id];
+  },
+  // Before the flight: take another skill. The oldest one goes away.
+  choose(state, role, { id }) {
+    if (state.phase !== 'talk' || state.round !== 1 || !state.skills.length || !SKILLS.includes(id)) return 'Not now.';
+    if (!skill(state, id)) state.skills = [...state.skills.slice(1), id];
     state.ready = [];
     return null;
-  }
-  if (state.phase !== 'dice') return action.t === 'time' ? null : 'First talk about your plan. Then roll.';
-  if (state.ends && now >= state.ends) {
-    // Dice that are left do not count.
-    state.news = [];
-    endRound(state, random);
-    return null;
-  }
-  if (action.t === 'time') return null;
-  const dice = state.dice[role];
+  },
+};
 
-  if (state.reroll) {
-    if (action.t !== 'pick' || state.reroll[role]) return 'Choose the dice for the new roll.';
-    const ids = Array.isArray(action.dice) ? action.dice : [];
-    if (ids.some((id) => !dice.some((d) => d.id === id && !d.used))) return 'Choose your own open dice.';
-    state.reroll[role] = ids;
-    if (ROLES.every((r) => state.reroll[r])) {
-      for (const r of ROLES) {
-        for (const id of state.reroll[r]) state.dice[r].find((d) => d.id === id).value = roll(random);
-      }
-      state.reroll = null;
-    }
-    return null;
+// Both pick dice for the new roll.
+function pickDice(state, role, { t, dice }, random) {
+  if (t !== 'pick' || state.reroll[role]) return 'Choose the dice for the new roll.';
+  const ids = Array.isArray(dice) ? dice : [];
+  if (!ids.every((id) => open(state, role).some((d) => d.id === id))) return 'Choose your own open dice.';
+  state.reroll[role] = ids;
+  if (!ROLES.every((r) => state.reroll[r])) return null;
+  for (const r of ROLES) {
+    for (const id of state.reroll[r]) state.dice[r].find((d) => d.id === id).value = roll(random);
   }
-  if (state.trade) {
-    const mine = dice.find((d) => d.id === action.die && !d.used);
-    if (action.t !== 'trade' || state.trade.role === role || !mine) return 'First swap the dice.';
-    const theirs = state.dice[state.trade.role].find((d) => d.id === state.trade.die);
-    [mine.value, theirs.value] = [theirs.value, mine.value];
-    state.trade = null;
-    return null;
-  }
-  if (state.held || state.bonus) {
-    // A token or an extra die. It may also be put away.
-    const extra = state.held ? 'token' : 'bonus';
-    if (action.t !== 'extra' || toAct(state) !== role) return extra === 'token' ? 'First place the token.' : 'First place the extra die.';
-    const { value } = state.held ?? { value: state.bonus };
-    if (action.slot) {
-      const error = put(state, role, action.slot, value, extra);
-      if (error) return error;
-    }
-    state.held = null;
-    if (extra === 'bonus') state.bonus = null;
-    if (action.slot) apply(state, slotOf(action.slot), value, random);
-    advance(state, random);
-    return null;
-  }
-  if (action.t === 'skill') return useSkill(state, role, action, random);
-  if (action.t === 'reroll') {
-    if (!state.rerolls) return 'No new roll left.';
-    state.rerolls -= 1;
-    state.reroll = {};
-    for (const r of ROLES) if (state.dice[r].every((d) => d.used)) state.reroll[r] = [];
-    return null;
-  }
-  if (action.t !== 'place') return 'Unknown action.';
+  state.reroll = null;
+  return null;
+}
+
+function swapDice(state, role, { t, die }) {
+  const mine = open(state, role).find((d) => d.id === die);
+  if (t !== 'trade' || state.trade.role === role || !mine) return 'First swap the dice.';
+  const theirs = state.dice[state.trade.role].find((d) => d.id === state.trade.die);
+  [mine.value, theirs.value] = [theirs.value, mine.value];
+  state.trade = null;
+  return null;
+}
+
+// A token or an extra die. It may also be put away.
+function placeExtra(state, role, { t, slot }, random) {
+  const extra = state.held ? 'token' : 'bonus';
+  if (t !== 'extra' || toAct(state) !== role) return extra === 'token' ? 'First place the token.' : 'First place the extra die.';
+  const { value } = state.held ?? { value: state.bonus };
+  const error = slot ? put(state, role, slot, value, extra) : null;
+  if (error) return error;
+  state.held = null;
+  if (extra === 'bonus') state.bonus = null;
+  if (slot) apply(state, slotOf(slot), value, random);
+  advance(state, random);
+  return null;
+}
+
+function placeDie(state, role, action, random) {
   if (state.turn !== role) return 'It is not your turn.';
-  const die = dice.find((d) => d.id === action.die && !d.used);
+  const die = open(state, role).find((d) => d.id === action.die);
   if (!die) return 'Pick one of your dice.';
   const change = Number(action.change ?? 0);
   const value = die.value + change;
@@ -393,6 +403,38 @@ export function act(state, player, action, random = Math.random, now = Date.now(
   } else apply(state, s, value, random);
   advance(state, random);
   return null;
+}
+
+const DICE = {
+  skill: useSkill,
+  reroll(state) {
+    if (!state.rerolls) return 'No new roll left.';
+    state.rerolls -= 1;
+    state.reroll = {};
+    for (const r of ROLES) if (state.dice[r].every((d) => d.used)) state.reroll[r] = [];
+    return null;
+  },
+  place: placeDie,
+};
+
+export function act(state, player, action, random = Math.random, now = Date.now()) {
+  const role = state.roles[player];
+  const { t } = action;
+  if (!role) return 'You can join the next game.';
+  if (state.phase === 'over') return 'The flight is over.';
+  if (Object.hasOwn(TALK, t)) return TALK[t](state, role, action, now);
+  if (state.phase !== 'dice') return t === 'time' ? null : 'First talk about your plan. Then roll.';
+  if (state.ends && now >= state.ends) {
+    // Dice that are left do not count.
+    state.news = [];
+    endRound(state, random);
+    return null;
+  }
+  if (t === 'time') return null;
+  if (state.reroll) return pickDice(state, role, action, random);
+  if (state.trade) return swapDice(state, role, action);
+  if (state.held || state.bonus) return placeExtra(state, role, action, random);
+  return Object.hasOwn(DICE, t) ? DICE[t](state, role, action, random) : 'Unknown action.';
 }
 
 export function viewFor(state, player, now = Date.now()) {

@@ -90,98 +90,122 @@ function stateOf(failed, done) {
   return 'open';
 }
 
+const yes = (done, failed) => stateOf(failed, done);
+const exactly = (n, { over, won, tricks }) => yes(over && won === n, won > n || won + tricks < n);
+// Several goals, each as [done, failed].
+const both = (list) => yes(list.every(([ok]) => ok), list.some(([, bad]) => bad));
+const allPlayed = (arg, { over, rest }) => over || arg.every((what) => rest(what) === 0);
+
+// The longest row of own tricks, and the row that runs now.
+function rows({ log, owner }) {
+  let run = 0;
+  let best = 0;
+  for (const t of log) { run = t.winner === owner ? run + 1 : 0; best = Math.max(best, run); }
+  return { run, best };
+}
+
+// The state of each kind of task.
+const STATUS = {
+  win(arg, { got, over, away }) {
+    const need = arg.reduce((n, what) => n + sizeOf(what), 0);
+    const have = got.filter((c) => isAny(c, arg)).length;
+    return yes(have === need, over ? have < need : away().some((c) => isAny(c, arg)));
+  },
+  none: (arg, c) => yes(allPlayed(arg, c), c.got.some((card) => isAny(card, arg))),
+  lead: (arg, c) => yes(allPlayed(arg, c), c.log.some((t) => t.lead === c.owner && isAny(t.cards[0], arg))),
+  with([by, other], { mine, over, rest }) {
+    const hit = (t) => numberOf(t.card) === by && (!other || t.cards.some((c) => c !== t.card && numberOf(c) === other));
+    return yes(mine.some(hit), over || rest(by) === 0);
+  },
+  bysub(arg, { log, owner, over }) {
+    const hit = log.find((t) => t.cards.includes(arg));
+    const fine = hit?.winner === owner && suitOf(hit.card) === 'rocket';
+    return yes(fine, hit ? !fine : over);
+  },
+  final(arg, { log, owner, over }) {
+    const i = log.findIndex((t) => t.cards.includes(arg));
+    const fine = over && i === log.length - 1 && log[i]?.winner === owner;
+    return yes(fine, (over || i >= 0) && !fine);
+  },
+  captain(arg, { won, wonBy, captain, tricks, over }) {
+    const gap = won - wonBy(captain);
+    if (arg === 'more') return yes(gap > tricks, gap + tricks <= 0);
+    if (arg === 'fewer') return yes(-gap > tricks, tricks - gap <= 0);
+    return yes(over && gap === 0, Math.abs(gap) > tricks);
+  },
+  trick: (arg, { mine, seats, over }) => yes(mine.some((t) => isTrick(arg, t.cards, seats.length)), over),
+  notfirst: (arg, { log, at }) => yes(log.length >= arg, at().some((i) => i < arg)),
+  place({ first = 0, last = 0, only }, { log, tricks, owner, over, at }) {
+    const total = log.length + tricks;
+    const must = [...Array.from({ length: first }, (_, i) => i), ...Array.from({ length: last }, (_, i) => total - 1 - i)];
+    const wrong = must.some((i) => i < log.length && log[i].winner !== owner) || (only && at().some((i) => !must.includes(i)));
+    return yes(must.every((i) => i < log.length) && (!only || over), wrong);
+  },
+  tricks: exactly,
+  guess: (arg, c) => (typeof c.guess === 'number' ? exactly(c.guess, c) : 'open'),
+  norow: (arg, c) => yes(c.over, rows(c).best > 1),
+  row(arg, c) {
+    const { run, best } = rows(c);
+    return yes(best >= arg, run + c.tricks < arg);
+  },
+  // All own tricks must be one row.
+  onlyrow(arg, c) {
+    const { won, tricks, over } = c;
+    const { run, best } = rows(c);
+    const torn = best !== won || (won > 0 && won < arg && run !== won);
+    return yes(over && won === arg && best === arg, torn || won > arg || won + tricks < arg);
+  },
+  most(arg, { won, tricks, others }) {
+    const top = arg === 'all' ? others().reduce((a, b) => a + b, 0) : Math.max(...others());
+    return yes(won > top + tricks, won + tricks <= top);
+  },
+  fewest(arg, { won, tricks, others, over }) {
+    const low = Math.min(...others());
+    return yes(won + tricks < low, over && won >= low);
+  },
+  exact: (arg, { got, rest }) => both(Object.entries(arg).map(([what, n]) => {
+    const have = counts(got, what);
+    const left = rest(what);
+    return [have === n && !left, have > n || have + left < n];
+  })),
+  least: (arg, { got, rest }) => both(Object.entries(arg).map(([what, n]) => {
+    const have = counts(got, what);
+    return [have >= n, have + rest(what) < n];
+  })),
+  onlysub(arg, { got, rest, over, away }) {
+    const subs = got.filter((c) => suitOf(c) === 'rocket');
+    const wanted = subs.includes(`rocket-${arg}`);
+    return yes(wanted && !rest('rocket'), subs.length > Number(wanted) || (!wanted && (over || away().includes(`rocket-${arg}`))));
+  },
+  color(arg, { got, over, away }) {
+    const lost = away();
+    return yes(SUITS.some((suit) => counts(got, suit) === 9), over || SUITS.every((suit) => counts(lost, suit) > 0));
+  },
+  equal(arg, { got, rest }) {
+    const [a, b] = arg.map((suit) => counts(got, suit));
+    const [ra, rb] = arg.map(rest);
+    return yes(a === b && a > 0 && !ra && !rb, a > b + rb || b > a + ra || a + ra === 0 || b + rb === 0);
+  },
+  more(arg, { got, rest }) {
+    const [a, b] = arg.map((suit) => counts(got, suit));
+    return yes(a > b + rest(arg[1]), a + rest(arg[0]) <= b);
+  },
+};
+
 // Gives 'done' or 'failed' when nothing can change it any more, else 'open'.
 export function statusOf({ kind, arg, owner, guess }, { log, tricks, seats, captain }) {
-  const yes = (done, failed) => stateOf(failed, done);
+  if (!Object.hasOwn(STATUS, kind)) throw new Error(`unknown task ${kind}`);
   const over = tricks === 0;
   const mine = log.filter((t) => t.winner === owner);
-  const won = mine.length;
-  const got = mine.flatMap((t) => t.cards);
-  const away = () => log.filter((t) => t.winner !== owner).flatMap((t) => t.cards);
-  // Cards of this sort that are not played yet. In the end none of them counts.
-  const rest = (what) => (over ? 0 : allOf(what) - log.reduce((n, t) => n + counts(t.cards, what), 0));
   const wonBy = (id) => log.reduce((n, t) => n + (t.winner === id), 0);
-  const others = () => seats.filter((id) => id !== owner).map(wonBy);
-  const exact = (n) => yes(over && won === n, won > n || won + tricks < n);
-  const at = () => log.flatMap((t, i) => (t.winner === owner ? [i] : []));
-
-  switch (kind) {
-    case 'win': {
-      const need = arg.reduce((n, what) => n + sizeOf(what), 0);
-      const have = got.filter((c) => isAny(c, arg)).length;
-      return yes(have === need, over ? have < need : away().some((c) => isAny(c, arg)));
-    }
-    case 'none': return yes(over || arg.every((what) => rest(what) === 0), got.some((c) => isAny(c, arg)));
-    case 'lead': return yes(over || arg.every((what) => rest(what) === 0), log.some((t) => t.lead === owner && isAny(t.cards[0], arg)));
-    case 'with': {
-      const [by, other] = arg;
-      return yes(mine.some((t) => numberOf(t.card) === by && (!other || t.cards.some((c) => c !== t.card && numberOf(c) === other))), over || (rest(by) === 0));
-    }
-    case 'bysub': {
-      const hit = log.find((t) => t.cards.includes(arg));
-      return yes(hit?.winner === owner && suitOf(hit.card) === 'rocket', hit ? hit.winner !== owner || suitOf(hit.card) !== 'rocket' : over);
-    }
-    case 'final': {
-      const i = log.findIndex((t) => t.cards.includes(arg));
-      const fine = over && i === log.length - 1 && log[i]?.winner === owner;
-      return yes(fine, (over || i >= 0) && !fine);
-    }
-    case 'captain': {
-      const gap = won - wonBy(captain);
-      if (arg === 'more') return yes(gap > tricks, gap + tricks <= 0);
-      if (arg === 'fewer') return yes(-gap > tricks, tricks - gap <= 0);
-      return yes(over && gap === 0, Math.abs(gap) > tricks);
-    }
-    case 'trick': return yes(mine.some((t) => isTrick(arg, t.cards, seats.length)), over);
-    case 'notfirst': return yes(log.length >= arg, at().some((i) => i < arg));
-    case 'place': {
-      const total = log.length + tricks;
-      const must = [...Array.from({ length: arg.first ?? 0 }, (_, i) => i), ...Array.from({ length: arg.last ?? 0 }, (_, i) => total - 1 - i)];
-      const wrong = must.some((i) => i < log.length && log[i].winner !== owner) || (arg.only && at().some((i) => !must.includes(i)));
-      return yes(must.every((i) => i < log.length) && (!arg.only || over), wrong);
-    }
-    case 'tricks': return exact(arg);
-    case 'guess': return typeof guess === 'number' ? exact(guess) : 'open';
-    case 'row': case 'onlyrow': case 'norow': {
-      let run = 0;
-      let best = 0;
-      for (const t of log) { run = t.winner === owner ? run + 1 : 0; best = Math.max(best, run); }
-      if (kind === 'norow') return yes(over, best > 1);
-      if (kind === 'row') return yes(best >= arg, run + tricks < arg);
-      // All own tricks must be one row.
-      return yes(over && won === arg && best === arg, won > arg || best !== won || won + tricks < arg || (won > 0 && won < arg && run !== won));
-    }
-    case 'most': {
-      const top = arg === 'all' ? others().reduce((a, b) => a + b, 0) : Math.max(...others());
-      return yes(won > top + tricks, won + tricks <= top);
-    }
-    case 'fewest': { const low = Math.min(...others()); return yes(won + tricks < low, over && won >= low); }
-    case 'exact': {
-      const list = Object.entries(arg).map(([what, n]) => { const have = counts(got, what); const left = rest(what); return [have === n && !left, have > n || have + left < n]; });
-      return yes(list.every(([ok]) => ok), list.some(([, bad]) => bad));
-    }
-    case 'least': {
-      const list = Object.entries(arg).map(([what, n]) => { const have = counts(got, what); return [have >= n, have + rest(what) < n]; });
-      return yes(list.every(([ok]) => ok), list.some(([, bad]) => bad));
-    }
-    case 'onlysub': {
-      const subs = got.filter((c) => suitOf(c) === 'rocket');
-      const wanted = subs.includes(`rocket-${arg}`);
-      return yes(wanted && !rest('rocket'), subs.length > Number(wanted) || (!wanted && (over || away().includes(`rocket-${arg}`))));
-    }
-    case 'color': {
-      const lost = away();
-      return yes(SUITS.some((suit) => counts(got, suit) === 9), over || SUITS.every((suit) => counts(lost, suit) > 0));
-    }
-    case 'equal': {
-      const [a, b] = arg.map((suit) => counts(got, suit));
-      const [ra, rb] = arg.map(rest);
-      return yes(a === b && a > 0 && !ra && !rb, a > b + rb || b > a + ra || a + ra === 0 || b + rb === 0);
-    }
-    case 'more': {
-      const [a, b] = arg.map((suit) => counts(got, suit));
-      return yes(a > b + rest(arg[1]), a + rest(arg[0]) <= b);
-    }
-    default: throw new Error(`unknown task ${kind}`);
-  }
+  return STATUS[kind](arg, {
+    log, tricks, seats, captain, owner, guess, over, mine, wonBy,
+    won: mine.length,
+    got: mine.flatMap((t) => t.cards),
+    away: () => log.filter((t) => t.winner !== owner).flatMap((t) => t.cards),
+    // Cards of this sort that are not played yet. In the end none of them counts.
+    rest: (what) => (over ? 0 : allOf(what) - log.reduce((n, t) => n + counts(t.cards, what), 0)),
+    others: () => seats.filter((id) => id !== owner).map(wonBy),
+    at: () => log.flatMap((t, i) => (t.winner === owner ? [i] : [])), // the places of the own tricks
+  });
 }

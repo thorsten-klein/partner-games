@@ -1,6 +1,7 @@
 import { countdown, withClock } from '../shared/clock.js';
-import { html, json, mountScreen, nameOf, raw, stat, steps, who } from '../shared/screen.js';
-import { MISSIONS, ROBOT, actorOf, canHelp, canPass, canTake, isFree, levelOf, newGame, planOf, playable, radioKind, rankOf, scoreOf, silentOnes, sonarError, suitOf } from './rules.js';
+import { html, json, mountScreen, nameOf, raw, stat, steps } from '../shared/screen.js';
+import { button, handCount, handHtml, helpPanel, passText, playText, radioHtml, seatHtml, takeText, trickHtml } from '../crew/table.js';
+import { MISSIONS, ROBOT, actorOf, canHelp, canPass, canTake, isFree, levelOf, newGame, planOf, playable, rankOf, scoreOf, silentOnes, sonarError, suitOf } from './rules.js';
 import { limitOf } from './tasks.js';
 
 export { act, viewFor } from './rules.js';
@@ -49,6 +50,8 @@ export const SIGNS = { pink: ':dsshell:', blue: ':dsfish:', green: ':dskelp:', y
 const suitName = (suit) => (suit === 'rocket' ? 'submarine' : suit);
 const label = (card) => `${suitName(suitOf(card))} ${rankOf(card)}`;
 const face = (card, extra = '') => html`<span class="card ${suitOf(card)} ${extra}" role="img" aria-label="${label(card)}">${rankOf(card)}<small>${SIGNS[suitOf(card)]}</small></span>`;
+
+const look = { face, label, signs: SIGNS };
 
 function signHtml(what) {
   if (/^\d$/.test(what)) return html`<span class="card small any">${what}</span>`;
@@ -189,67 +192,6 @@ function giveTitle(plan, game) {
   return 'Which two players get the tasks?';
 }
 
-function passText(passing, game) {
-  if (passing) {
-    if (game.help === 'left') return 'Tap a card for the player to your left.';
-    return 'Tap a card for the player to your right.';
-  }
-  return 'Waiting for the other cards.';
-}
-
-function cardCount(id, cards, under) {
-  if (id === ROBOT) return `${cards} open, ${under} hidden`;
-  if (cards === 1) return '1 card';
-  return `${cards} cards`;
-}
-
-function robotCard(up, hidden, robotPlay) {
-  if (up) return html`<button class="card small ${suitOf(up)} ${hidden ? 'stacked' : ''} ${robotPlay.length && !robotPlay.includes(up) ? 'dull' : ''}" aria-label="${label(up)}"
-            data-send="${json({ t: 'play', card: up })}" ${robotPlay.includes(up) ? '' : 'disabled'}>${rankOf(up)}<small>${SIGNS[suitOf(up)]}</small></button>`;
-  return hidden && html`<span class="card small back"></span>`;
-}
-
-function takeText(myTurn, forRobot, at, turn) {
-  if (myTurn) {
-    if (forRobot) return 'Take a task for the robot.';
-    return 'Take a task.';
-  }
-  return `${at} takes a task${turn === ROBOT ? ' for the robot' : ''}.`;
-}
-
-function playText(forRobot, myTurn, trick, at, turn) {
-  if (forRobot) return 'Play a card for the robot.';
-  if (myTurn) {
-    if (trick.length) return 'Your turn.';
-    return 'You lead this trick.';
-  }
-  return `${at} plays${turn === ROBOT ? ' for the robot' : ''}.`;
-}
-
-function trickText(trick, lastTrick, name) {
-  if (trick.length) return html`<b class="follow ${suitOf(trick[0].card)}">${SIGNS[suitOf(trick[0].card)]}</b> ${suitOf(trick[0].card) === 'rocket' ? 'Play a submarine if you have one.' : 'Play this color if you have it. Submarines win.'}`;
-  if (lastTrick) return html`${name(lastTrick.winner)} won this trick`;
-  return html`First trick`;
-}
-
-function playedClass(trick, p, lastTrick) {
-  if (trick.length) return '';
-  if (p.seat === lastTrick.winner) return 'won';
-  return 'old';
-}
-
-function isPlayable(passing, card, radioing, game, canPlay) {
-  if (passing) return suitOf(card) !== 'rocket';
-  if (radioing) return radioKind(game.hand, card);
-  return canPlay.includes(card);
-}
-
-function actionName(passing, radioing) {
-  if (passing) return 'pass';
-  if (radioing) return 'radio';
-  return 'play';
-}
-
 function answerHint(game, id) {
   return html` <small>(${game.answers[id] ? 'Yes' : 'No'})</small>`;
 }
@@ -282,126 +224,142 @@ function startsText(name, game) {
   return `${name(game.captain)} starts the mission.`;
 }
 
-function winsNote(wins, id) {
-  return html`<b>${wins(id)}</b> · `;
-}
-
-function robotText(name, game) {
-  return `The robot is the third player, as you are only two. ${name(game.captain)} plays for it.`;
-}
-
-function trickWinner(name, lastTrick) {
-  return `${name(lastTrick.winner)} won this trick`;
-}
-
-function render({ me, players, game }, local) {
-  const { phase, turn, trick, lastTrick, seats } = game;
-  const plan = planOf(game);
-  const name = (id) => nameOf(players, id);
-  const over = phase === 'over';
+// All that the parts of the screen need to know.
+function seatOf({ me, players, game }, local) {
+  const { phase, turn, trick, lastTrick } = game;
   const free = phase === 'tasks' && isFree(game);
-  const captain = game.captain === me;
   const inGame = game.counts[me] !== undefined;
   const myTurn = ['tasks', 'guess', 'play'].includes(phase) && !free && actorOf(game) === me;
   const forRobot = myTurn && turn === ROBOT;
-  const canPlay = phase === 'play' && myTurn && !forRobot ? playable(game.hand, trick) : [];
   const robotCards = game.robot?.map((c) => c.up).filter(Boolean) ?? [];
-  const robotPlay = phase === 'play' && forRobot ? playable(robotCards, trick) : [];
-  const waiting = silentOnes(game);
-  const passing = phase === 'pass' && inGame && !game.pass[me];
   const radioOk = inGame && game.hand.length > 0 && !sonarError(game, me);
-  const radioing = radioOk && local.radio;
-  const button = (action, text, main = '') => html`<button class="${main}" data-send="${json(action)}">${text}</button>`;
-
-  const task = (t, i) => {
-    const level = levelOf(t, seats.length);
-    const inner = html`<span class="ds-text">${taskText(t, seats.length)}${noSub(t) && noSubNote()}</span><span class="ds-cards">${taskCards(t)}</span>
-      <i class="ds-level" role="img" aria-label="${levelName(level)}">${raw('<b></b>'.repeat(level))}</i>`;
-    const mine = t.owner === me || (t.owner === ROBOT && captain);
-    if (!t.owner && phase === 'tasks' && inGame && (free || myTurn)) {
-      const can = canTake(game, free ? me : turn, t);
-      return html`<button class="task ds-task" ${can ? '' : 'disabled'} data-send="${json({ t: 'task', i })}">${inner}</button>`;
-    }
-    if (free && mine) return html`<button class="task ds-task quiet-task" data-send="${json({ t: 'back', i })}" aria-label="Give this task back">${inner}</button>`;
-    const sure = t.state === 'done';
-    return html`<span class="task ds-task ${taskClass(sure, t)}">${inner}${sure && sureTick()}</span>`;
+  return {
+    me, players, game, local, phase, turn, trick, lastTrick, look, free, inGame, myTurn, forRobot, radioOk,
+    plan: planOf(game),
+    name: (id) => nameOf(players, id),
+    at: nameOf(players, actorOf(game)),
+    over: phase === 'over',
+    captain: game.captain === me,
+    canPlay: phase === 'play' && myTurn && !forRobot ? playable(game.hand, trick) : [],
+    robotPlay: phase === 'play' && forRobot ? playable(robotCards, trick) : [],
+    passing: phase === 'pass' && inGame && !game.pass[me],
+    radioing: radioOk && local.radio,
   };
-  const tasks = game.tasks.map(task);
-  const open = tasks.filter((_, i) => !game.tasks[i].owner);
+}
 
-  const before = () => {
-    if (phase === 'ask') {
-      if (waiting.includes(me)) {
-        return html`<div class="sheet center"><p><b>${plan.give === 'two' ? 'Do you want to take tasks?' : 'Do you want to take all tasks?'}</b></p><p class="hint">Say nothing else about your cards.</p>
+// The text, the cards and the level of a task.
+function taskInner(t, seats) {
+  const level = levelOf(t, seats);
+  const dots = raw('<b></b>'.repeat(level));
+  return html`<span class="ds-text">${taskText(t, seats)}${noSub(t) && noSubNote()}</span><span class="ds-cards">${taskCards(t)}</span>
+      <i class="ds-level" role="img" aria-label="${levelName(level)}">${dots}</i>`;
+}
+
+function taskHtml({ me, game, phase, turn, free, inGame, myTurn, captain }, t, i) {
+  const inner = taskInner(t, game.seats.length);
+  const mine = t.owner === me || (t.owner === ROBOT && captain);
+  if (!t.owner && phase === 'tasks' && inGame && (free || myTurn)) {
+    const can = canTake(game, free ? me : turn, t);
+    return html`<button class="task ds-task" ${can ? '' : 'disabled'} data-send="${json({ t: 'task', i })}">${inner}</button>`;
+  }
+  if (free && mine) return html`<button class="task ds-task quiet-task" data-send="${json({ t: 'back', i })}" aria-label="Give this task back">${inner}</button>`;
+  const sure = t.state === 'done';
+  return html`<span class="task ds-task ${taskClass(sure, t)}">${inner}${sure && sureTick()}</span>`;
+}
+
+const tasksOf = (seat, id) => seat.game.tasks.map((t, i) => t.owner === id && taskHtml(seat, t, i)).filter(Boolean);
+
+// The captain asks who wants tasks, and then picks.
+function askPanel({ me, game, plan, captain, name }) {
+  const waiting = silentOnes(game);
+  if (waiting.includes(me)) {
+    return html`<div class="sheet center"><p><b>${plan.give === 'two' ? 'Do you want to take tasks?' : 'Do you want to take all tasks?'}</b></p><p class="hint">Say nothing else about your cards.</p>
           <div class="cta">${button({ t: 'answer', say: true }, 'Yes', 'answer-button')}${button({ t: 'answer', say: false }, 'No', 'answer-button')}</div></div>`;
-      }
-      if (!captain || waiting.length) return html`<p class="center">${waiting.length ? 'Waiting for the answers.' : decidesText(name, game)}</p>`;
-      return html`<div class="sheet center"><p><b>${giveTitle(plan, game)}</b></p>
-        <div class="cta">${seats.filter((id) => !game.takers.includes(id)).map((id) => personButton(id, me, name, game))}</div></div>`;
-    }
-    if (phase === 'guess' && myTurn) {
-      return html`<div class="sheet center"><p><b>${forRobot ? 'How many tricks will the robot win?' : 'How many tricks will you win?'}</b></p>
+  }
+  if (!captain || waiting.length) return html`<p class="center">${waiting.length ? 'Waiting for the answers.' : decidesText(name, game)}</p>`;
+  const people = game.seats.filter((id) => !game.takers.includes(id));
+  return html`<div class="sheet center"><p><b>${giveTitle(plan, game)}</b></p>
+        <div class="cta">${people.map((id) => personButton(id, me, name, game))}</div></div>`;
+}
+
+const guessPanel = ({ game, forRobot }) => html`<div class="sheet center"><p><b>${forRobot ? 'How many tricks will the robot win?' : 'How many tricks will you win?'}</b></p>
         <div class="cta">${Array.from({ length: Math.min(9, game.tricks + 1) }, (_, n) => guessButton(n))}</div></div>`;
-    }
-    if (free && !open.length) return captain ? html`<div class="cta">${button({ t: 'start' }, 'Start the mission', 'primary')}</div>` : html`<p class="center">${startsText(name, game)}</p>`;
-    if (phase === 'tasks' && myTurn && canPass(game)) return html`<div class="cta">${button({ t: 'skip' }, 'Take no task', 'quiet')}</div>`;
-    if (phase === 'pass') return html`<p class="news center">${passText(passing, game)}</p>`;
-    if (canHelp(game) && captain && local.help) {
-      return html`<div class="sheet center"><p><b>Everybody passes one card. In which direction?</b></p><div class="cta">${button({ t: 'help', to: 'left' }, 'To the left')}
-        ${button({ t: 'help', to: 'right' }, 'To the right')}<button class="quiet" data-set="${json({ help: true })}">Cancel</button></div></div>`;
-    }
-    return html``;
-  };
 
-  const own = (id) => tasks.filter((_, i) => game.tasks[i].owner === id);
-  const wins = (id) => { const n = scoreOf(game, id); return n === 1 ? '1 trick' : `${n} tricks`; };
-  const sonar = (id) => game.radio[id] && html`<span class="radio">${face(game.radio[id].card, 'small')}<small>${game.radio[id].kind ?? '?'}</small></span>`;
-  const seat = (id) => {
-    const under = id === ROBOT ? game.robot.filter((c) => c.hidden).length : 0;
-    const cards = id === ROBOT ? robotCards.length : game.counts[id];
-    return html`<div data-note="s${id}" class="seat crew-seat ${turn === id && !over && !free ? 'turn' : ''}">
-      <header>${who(players, id)}${phase === 'ask' && id in game.answers && html`<small class="job">${game.answers[id] ? 'Yes' : 'No'}</small>`}<small>${html`${game.log.length > 0 && winsNote(wins, id)}${cardCount(id, cards, under)}`}</small></header>
-      <div class="row">${own(id)}${sonar(id)}</div>
-      ${id === ROBOT && html`<div class="row robot">${game.robot.map(({ up, hidden }) => robotCard(up, hidden, robotPlay))}</div>`}
-      ${id === ROBOT && !game.log.length && html`<p class="hint third">${captain ? 'The robot is the third player, as you are only two. You play for it.' : robotText(name, game)}</p>`}
+function startPanel({ captain, name, game }) {
+  if (!captain) return html`<p class="center">${startsText(name, game)}</p>`;
+  return html`<div class="cta">${button({ t: 'start' }, 'Start the mission', 'primary')}</div>`;
+}
+
+// What to do before the first trick.
+function beforePanel(seat, open) {
+  const { game, local, phase, captain, free, myTurn } = seat;
+  if (phase === 'ask') return askPanel(seat);
+  if (phase === 'guess' && myTurn) return guessPanel(seat);
+  if (free && !open.length) return startPanel(seat);
+  if (phase === 'tasks' && myTurn && canPass(game)) return html`<div class="cta">${button({ t: 'skip' }, 'Take no task', 'quiet')}</div>`;
+  if (phase === 'pass') return html`<p class="news center">${passText(seat)}</p>`;
+  return canHelp(game) && captain && local.help ? helpPanel() : html``;
+}
+
+const countTricks = (n) => (n === 1 ? '1 trick' : `${n} tricks`);
+const winsNote = (game, id) => html`<b>${countTricks(scoreOf(game, id))}</b> · `;
+const answerTag = (say) => html`<small class="job">${say ? 'Yes' : 'No'}</small>`;
+
+// Another player, or the robot.
+function otherSeat(seat, id) {
+  const { game, phase, turn, over, free } = seat;
+  return seatHtml(seat, id, {
+    badge: phase === 'ask' && id in game.answers && answerTag(game.answers[id]),
+    wins: game.log.length > 0 && winsNote(game, id),
+    tasks: tasksOf(seat, id),
+    isTurn: turn === id && !over && !free,
+    isNew: !game.log.length,
+  });
+}
+
+// What to do now, next to the title of the own cards.
+function handText(seat, open) {
+  const { phase, passing, radioing, free, myTurn, at } = seat;
+  if (passing) return 'Pick a card.';
+  if (free) return open.length ? 'Take a task.' : '';
+  if (phase === 'tasks') return takeText(seat);
+  if (phase === 'guess') return myTurn ? '' : `${at} picks a number.`;
+  if (radioing) return 'Tap the card you want to show.';
+  return phase === 'play' ? playText(seat) : '';
+}
+
+function toDo(seat, open) {
+  const text = handText(seat, open);
+  return !seat.over && text && html`<small class="to-do ${seat.myTurn ? 'now' : ''}">${text}</small>`;
+}
+
+// My own cards and the buttons below.
+function ownHtml(seat, open) {
+  const { me, game, local, turn, over, free, captain, radioOk, radioing } = seat;
+  return html`<div class="seat mine own ${turn === me && !over && !free ? 'turn' : ''}">
+      <header><b>${'Your cards'}</b><small class="count">${handCount(game.hand)}</small>${game.log.length > 0 && html`<small class="job">${countTricks(scoreOf(game, me))}</small>`}${toDo(seat, open)}</header>
+      <div class="row">${tasksOf(seat, me)}${radioHtml(seat, me)}</div>
+      ${handHtml(seat)}
+      ${radioOk && html`<button class="quiet" data-set="${json({ radio: true })}">:dssonar: ${radioing ? 'Cancel sonar' : 'Use your sonar'}</button>`}
+      ${canHelp(game) && captain && !local.help && html`<button class="quiet" data-set="${json({ help: true })}">Pass cards</button>`}
     </div>`;
-  };
+}
 
-  const shown = trick.length ? trick : lastTrick?.cards ?? [];
-  const at = name(actorOf(game));
-  let text = '';
-  if (passing) text = 'Pick a card.';
-  else if (free) text = open.length ? 'Take a task.' : '';
-  else if (phase === 'tasks') text = takeText(myTurn, forRobot, at, turn);
-  else if (phase === 'guess') text = myTurn ? '' : `${at} picks a number.`;
-  else if (radioing) text = 'Tap the card you want to show.';
-  else if (phase === 'play') text = playText(forRobot, myTurn, trick, at, turn);
+const followText = ({ trick }) => (trick[0] && suitOf(trick[0].card) === 'rocket' ? 'Play a submarine if you have one.' : 'Play this color if you have it. Submarines win.');
 
+function render(view, local) {
+  const seat = seatOf(view, local);
+  const { me, game, phase, over, plan } = seat;
+  const open = tasksOf(seat, null);
   return html`<div class="crew sea"><div class="felt">
     <div class="stats">${stat('Mission', game.mission)}${stat('Tricks left', game.tricks)}${countdown(game.left)}${!over && steps(['Take tasks', 'Win the right tricks'], ['play', 'pass'].includes(phase) ? 1 : 0)}</div>
     ${!over && specials(game, plan).map((line) => html`<p class="hint center">${line}</p>`)}
     ${over && html`<p class="result center ${game.won ? 'good' : 'bad'}">${REASONS[game.reason]}</p>`}
     ${open.length > 0 && html`<div class="sheet center"><p>Open tasks</p><div class="row center">${open}</div></div>`}
-    ${!over && before()}
-    <div class="crew-seats">${seats.filter((id) => id !== me).map(seat)}</div>
-    ${['play', 'pass', 'over'].includes(phase) && html`<div class="trick">
-      <p class="hint">${trickText(trick, lastTrick, name)}</p>
-      <div class="row center">${shown.map((p) => html`<span class="played ${playedClass(trick, p, lastTrick)}">${face(p.card)}<small>${name(p.seat)}</small></span>`)}
-        ${trick.length > 0 && lastTrick && html`<button class="mini" data-set='{"before":true}' aria-pressed="${Boolean(local.before)}">Last trick</button>`}</div>
-      ${trick.length > 0 && lastTrick && local.before && html`<div class="row center last-trick">${lastTrick.cards.map((p) => face(p.card, 'small'))}<small>${trickWinner(name, lastTrick)}</small></div>`}
-    </div>`}
-    ${inGame && html`<div class="seat mine own ${turn === me && !over && !free ? 'turn' : ''}">
-      <header><b>${'Your cards'}</b><small class="count">${game.hand.length === 1 ? '(1 card)' : `(${game.hand.length} cards)`}</small>${game.log.length > 0 && html`<small class="job">${wins(me)}</small>`}${!over && text && html`<small class="to-do ${myTurn ? 'now' : ''}">${text}</small>`}</header>
-      <div class="row">${own(me)}${sonar(me)}</div>
-      <div class="hand" style="--n:${game.hand.length}">${game.hand.map((card) => {
-    const ok = isPlayable(passing, card, radioing, game, canPlay);
-    const action = { t: actionName(passing, radioing), card };
-    return html`<button class="card ${suitOf(card)} ${ok || (!radioing && !passing && !canPlay.length) ? '' : 'dull'}" aria-label="${label(card)}"
-          data-send="${json(action)}" ${ok ? '' : 'disabled'}>${rankOf(card)}<small>${SIGNS[suitOf(card)]}</small></button>`;
-  })}</div>
-      ${radioOk && html`<button class="quiet" data-set="${json({ radio: true })}">:dssonar: ${radioing ? 'Cancel sonar' : 'Use your sonar'}</button>`}
-      ${canHelp(game) && captain && !local.help && html`<button class="quiet" data-set="${json({ help: true })}">Pass cards</button>`}
-    </div>`}
+    ${!over && beforePanel(seat, open)}
+    <div class="crew-seats">${game.seats.filter((id) => id !== me).map((id) => otherSeat(seat, id))}</div>
+    ${['play', 'pass', 'over'].includes(phase) && trickHtml(seat, followText(seat))}
+    ${seat.inGame && ownHtml(seat, open)}
   </div></div>`;
 }
 

@@ -242,107 +242,142 @@ export function play(state, seat, card) {
 
 const late = (state, now) => state.phase === 'play' && state.until !== null && now >= state.until;
 
+function useSonar(state, player, card) {
+  const why = sonarError(state, player);
+  if (why) return why;
+  const kind = radioKind(state.hands[player], card);
+  if (!kind) return 'Show your highest, lowest or only card of a color. Submarines are not allowed.';
+  state.radio[player] = { card, kind: state.sonar === 'currents' ? null : kind };
+  if (state.spare !== null) state.spare -= 1;
+  return null;
+}
+
+// The captain says who takes the tasks.
+function choose(state, seat, now) {
+  if (silentOnes(state).length) return 'First everybody answers.';
+  if (!state.seats.includes(seat) || state.takers.includes(seat)) return 'Pick a player.';
+  const { give } = planOf(state);
+  state.takers.push(seat);
+  if (give !== 'two') {
+    state.early = give === 'captain' && seat !== state.captain;
+    state.tasks.forEach((t) => { t.owner = seat; });
+    startPlay(state, now);
+  } else if (state.takers.length === 2) {
+    state.phase = 'tasks';
+    if (!takes(state, state.turn)) nextTaker(state);
+  }
+  return null;
+}
+
+// Everybody has picked a card: they go to the neighbors.
+function passCards(state, people) {
+  const step = state.help === 'left' ? 1 : -1;
+  people.forEach((id) => { state.hands[id] = state.hands[id].filter((c) => c !== state.pass[id]); });
+  people.forEach((id, i) => state.hands[people[(i + step + people.length) % people.length]].push(state.pass[id]));
+  people.forEach((id) => sortHand(state.hands[id]));
+  Object.assign(state, { phase: 'play', pass: {} });
+}
+
+// Moves that do not need the turn.
+const ANYTIME = {
+  time: () => null,
+  radio: (state, player, { card }) => useSonar(state, player, card),
+  answer(state, player, { say }) {
+    if (!silentOnes(state).includes(player) || typeof say !== 'boolean') return 'Not now.';
+    state.answers[player] = say;
+    return null;
+  },
+  choose(state, player, { seat }, now) {
+    if (state.phase !== 'ask') return 'Not now.';
+    return player === state.captain ? choose(state, seat, now) : 'Only the captain can do that.';
+  },
+  help(state, player, { to }) {
+    if (!canHelp(state)) return 'It is too late for that.';
+    if (player !== state.captain) return 'Only the captain can do that.';
+    if (!['left', 'right'].includes(to)) return 'Unknown action.';
+    Object.assign(state, { help: to, phase: 'pass', pass: {} });
+    return null;
+  },
+  pass(state, player, { card }) {
+    if (state.phase !== 'pass') return 'Not now.';
+    if (!state.hands[player].includes(card) || suitOf(card) === 'rocket') return 'Pick a card that is not a submarine.';
+    state.pass[player] = card;
+    const people = state.seats.filter((id) => id !== ROBOT);
+    if (people.every((id) => state.pass[id])) passCards(state, people);
+    return null;
+  },
+};
+
+// All take tasks as they like. The captain starts when everybody is fine with it.
+const FREE = {
+  start(state, player, a, now) {
+    if (player !== state.captain) return 'Only the captain can do that.';
+    if (state.tasks.some((t) => !t.owner)) return 'First take all tasks.';
+    startPlay(state, now);
+    return null;
+  },
+  task(state, player, { i, robot }) {
+    const task = state.tasks[i];
+    const seat = robot && player === state.captain && state.columns ? ROBOT : player;
+    if (!task || !canTake(state, seat, task)) return 'Pick an open task.';
+    task.owner = seat;
+    return null;
+  },
+  back(state, player, { i }) {
+    const task = state.tasks[i];
+    const mine = task?.owner && (task.owner === player || (task.owner === ROBOT && player === state.captain));
+    if (!mine) return 'Pick an open task.';
+    task.owner = null;
+    return null;
+  },
+};
+
+// Starts the mission when all tasks have an owner. Else the next one takes a task.
+function afterTask(state, now) {
+  if (state.tasks.every((t) => t.owner)) startPlay(state, now);
+  else nextTaker(state);
+  return null;
+}
+
+// Moves on the turn. The captain also moves for the robot.
+const ON_TURN = {
+  task(state, { i }, now) {
+    const task = state.tasks[i];
+    if (state.phase !== 'tasks') return 'Not now.';
+    if (!task || task.owner) return 'Pick an open task.';
+    if (!canTake(state, state.turn, task)) return 'The captain cannot take this task.';
+    task.owner = state.turn;
+    return afterTask(state, now);
+  },
+  skip(state, a, now) {
+    if (state.phase !== 'tasks') return 'Not now.';
+    return canPass(state) ? afterTask(state, now) : 'You must take a task.';
+  },
+  guess(state, { n }, now) {
+    if (state.phase !== 'guess') return 'Not now.';
+    if (!Number.isInteger(n) || n < 0 || n > state.tricks) return 'Pick a number.';
+    state.tasks.find((t) => t.kind === 'guess' && t.guess === null).guess = n;
+    startPlay(state, now);
+    return null;
+  },
+  play(state, { card }) {
+    if (state.phase !== 'play') return 'Not now.';
+    const cards = cardsOf(state, state.turn);
+    if (!cards.includes(card)) return 'Pick one of the cards.';
+    if (!playable(cards, state.trick).includes(card)) return 'You must follow the color.';
+    play(state, state.turn, card);
+    return null;
+  },
+};
+
 export function act(state, player, a, random = Math.random, now = Date.now()) {
   if (!state.hands[player]) return 'You can join the next game.';
   if (state.phase === 'over') return a.t === 'time' ? null : 'The mission is over.';
   if (late(state, now)) { end(state, 'time'); return null; }
-  if (a.t === 'time') return null;
-  if (a.t === 'radio') {
-    const why = sonarError(state, player);
-    if (why) return why;
-    const kind = radioKind(state.hands[player], a.card);
-    if (!kind) return 'Show your highest, lowest or only card of a color. Submarines are not allowed.';
-    state.radio[player] = { card: a.card, kind: state.sonar === 'currents' ? null : kind };
-    if (state.spare !== null) state.spare -= 1;
-    return null;
-  }
-  if (a.t === 'answer') {
-    if (!silentOnes(state).includes(player) || typeof a.say !== 'boolean') return 'Not now.';
-    state.answers[player] = a.say;
-    return null;
-  }
-  if (a.t === 'choose') {
-    if (state.phase !== 'ask') return 'Not now.';
-    if (player !== state.captain) return 'Only the captain can do that.';
-    if (silentOnes(state).length) return 'First everybody answers.';
-    if (!state.seats.includes(a.seat) || state.takers.includes(a.seat)) return 'Pick a player.';
-    const { give } = planOf(state);
-    state.takers.push(a.seat);
-    if (give === 'two' && state.takers.length < 2) return null;
-    if (give === 'two') {
-      state.phase = 'tasks';
-      if (!takes(state, state.turn)) nextTaker(state);
-      return null;
-    }
-    state.early = give === 'captain' && a.seat !== state.captain;
-    state.tasks.forEach((t) => { t.owner = a.seat; });
-    startPlay(state, now);
-    return null;
-  }
-  if (a.t === 'help') {
-    if (!canHelp(state)) return 'It is too late for that.';
-    if (player !== state.captain) return 'Only the captain can do that.';
-    if (!['left', 'right'].includes(a.to)) return 'Unknown action.';
-    Object.assign(state, { help: a.to, phase: 'pass', pass: {} });
-    return null;
-  }
-  if (a.t === 'pass') {
-    if (state.phase !== 'pass') return 'Not now.';
-    if (!state.hands[player].includes(a.card) || suitOf(a.card) === 'rocket') return 'Pick a card that is not a submarine.';
-    state.pass[player] = a.card;
-    const people = state.seats.filter((id) => id !== ROBOT);
-    if (people.every((id) => state.pass[id])) {
-      people.forEach((id) => { state.hands[id] = state.hands[id].filter((c) => c !== state.pass[id]); });
-      people.forEach((id, i) => state.hands[people[(i + (state.help === 'left' ? 1 : -1) + people.length) % people.length]].push(state.pass[id]));
-      people.forEach((id) => sortHand(state.hands[id]));
-      Object.assign(state, { phase: 'play', pass: {} });
-    }
-    return null;
-  }
-  if (isFree(state) && state.phase === 'tasks') {
-    // All take tasks as they like. The captain starts when everybody is fine with it.
-    if (a.t === 'start') {
-      if (player !== state.captain) return 'Only the captain can do that.';
-      if (state.tasks.some((t) => !t.owner)) return 'First take all tasks.';
-      startPlay(state, now);
-      return null;
-    }
-    const task = state.tasks[a.i];
-    const seat = a.robot && player === state.captain && state.columns ? ROBOT : player;
-    if (a.t === 'task' && task && canTake(state, seat, task)) { task.owner = seat; return null; }
-    if (a.t === 'back' && task?.owner && (task.owner === player || (task.owner === ROBOT && player === state.captain))) { task.owner = null; return null; }
-    return 'Pick an open task.';
-  }
+  if (Object.hasOwn(ANYTIME, a.t)) return ANYTIME[a.t](state, player, a, now);
+  if (isFree(state) && state.phase === 'tasks') return Object.hasOwn(FREE, a.t) ? FREE[a.t](state, player, a, now) : 'Pick an open task.';
   if (actorOf(state) !== player) return 'It is not your turn.';
-  const seat = state.turn;
-  if (a.t === 'task' || a.t === 'skip') {
-    if (state.phase !== 'tasks') return 'Not now.';
-    const task = state.tasks[a.i];
-    if (a.t === 'task') {
-      if (!task || task.owner) return 'Pick an open task.';
-      if (!canTake(state, seat, task)) return 'The captain cannot take this task.';
-      task.owner = seat;
-    } else if (!canPass(state)) return 'You must take a task.';
-    if (state.tasks.every((t) => t.owner)) { startPlay(state, now); return null; }
-    nextTaker(state);
-    return null;
-  }
-  if (a.t === 'guess') {
-    if (state.phase !== 'guess') return 'Not now.';
-    if (!Number.isInteger(a.n) || a.n < 0 || a.n > state.tricks) return 'Pick a number.';
-    state.tasks.find((t) => t.kind === 'guess' && t.guess === null).guess = a.n;
-    startPlay(state, now);
-    return null;
-  }
-  if (a.t === 'play') {
-    if (state.phase !== 'play') return 'Not now.';
-    const cards = cardsOf(state, seat);
-    if (!cards.includes(a.card)) return 'Pick one of the cards.';
-    if (!playable(cards, state.trick).includes(a.card)) return 'You must follow the color.';
-    play(state, seat, a.card);
-    return null;
-  }
-  return 'Unknown action.';
+  return Object.hasOwn(ON_TURN, a.t) ? ON_TURN[a.t](state, a, now) : 'Unknown action.';
 }
 
 export function viewFor(state, player, now = Date.now()) {

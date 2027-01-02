@@ -43,6 +43,10 @@ function block(stand, a, b, kind) {
   return true;
 }
 
+const EXTRA = { yellow: 0.1, red: 0.5 }; // where these wires are sorted
+// All ways to pick the real wires of this color. They must fit to what I see.
+const markersFor = ({ markers }, kind, seen) => choose(markers[kind].sizes, markers[kind].count).filter((list) => seen(kind).every((s) => list.includes(s)));
+
 // Returns for each closed wire the chance of each value: Map(id -> { value: chance }).
 export function chances(view, me) {
   const unsorted = (w) => w.x && !isPublic(w);
@@ -58,20 +62,16 @@ export function chances(view, me) {
   const result = new Map([...stands.flatMap((s) => s.wires).filter((w) => !w.cut), ...bag].map((w) => [w.id, {}]));
   const seen = (kind) => mine.filter((w) => w.kind === kind).map((w) => w.size);
   const gone = (value) => mine.filter((w) => w.value === value).length + fixed.filter((w) => w.value === value).length;
+  // All kinds of wires that are left, if these are the real yellow and red ones.
+  const kindsFor = (markers) => Array.from({ length: view.blue }, (_, i) => i + 1).flatMap((n) => [
+    { value: n, count: 4 - gone(n) },
+    ...Object.entries(EXTRA).map(([kind, extra]) => ({ value: kind, count: 1, size: n + extra }))
+      .filter(({ value, size }) => markers[value].includes(size) && !seen(value).includes(size)),
+  ]);
   const run = (stands_) => {
     let all = 0;
-    for (const yellow of choose(view.markers.yellow.sizes, view.markers.yellow.count)) {
-      for (const red of choose(view.markers.red.sizes, view.markers.red.count)) {
-        if (seen('yellow').some((s) => !yellow.includes(s)) || seen('red').some((s) => !red.includes(s))) continue;
-        const kinds = [];
-        for (let n = 1; n <= view.blue; n++) {
-          kinds.push({ value: n, count: 4 - gone(n) });
-          for (const [list, kind, extra] of [[yellow, 'yellow', 0.1], [red, 'red', 0.5]]) {
-            if (list.includes(n + extra) && !seen(kind).includes(n + extra)) kinds.push({ value: kind, count: 1, size: n + extra });
-          }
-        }
-        all += countWays(stands_, bag, kinds, result, blueBag);
-      }
+    for (const yellow of markersFor(view, 'yellow', seen)) {
+      for (const red of markersFor(view, 'red', seen)) all += countWays(stands_, bag, kindsFor({ yellow, red }), result, blueBag);
     }
     return all;
   };
@@ -152,52 +152,59 @@ function countWays(stands, bag, kinds, result, blueBag) {
 const blueOf = (stands) => stands.flatMap((s) => s.wires).filter((w) => !w.cut && !w.x && w.kind === 'blue');
 
 // Before the first turn, and between turns.
-function prepare(view, me, own, random) {
-  const { rule, token } = MISSIONS[view.mission - 1];
-  if (view.phase === 'limits') {
-    if (view.players.find((p) => !view.limit[p]) !== me) return null;
-    // Take the limit that fits most of my wires.
-    const fit = (card) => blueOf(own).filter((w) => LIMITS[card].ok(w.value)).length;
-    return { action: { t: 'limit', card: [...view.limits].sort((a, b) => fit(b) - fit(a))[0] } };
-  }
-  if (view.phase === 'info') {
-    if (rule === 'arrow' && !view.arrow && view.captain === me) return { action: { t: 'arrow', side: random() < 0.5 ? 'left' : 'right' } };
+const randomSide = (random) => (random() < 0.5 ? 'left' : 'right');
+const ONE_TO_12 = Array.from({ length: 12 }, (_, i) => i + 1);
+
+// Takes the limit that fits most of my wires.
+function pickLimit(view, me, own) {
+  if (view.players.find((p) => !view.limit[p]) !== me) return null;
+  const fit = (card) => blueOf(own).filter((w) => LIMITS[card].ok(w.value)).length;
+  return { action: { t: 'limit', card: [...view.limits].sort((a, b) => fit(b) - fit(a))[0] } };
+}
+
+function showMissing(own) {
+  const none = new Set(own.flatMap((s) => s.none));
+  const values = [...ONE_TO_12, 'yellow'].filter((v) => !none.has(v) && !own.some((s) => s.wires.some((w) => w.value === v)));
+  return { action: { t: 'none', value: values[Math.floor(values.length / 2)] } };
+}
+
+// Shows a value that I have often. The others find its partners faster.
+function showWire(view, me, own, { rule, token }) {
+  const blue = blueOf(own).filter((w) => !w.info);
+  const count = (w) => blue.filter((x) => x.value === w.value).length;
+  const same = (w) => own.find((s) => s.wires.includes(w)).wires.filter((x) => x.value === w.value).length;
+  const [wire] = blue.filter((w) => token !== 'count' || same(w) < 4)
+    .sort((a, b) => count(b) - count(a) || Math.abs(a.value - 6) - Math.abs(b.value - 6));
+  if (rule !== 'liar' || me !== view.captain) return { action: { t: 'info', wire: wire.id } };
+  // Not this number: say the value next to the real one.
+  return { action: { t: 'info', wire: wire.id, value: wire.value > 6 ? wire.value - 1 : wire.value + 1 } };
+}
+
+// The parts of the game before the first turn and between turns.
+const PREPARE = {
+  limits: pickLimit,
+  info(view, me, own, random) {
+    const plan = MISSIONS[view.mission - 1];
+    if (plan.rule === 'arrow' && !view.arrow && view.captain === me) return { action: { t: 'arrow', side: randomSide(random) } };
     if (!view.todo[me]) return null;
-    if (rule === 'missing') {
-      const none = new Set(own.flatMap((s) => s.none));
-      const values = Array.from({ length: 12 }, (_, i) => i + 1).concat('yellow')
-        .filter((v) => !none.has(v) && !own.some((s) => s.wires.some((w) => w.value === v)));
-      return { action: { t: 'none', value: values[Math.floor(values.length / 2)] } };
-    }
-    // Show a value that I have often. The others find its partners faster.
-    const blue = blueOf(own).filter((w) => !w.info);
-    const count = (w) => blue.filter((x) => x.value === w.value).length;
-    const same = (w) => own.find((s) => s.wires.includes(w)).wires.filter((x) => x.value === w.value).length;
-    const wire = blue.filter((w) => token !== 'count' || same(w) < 4)
-      .sort((a, b) => count(b) - count(a) || Math.abs(a.value - 6) - Math.abs(b.value - 6))[0];
-    if (rule === 'liar' && me === view.captain) {
-      // Not this number: say the value next to the real one.
-      return { action: { t: 'info', wire: wire.id, value: wire.value > 6 ? wire.value - 1 : wire.value + 1 } };
-    }
-    return { action: { t: 'info', wire: wire.id } };
-  }
-  if (view.phase === 'tokens') {
+    return plan.rule === 'missing' ? showMissing(own) : showWire(view, me, own, plan);
+  },
+  tokens(view, me, own, random) {
     if (view.queue[0] !== me) return null;
     const have = (v) => own.some((s) => s.wires.some((w) => !w.cut && w.value === v && !w.info));
-    if (rule === 'tokens') return { action: { t: 'token', value: view.offer.find(have) ?? view.offer[0] } };
+    if (MISSIONS[view.mission - 1].rule === 'tokens') return { action: { t: 'token', value: view.offer.find(have) ?? view.offer[0] } };
     // Give a number that is still in the game and not cut often.
-    const open = Array.from({ length: 12 }, (_, i) => i + 1).filter((v) => !view.cut[v]);
+    const open = ONE_TO_12.filter((v) => !view.cut[v]);
     return { action: { t: 'token', value: open[Math.floor(random() * open.length)] ?? 'yellow' } };
-  }
-  if (view.phase === 'swap') {
+  },
+  swap(view, me, own) {
     if (view.swap.to !== me) return null;
     const wires = own.flatMap((s) => s.wires).filter((w) => !w.cut && !w.x);
     const count = (w) => wires.filter((x) => x.value === w.value).length;
     // Give away a wire that has no partner on my side.
     return { action: { t: 'swap', wire: wires.sort((a, b) => (a.kind === 'red') - (b.kind === 'red') || count(a) - count(b))[0].id } };
-  }
-  return null;
-}
+  },
+};
 
 function wireCost(more, wires) {
   if (more.gear || more.ray) return 0.12;
@@ -212,34 +219,42 @@ function missCost(view, danger, lifeCost) {
 }
 
 // All things I can say about the closed wires, with their chances.
+// Rates one way to cut: how likely it works, and how bad it would be if not.
+function rateCut(view, me, odds, { stand, wires, value, more = {} }) {
+  const at = (w, v) => odds.get(w.id)?.[v] ?? 0;
+  const list = [value, more.value2].filter((v) => v !== undefined);
+  const hit = (w) => list.reduce((sum, v) => sum + at(w, v), 0);
+  const p = Math.min(1, 1 - wires.reduce((all, w) => all * (1 - Math.min(1, hit(w))), 1));
+  const deadly = MISSIONS[view.mission - 1].rule === 'deadly';
+  const red = view.stable ? 0 : wires.reduce((all, w) => all * (at(w, 'red') + (deadly ? at(w, view.cards[0]) : 0)), 1);
+  const cost = wireCost(more, wires) * (p > 0.999 ? 0.3 : 1);
+  const miss = missCost(view, mustHit(view, me) && !view.stable, 1 / Math.max(1, view.lives - 0.5));
+  return { value, wires: wires.map((w) => w.id), p, red, good: p - (1 - p) * miss - red * 3 - cost, to: stand.owner, ...more };
+}
+
+// All ways to cut this value on this stand: one wire, or more with a tool.
+function waysToCut(view, me, { stand, closed, plain, value, ready }) {
+  const ways = closed.map((wire) => ({ wires: [wire] }));
+  if (value !== 'yellow') {
+    if (mayDetect(view, me)) plain.slice(1).forEach((wire, i) => ways.push({ wires: [plain[i], wire] }));
+    if (ready(3)) plain.slice(2).forEach((_, i) => ways.push({ wires: plain.slice(i, i + 3), more: { gear: 3 } }));
+    if (ready(5) && plain.length) ways.push({ wires: plain, more: { gear: 5 } });
+  }
+  return ways.map((way) => ({ stand, value, ...way }));
+}
+
+// The X-ray looks for two values at once.
+const raysFor = (stand, plain, values) => values.flatMap((value, i) => values.slice(i + 1).flatMap((value2) =>
+  plain.map((wire) => ({ stand, wires: [wire], value, more: { ray: true, value2 } }))));
+
 function guesses(view, me, odds, values) {
-  const ideas = [];
-  const danger = mustHit(view, me) && !view.stable;
-  const lifeCost = 1 / Math.max(1, view.lives - 0.5);
   const ready = (id) => view.gear.some((g) => g.id === id && g.open && !g.used) && mayUseGear(view, me, id);
-  const add = (stand, wires, value, more = {}) => {
-    const at = (w, v) => odds.get(w.id)?.[v] ?? 0;
-    const list = [value, more.value2].filter((v) => v !== undefined);
-    const hit = (w) => list.reduce((sum, v) => sum + at(w, v), 0);
-    const p = Math.min(1, 1 - wires.reduce((all, w) => all * (1 - Math.min(1, hit(w))), 1));
-    const red = view.stable ? 0 : wires.reduce((all, w) => all * (at(w, 'red') + (MISSIONS[view.mission - 1].rule === 'deadly' ? at(w, view.cards[0]) : 0)), 1);
-    const cost = wireCost(more, wires) * (p > 0.999 ? 0.3 : 1);
-    const miss = missCost(view, danger, lifeCost);
-    ideas.push({ value, wires: wires.map((w) => w.id), p, red, good: p - (1 - p) * miss - red * 3 - cost, to: stand.owner, ...more });
-  };
-  for (const stand of view.stands.filter((s) => s.owner !== me)) {
+  const ways = view.stands.filter((s) => s.owner !== me).flatMap((stand) => {
     const closed = stand.wires.filter((w) => canPoint(view, me, stand, w));
     const plain = closed.filter((w) => !w.x);
-    for (const value of values) {
-      closed.forEach((wire) => add(stand, [wire], value));
-      if (value === 'yellow') continue;
-      if (mayDetect(view, me)) plain.forEach((wire, i) => plain[i + 1] && add(stand, [wire, plain[i + 1]], value));
-      if (ready(3)) plain.forEach((wire, i) => plain[i + 2] && add(stand, plain.slice(i, i + 3), value, { gear: 3 }));
-      if (ready(5) && plain.length) add(stand, plain, value, { gear: 5 });
-    }
-    if (ready(10)) values.forEach((v, i) => values.slice(i + 1).forEach((value2) => closed.filter((w) => !w.x).forEach((wire) => add(stand, [wire], v, { ray: true, value2 }))));
-  }
-  return ideas.sort((a, b) => b.good - a.good);
+    return [...values.flatMap((value) => waysToCut(view, me, { stand, closed, plain, value, ready })), ...(ready(10) ? raysFor(stand, plain, values) : [])];
+  });
+  return ways.map((way) => rateCut(view, me, odds, way)).sort((a, b) => b.good - a.good);
 }
 
 // The three red wires, or the four equal ones: the most likely set.
@@ -252,36 +267,58 @@ function wireSet(view, me, odds, value, count) {
 }
 
 // Equipment that helps at once.
+const useGear = (id, more, ...say) => ({ action: { t: 'gear', id, ...more }, say });
+
+// Two wires side by side for a label: equal blue ones, or different ones.
+function labelPair(own, same) {
+  const free = (w) => w && !w.cut && !w.x && !w.info;
+  const fit = (w, n) => free(w) && free(n) && (same ? w.kind === 'blue' && w.value === n.value : w.value !== n.value);
+  for (const { wires } of own) {
+    const at = wires.findIndex((w, i) => fit(w, wires[i + 1]));
+    if (at >= 0) return [wires[at].id, wires[at + 1].id];
+  }
+  return null;
+}
+
+function label(own, id) {
+  const wires = labelPair(own, id === 12);
+  return wires && useGear(id, { wires }, 'I put a label on two of my wires.');
+}
+
+// Equipment that is good at any time, the best one first. Each returns a move or null.
+const GOOD_GEAR = [
+  [13, (view) => view.boxes && useGear(13, {}, 'I look for more equipment.')],
+  [6, (view) => view.lives < view.maxLives && useGear(6, {}, 'I turn the clock back. We get a life.')],
+  [7, (view) => {
+    const careless = MISSIONS[view.mission - 1].rule === 'careless';
+    const who = view.players.filter((p) => !view.detector.includes(p) && !(careless && p === view.captain)).slice(0, 2);
+    return who.length > 0 && useGear(7, { who }, 'New batteries for the detector.');
+  }],
+  [4, (view, own) => {
+    const wire = !MISSIONS[view.mission - 1].token && blueOf(own).find((w) => !w.info && view.cards[0] !== w.value);
+    return wire && useGear(4, { wire: wire.id }, 'I show one more of my wires.');
+  }],
+  [12, (view, own) => label(own, 12)],
+  [1, (view, own) => label(own, 1)],
+];
+
+function askRadar(view, me, best) {
+  const value = best.value === 'yellow' ? usable(view, me).find((w) => w.value !== 'yellow')?.value : best.value;
+  const known = view.news?.type === 'radar' && view.news.value === value;
+  return value && !known ? useGear(8, { value }, 'I am not sure, so I ask the radar for {0}.', value) : null;
+}
+
 function gearNow(view, me, own, best) {
   const open = new Set(view.gear.filter((g) => g.open && !g.used && mayUseGear(view, me, g.id)).map((g) => g.id));
-  const use = (id, more, ...say) => ({ action: { t: 'gear', id, ...more }, say });
-  if (open.has(13) && view.boxes) return use(13, {}, 'I look for more equipment.');
-  if (open.has(6) && view.lives < view.maxLives) return use(6, {}, 'I turn the clock back. We get a life.');
-  if (open.has(7)) {
-    const who = view.players.filter((p) => !view.detector.includes(p) && !(MISSIONS[view.mission - 1].rule === 'careless' && p === view.captain)).slice(0, 2);
-    if (who.length) return use(7, { who }, 'New batteries for the detector.');
-  }
-  if (open.has(4) && !MISSIONS[view.mission - 1].token) {
-    const wire = blueOf(own).find((w) => !w.info && view.cards[0] !== w.value);
-    if (wire) return use(4, { wire: wire.id }, 'I show one more of my wires.');
-  }
-  for (const id of [12, 1]) {
-    if (!open.has(id)) continue;
-    for (const stand of own) {
-      const at = stand.wires.findIndex((w, i) => {
-        const n = stand.wires[i + 1];
-        return n && !w.cut && !n.cut && !w.x && !n.x && !w.info && !n.info && (id === 12 ? w.kind === 'blue' && w.value === n.value : w.value !== n.value);
-      });
-      if (at >= 0) return use(id, { wires: [stand.wires[at].id, stand.wires[at + 1].id] }, 'I put a label on two of my wires.');
-    }
+  for (const [id, job] of GOOD_GEAR) {
+    const move = open.has(id) && job(view, own);
+    if (move) return move;
   }
   if (!best || best.p > 0.75) return null;
-  if (open.has(8)) {
-    const value = best.value === 'yellow' ? usable(view, me).find((w) => w.value !== 'yellow')?.value : best.value;
-    if (value && !(view.news?.type === 'radar' && view.news.value === value)) return use(8, { value }, 'I am not sure, so I ask the radar for {0}.', value);
-  }
-  if (open.has(9) && !view.stable && (best.red > 0.02 || best.p < 0.5)) return use(9, {}, 'This is risky, so I use the stabilizer.');
-  return null;
+  const radar = open.has(8) ? askRadar(view, me, best) : null;
+  if (radar) return radar;
+  const risky = !view.stable && (best.red > 0.02 || best.p < 0.5);
+  return open.has(9) && risky ? useGear(9, {}, 'This is risky, so I use the stabilizer.') : null;
 }
 
 function cutWords(gear, ray, percent, best, value, wires, other) {
@@ -292,86 +329,89 @@ function cutWords(gear, ray, percent, best, value, wires, other) {
   return ['I look for {0}. The chance is {1} %.', value, percent];
 }
 
-export function think(view, me, { memory, random, now }) {
-  if (!view.players.includes(me) || view.phase === 'over') return null;
-  const { rule } = MISSIONS[view.mission - 1];
-  const own = view.stands.filter((s) => s.owner === me);
-  if (view.phase !== 'play') return prepare(view, me, own, random);
-  if (rule === 'arrow' && !view.arrow) return (view.chooser ?? view.captain) === me ? { action: { t: 'arrow', side: random() < 0.5 ? 'left' : 'right' } } : null;
-  if (view.guess && !view.guess.card) {
-    if (view.guess.by !== me) return null;
-    // Play a number that the other one can hardly cut: cut before, or on my side.
-    const rate = (n) => own.flatMap((s) => s.wires).filter((w) => w.value === n).length + (view.cut[n] ?? 0) + random() * 0.1;
-    return { action: { t: 'guess', card: [...view.held[me]].sort((a, b) => rate(b) - rate(a))[0] } };
-  }
-  if (rule === 'bat' && !view.turn) {
-    if (view.active !== me) return null;
-    // Who can cut this number best? Somebody who has to have it, me first.
-    const yes = view.stands.filter((s, i) => view.news?.answers?.[i]).map((s) => s.owner);
-    const who = yes.includes(me) ? me : yes[Math.floor(random() * yes.length)];
-    return { action: { t: 'cutter', who } };
-  }
-  const closed = own.flatMap((s) => s.wires).filter((w) => !w.cut);
-  if (!closed.length) return null;
-  const free = rule === 'snip' && !view.turn;
-  if (free ? view.last === me : view.turn !== me) return null;
+// Plays a number that the other one can hardly cut: cut before, or on my side.
+function hideCard(view, me, own, random) {
+  if (view.guess.by !== me) return null;
+  const rate = (n) => own.flatMap((s) => s.wires).filter((w) => w.value === n).length + (view.cut[n] ?? 0) + random() * 0.1;
+  return { action: { t: 'guess', card: [...view.held[me]].sort((a, b) => rate(b) - rate(a))[0] } };
+}
 
-  const values = [...new Set(usable(view, me).map((w) => w.value))].filter((v) => !whyNot(view, me, v));
-  const claim = (sure) => {
-    if (!free) return null;
-    // The one who is sure goes first. The others wait a little.
-    const key = JSON.stringify(view.news) + view.last;
-    if (memory.key !== key) Object.assign(memory, { key, since: now });
-    const wait = memory.since + (sure ? 600 : 3500) - now;
-    return wait > 0 ? { wait } : { action: { t: 'snip' } };
-  };
-  if (onlyReds(view, me)) {
-    if (free) return claim(true);
-    if (rule !== 'three') return { action: { t: 'reds' } };
-  }
-  // Cutting alone is always safe.
+// Who can cut this number best? Somebody who has to have it, me first.
+function pickCutter(view, me, random) {
+  if (view.active !== me) return null;
+  const yes = view.stands.filter((s, i) => view.news?.answers?.[i]).map((s) => s.owner);
+  const who = yes.includes(me) ? me : yes[Math.floor(random() * yes.length)];
+  return { action: { t: 'cutter', who } };
+}
+
+// Anybody may go next. The one who is sure goes first. The others wait a little.
+function claim({ view, memory, now }, sure) {
+  const key = JSON.stringify(view.news) + view.last;
+  if (memory.key !== key) Object.assign(memory, { key, since: now });
+  const wait = memory.since + (sure ? 600 : 3500) - now;
+  return wait > 0 ? { wait } : { action: { t: 'snip' } };
+}
+
+// Moves without any risk.
+function safeMove(seat) {
+  const { view, me, rule, free, values } = seat;
+  const reds = onlyReds(view, me);
+  if (reds && free) return claim(seat, true);
+  if (reds) return rule === 'three' ? null : { action: { t: 'reds' } };
   const alone = values.find((v) => canSolo(view, me, v));
-  if (alone !== undefined && !onlyReds(view, me)) return claim(true) ?? { action: { t: 'solo', value: alone }, say: ['I have all wires that are left of this value.'] };
+  if (alone === undefined) return null;
+  return free ? claim(seat, true) : { action: { t: 'solo', value: alone }, say: ['I have all wires that are left of this value.'] };
+}
 
-  const odds = chances(view, me);
-  const pass = passCost(view, me);
-  if (rule === 'three' && !view.done) {
+function cutFour({ view, me, values }, odds) {
+  if (view.done) return null;
+  const { wires, p } = wireSet(view, me, odds, view.cards[0], 4);
+  return p > 0.97 || !values.length ? { action: { t: 'four', wires }, say: ['These are the four wires. The chance is {0} %.', Math.round(p * 100)] } : null;
+}
+
+// The special jobs of the single missions.
+const JOBS = {
+  three({ view, me }, odds) {
+    if (view.done) return null;
     const { wires, p } = wireSet(view, me, odds, 'red', 3);
-    if (p > 1 - EPS || onlyReds(view, me)) return { action: { t: 'three', wires }, say: ['I know the red wires. The chance is {0} %.', Math.round(p * 100)] };
-  }
-  if (['four', 'noble'].includes(rule) && !view.done) {
-    const { wires, p } = wireSet(view, me, odds, view.cards[0], 4);
-    if (p > 0.97 || !values.length) return { action: { t: 'four', wires }, say: ['These are the four wires. The chance is {0} %.', Math.round(p * 100)] };
-  }
-  if (rule === 'trip') {
-    // Yellow wires bring lives, so look for them early.
-    const list = view.stands.filter((s) => s.owner !== me).flatMap((s) => s.wires).filter((w) => !w.cut)
+    return p > 1 - EPS || onlyReds(view, me) ? { action: { t: 'three', wires }, say: ['I know the red wires. The chance is {0} %.', Math.round(p * 100)] } : null;
+  },
+  four: cutFour,
+  noble: cutFour,
+  // Yellow wires bring lives, so look for them early.
+  trip({ view, me, values, memory }, odds) {
+    const [top] = view.stands.filter((s) => s.owner !== me).flatMap((s) => s.wires).filter((w) => !w.cut)
       .map((w) => ({ id: w.id, p: odds.get(w.id)?.yellow ?? 0, red: odds.get(w.id)?.red ?? 0 })).sort((a, b) => b.p - b.red - a.p + a.red);
-    const [top] = list;
-    if (top?.p > 0.97 || (top && !values.length && pass === null)) return { action: { t: 'trip', wire: top.id }, say: ['This wire must be yellow.'] };
+    if (top?.p > 0.97 || (top && !values.length && passCost(view, me) === null)) return { action: { t: 'trip', wire: top.id }, say: ['This wire must be yellow.'] };
     memory.trip = top;
-  }
-  const ideas = guesses(view, me, odds, values);
-  if (rule === 'flip' && view.captain === me) {
-    const flip = closed.find((w) => w.flip);
-    // I only cut the turned wire if I am sure about it and about the other wire.
-    const [value, p] = Object.entries(odds.get(flip?.id) ?? {}).sort((a, b) => b[1] - a[1])[0] ?? [];
-    if (flip && (p > 1 - EPS || !ideas.length) && value !== 'red') {
-      const v = value === 'yellow' ? value : Number(value);
-      const same = usable(view, me).filter((w) => w.value === v).length;
-      if (same + 1 === (v === 'yellow' ? view.markers.yellow.count : 4) - (view.cut[v] ?? 0)) return { action: { t: 'solo', value: v, flip: true } };
-      const top = view.stands.filter((s) => s.owner !== me).flatMap((s) => s.wires.filter((w) => !w.cut)).sort((a, b) => (odds.get(b.id)?.[v] ?? 0) - (odds.get(a.id)?.[v] ?? 0))[0];
-      if (top && ((odds.get(top.id)?.[v] ?? 0) > 1 - EPS || !ideas.length)) return { action: { t: 'cut', value: v, wires: [top.id], flip: true } };
-    }
-  }
-  const best = ideas[0];
-  if (free) return claim(best?.p > 1 - EPS);
-  const help = gearNow(view, me, own, best);
-  if (help) return help;
-  if (rule === 'trip' && memory.trip && memory.trip.p - memory.trip.red * 3 > (best?.p ?? 0)) return { action: { t: 'trip', wire: memory.trip.id } };
-  if (rule === 'prank' && view.captain === me && !view.changed && !view.stable && view.limits.length > 1 && (!best || best.p < 0.6)) return { action: { t: 'change' }, say: ['This limit does not help us. I take a new one.'] };
-  if (!best || (pass !== null && !canCut(view, me))) return pass === null ? null : { action: { t: 'skip' } };
+    return null;
+  },
+};
 
+// The captain only cuts the turned wire if it is sure, and the other wire too.
+function cutTurned({ view, me, rule, closed }, odds, ideas) {
+  const flip = rule === 'flip' && view.captain === me && closed.find((w) => w.flip);
+  if (!flip) return null;
+  const [value, p = 0] = Object.entries(odds.get(flip.id) ?? {}).sort((a, b) => b[1] - a[1])[0] ?? [];
+  if (value === 'red' || (ideas.length && p <= 1 - EPS)) return null;
+  const v = value === 'yellow' ? value : Number(value);
+  const same = usable(view, me).filter((w) => w.value === v).length;
+  const all = v === 'yellow' ? view.markers.yellow.count : 4;
+  if (same + 1 === all - (view.cut[v] ?? 0)) return { action: { t: 'solo', value: v, flip: true } };
+  const chance = (w) => odds.get(w.id)?.[v] ?? 0;
+  const [top] = view.stands.filter((s) => s.owner !== me).flatMap((s) => s.wires.filter((w) => !w.cut)).sort((a, b) => chance(b) - chance(a));
+  return top && (chance(top) > 1 - EPS || !ideas.length) ? { action: { t: 'cut', value: v, wires: [top.id], flip: true } } : null;
+}
+
+// Other moves that are better than a bad cut.
+function insteadOf({ view, me, rule, memory }, best) {
+  const p = best?.p ?? 0;
+  if (rule === 'trip' && memory.trip && memory.trip.p - memory.trip.red * 3 > p) return { action: { t: 'trip', wire: memory.trip.id } };
+  const canChange = rule === 'prank' && view.captain === me && !view.changed && !view.stable && view.limits.length > 1;
+  return canChange && p < 0.6 ? { action: { t: 'change' }, say: ['This limit does not help us. I take a new one.'] } : null;
+}
+
+function cutBest(best, ideas) {
   const percent = Math.round(best.p * 100);
   const other = ideas.find((x) => x !== best && x.wires.length === 1 && Math.abs(x.p - best.p) < 0.02);
   const { value, wires, gear, ray, value2 } = best;
@@ -379,4 +419,38 @@ export function think(view, me, { memory, random, now }) {
     action: { t: 'cut', value, wires, ...(gear && { gear }), ...(ray && { ray, value2 }) },
     say: cutWords(gear, ray, percent, best, value, wires, other),
   };
+}
+
+function cutSomething(seat) {
+  const { view, me, rule, own, free, values } = seat;
+  const odds = chances(view, me);
+  const job = JOBS[rule]?.(seat, odds);
+  if (job) return job;
+  const ideas = guesses(view, me, odds, values);
+  const turned = cutTurned(seat, odds, ideas);
+  if (turned) return turned;
+  const [best] = ideas;
+  if (free) return claim(seat, best?.p > 1 - EPS);
+  const help = gearNow(view, me, own, best) ?? insteadOf(seat, best);
+  if (help) return help;
+  const pass = passCost(view, me);
+  if (best && (pass === null || canCut(view, me))) return cutBest(best, ideas);
+  return pass === null ? null : { action: { t: 'skip' } };
+}
+
+export function think(view, me, { memory, random, now }) {
+  if (!view.players.includes(me) || view.phase === 'over') return null;
+  const { rule } = MISSIONS[view.mission - 1];
+  const own = view.stands.filter((s) => s.owner === me);
+  if (view.phase !== 'play') return PREPARE[view.phase]?.(view, me, own, random) ?? null;
+  if (rule === 'arrow' && !view.arrow) return (view.chooser ?? view.captain) === me ? { action: { t: 'arrow', side: randomSide(random) } } : null;
+  if (view.guess && !view.guess.card) return hideCard(view, me, own, random);
+  if (rule === 'bat' && !view.turn) return pickCutter(view, me, random);
+  const closed = own.flatMap((s) => s.wires).filter((w) => !w.cut);
+  const free = rule === 'snip' && !view.turn;
+  const myTurn = free ? view.last !== me : view.turn === me;
+  if (!closed.length || !myTurn) return null;
+  const values = [...new Set(usable(view, me).map((w) => w.value))].filter((v) => !whyNot(view, me, v));
+  const seat = { view, me, memory, now, rule, own, closed, free, values };
+  return safeMove(seat) ?? cutSomething(seat);
 }

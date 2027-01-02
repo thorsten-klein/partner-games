@@ -323,10 +323,6 @@ function guardButton(send, game) {
   return html`<div class="cta">${send({ t: 'guard' }, guardLabel(game))}</div>`;
 }
 
-function toolPicture(t) {
-  return `./paleo/art/tool-${t}.webp`;
-}
-
 function bonusText(k, s) {
   return `+${k} ${SKILLS[s][1]}`;
 }
@@ -515,117 +511,193 @@ function doButton(inside, i, active) {
   return html`<button class="pa-option" ${active ? '' : 'disabled'} data-send="${json({ t: 'do', option: i })}">${inside}</button>`;
 }
 
-function render({ me, players, game }, local) {
-  const { phase, table } = game;
-  const plays = game.players.includes(me);
-  const seat = plays ? table[me] : null;
-  const send = (action, label, look = '', off = false) => html`<button class="${look}" ${off ? 'disabled' : ''} data-send="${json(action)}">${label}</button>`;
+const send = (action, label, look = '', off = false) => html`<button class="${look}" ${off ? 'disabled' : ''} data-send="${json(action)}">${label}</button>`;
 
-  const optionLine = (id, option, i, active) => {
-    const no = blocked(game, id, option);
-    const { done, help } = table[id];
-    const did = done && !help && game.news.find((n) => n.id === id)?.option === i;
-    const plan = table[id].plan;
-    const wanted = plan?.t === 'do' && plan.option === i;
-    const past = did || wanted ? 'did' : 'gone';
-    const inside = html`<span>${costsOf(option)}</span><b>:arrow:</b><span>${gainsOf(option)}${did && ' :tick:'}</span>`;
-    // A line that does not work is no button. So the button to request help fits into it.
-    const closed = () => html`<div class="pa-option no">${inside}<div class="pa-why">${noNote(no)}${askButton(game, id, option, i, players)}</div></div>`;
-    const line = active && no ? closed() : doButton(inside, i, active);
-    return html`<div class="pa-line ${done || plan || (help && !active) ? past : ''}">${line}<button class="pa-info" data-info="${id}" data-option="${i}" aria-label="Info" title="Info">i</button></div>`;
-  };
+// ---- Cards ----
 
-  // The own card, or the card of a friend.
-  const big = (id, active) => {
-    const card = CARDS[table[id].card];
-    return html`<div class="pa-card ${card.back}"><div class="pa-banner"><img src="${raw(bannerArt(card))}" alt="" draggable="false"><header><b>${card.name}</b></header></div>
-      ${card.options.map((o, i) => optionLine(id, o, i, active))}
+// A line that does not work is no button. So the button to request help fits into it.
+const closedLine = (inside, no, ask) => html`<div class="pa-option no">${inside}<div class="pa-why">${noNote(no)}${ask}</div></div>`;
+
+function optionLine({ game, players }, id, option, i, active) {
+  const no = blocked(game, id, option);
+  const { done, help, plan } = game.table[id];
+  const did = done && !help && game.news.find((n) => n.id === id)?.option === i;
+  const wanted = plan?.t === 'do' && plan.option === i;
+  const closed = done || plan || (help && !active);
+  const past = did || wanted ? 'did' : 'gone';
+  const inside = html`<span>${costsOf(option)}</span><b>:arrow:</b><span>${gainsOf(option)}${did && ' :tick:'}</span>`;
+  const line = active && no ? closedLine(inside, no, askButton(game, id, option, i, players)) : doButton(inside, i, active);
+  return html`<div class="pa-line ${closed ? past : ''}">${line}<button class="pa-info" data-info="${id}" data-option="${i}" aria-label="Info" title="Info">i</button></div>`;
+}
+
+// The own card, or the card of a friend.
+function bigCard(ui, id, active) {
+  const { me, players, game } = ui;
+  const { card: number, done, help } = game.table[id];
+  const card = CARDS[number];
+  return html`<div class="pa-card ${card.back}"><div class="pa-banner"><img src="${raw(bannerArt(card))}" alt="" draggable="false"><header><b>${card.name}</b></header></div>
+      ${card.options.map((o, i) => optionLine(ui, id, o, i, active))}
       ${active && offerLine(game, id)}
-      ${table[id].done || table[id].help ? pastNote(game, id, players) : togetherLine(game, id, me, players)}</div>`;
-  };
+      ${done || help ? pastNote(game, id, players) : togetherLine(game, id, me, players)}</div>`;
+}
 
-  const group = (id, tap) => html`<div class="pa-group">${game.groups[id].map((p, i) => {
-    const person = PEOPLE[p.kind];
-    const num = String(p.kind).padStart(2, '0');
-    const inside = html`<img class="pa-avatar" src="${raw(avatarArt(num))}" alt="" draggable="false"><small>${person.name}</small><em>${Object.entries(person.skills).map(([s, n]) => SKILLS[s][1].repeat(n)).join('')}</em><i>${hearts(p)}</i>`;
-    const can = tap && (tap === 'hurt' || p.wounds > 0);
-    return can ? html`<button class="pa-person target" data-send="${json({ t: tap, person: i })}" aria-label="${person.name}">${inside}</button>` : html`<div class="pa-person">${inside}</div>`;
-  })}</div>`;
+// ---- People and tools ----
 
-  const target = seat && !seat.hidden ? seat.help ?? me : null;
-  const canUse = target && phase === 'face' && !table[target].done;
-  const tools = (id) => Object.entries(game.tools[id]).filter(([, n]) => n > 0).map(([tool, n]) => {
-    const { name, adds, text } = TOOLS[tool];
-    const used = table[id]?.used?.[tool] ?? 0;
-    const effect = text ?? Object.entries(adds).map(([s, k]) => `+${k} ${SKILLS[s][1]}`).join(' ');
-    const label = html`<img class="pa-tool-img" src="${raw(toolArt(tool))}" alt="" draggable="false"> ${name}${n > 1 ? amountText(n) : ''} <small>${effect}</small>`;
-    if (id !== me || !canUse) return html`<span class="pa-tool">${label}</span>`;
-    if (!Object.keys(adds).length && tool !== 'charm') return html`<span class="pa-tool">${label}</span>`;
-    if (tool === 'charm') return CARDS[seat.card].danger ? send({ t: 'charm' }, label, 'pa-tool') : html`<span class="pa-tool">${label}</span>`;
-    return html`<button class="pa-tool ${used ? 'chosen' : ''}" aria-pressed="${used > 0}" data-send="${json({ t: 'tool', tool, back: used >= n })}">${label}${used ? usedText(used) : ''}</button>`;
-  });
+const skillIcons = (skills) => Object.entries(skills).map(([s, n]) => SKILLS[s][1].repeat(n)).join('');
 
-  // ---- What to do now ----
+// `tap`: what a tap on a person does: 'hurt', 'heal' or nothing.
+function personHtml(p, i, tap) {
+  const person = PEOPLE[p.kind];
+  const picture = raw(avatarArt(String(p.kind).padStart(2, '0')));
+  const inside = html`<img class="pa-avatar" src="${picture}" alt="" draggable="false"><small>${person.name}</small><em>${skillIcons(person.skills)}</em><i>${hearts(p)}</i>`;
+  const can = tap === 'hurt' || (tap && p.wounds > 0);
+  return can ? html`<button class="pa-person target" data-send="${json({ t: tap, person: i })}" aria-label="${person.name}">${inside}</button>` : html`<div class="pa-person">${inside}</div>`;
+}
 
-  let task = '';
-  let tap = null;
-  if (phase === 'pick' && plays) {
-    if (seat) task = html`<p class="center">You go to: <img class="pa-thumb" src="${raw(seatBack(seat))}" alt="" draggable="false"> <b>${BACKS[seat.back][0]}</b>. The others still pick.</p><div class="cta">${send({ t: 'undo' }, 'Pick again', 'quiet')}</div>`;
-    else if (!game.decks[me]) task = html`<p class="center">Your group sleeps. :pasleep:</p>`;
-    else {
-      task = html`<p class="center"><b>Where does your group go?</b></p><div class="pa-backs">${game.backs.map((b, i) => backButton(b, i))}</div>
+const groupHtml = (game, id, tap) => html`<div class="pa-group">${game.groups[id].map((p, i) => personHtml(p, i, tap))}</div>`;
+const effectOf = ({ text, adds }) => text ?? Object.entries(adds).map(([s, k]) => bonusText(k, s)).join(' ');
+const toolImage = (tool) => html`<img class="pa-tool-img" src="${raw(toolArt(tool))}" alt="" draggable="false">`;
+
+// Can I use my tools now, for my card or for the card of a friend?
+function canUseTools({ me, game, phase, seat }) {
+  if (!seat || seat.hidden || phase !== 'face') return false;
+  return !game.table[seat.help ?? me].done;
+}
+
+function toolHtml(ui, id, tool, n) {
+  const { me, game, seat } = ui;
+  const { name, adds } = TOOLS[tool];
+  const label = html`${toolImage(tool)} ${name}${n > 1 ? amountText(n) : ''} <small>${effectOf(TOOLS[tool])}</small>`;
+  const mine = id === me && canUseTools(ui);
+  if (mine && tool === 'charm' && CARDS[seat.card].danger) return send({ t: 'charm' }, label, 'pa-tool');
+  if (!mine || tool === 'charm' || !Object.keys(adds).length) return html`<span class="pa-tool">${label}</span>`;
+  const used = game.table[id].used?.[tool] ?? 0;
+  return html`<button class="pa-tool ${used ? 'chosen' : ''}" aria-pressed="${used > 0}" data-send="${json({ t: 'tool', tool, back: used >= n })}">${label}${used ? usedText(used) : ''}</button>`;
+}
+
+const toolsHtml = (ui, id) => html`<div class="pa-tools">${Object.entries(ui.game.tools[id]).filter(([, n]) => n > 0).map(([tool, n]) => toolHtml(ui, id, tool, n))}</div>`;
+
+// ---- What to do now ----
+
+const SLEEPS = html`<p class="center">Your group sleeps. :pasleep:</p>`;
+const sleepButton = html`<button class="quiet mini" data-set='{"sleep":true}'>Go to sleep early</button>`;
+
+function pickTask({ me, game, seat, local }) {
+  if (seat) return html`<p class="center">You go to: <img class="pa-thumb" src="${raw(seatBack(seat))}" alt="" draggable="false"> <b>${BACKS[seat.back][0]}</b>. The others still pick.</p><div class="cta">${send({ t: 'undo' }, 'Pick again', 'quiet')}</div>`;
+  if (!game.decks[me]) return SLEEPS;
+  return html`<p class="center"><b>Where does your group go?</b></p><div class="pa-backs">${game.backs.map((b, i) => backButton(b, i))}</div>
         ${game.river > 0 && game.tools[me].raft && html`<div class="cta">${send({ t: 'river' }, raftLabel(game))}</div>`}
-        <p class="center hint">${game.decks[me]} cards left today. ${local.sleep ? '' : html`<button class="quiet mini" data-set='{"sleep":true}'>Go to sleep early</button>`}</p>
+        <p class="center hint">${game.decks[me]} cards left today. ${local.sleep ? '' : sleepButton}</p>
         ${local.sleep && sleepNote(send)}`;
-    }
-  } else if (phase === 'face' && plays) {
-    if (!seat) task = html`<p class="center">Your group sleeps. :pasleep:</p>`;
-    else if (seat.hurt) { tap = 'hurt'; task = html`<p class="center"><b class="bad">:pawound: Who gets the wound? (${seat.hurt})</b> Tap a person.</p>${game.guards > 0 && guardButton(send, game)}`; }
-    else if (seat.heal) { tap = 'heal'; task = html`<p class="center"><b>:paheal: Who gets well? (${seat.heal})</b> Tap a person.</p>`; }
-    else if (seat.craft) {
-      const canMake = (cost) => Object.entries(cost).every(([s, n]) => game.camp[s] >= n);
-      task = html`<p class="center"><b>:patools: Make up to ${seat.craft} tools</b></p><div class="pa-tools">${game.recipes.map((t) => {
-        const { name, cost, adds, text } = TOOLS[t];
-        return html`<button class="pa-tool" ${canMake(cost) ? '' : 'disabled'} data-send="${json({ t: 'craft', tool: t })}"><img class="pa-tool-img" src="${raw(toolPicture(t))}" alt="" draggable="false"> ${name} <small>${text ?? Object.entries(adds).map(([s, k]) => bonusText(k, s)).join(' ')}</small><span>${list(cost, STUFF)}</span></button>`;
-      })}</div><div class="cta">${send({ t: 'enough' }, 'Enough', 'primary')}</div>`;
-    } else if (seat.done) task = html`<p class="center">Done. The others are still busy.</p>`;
-    else if (seat.help) task = html`<p class="center">You help <b>${nameOf(players, seat.help)}</b>. You can add tools.</p>${big(seat.help, false)}${voteBar(game, seat.help, me, players)}<div class="cta">${send({ t: 'help', who: null }, 'Stop helping', 'quiet')}</div>`;
-    else {
-      const { danger } = CARDS[seat.card];
-      const helpers = helpersOf(game, me);
-      const others = Object.keys(table).filter((id) => id !== me && !table[id].done && !table[id].help);
-      if (seat.plan) task = html`${others.map((id) => askNote(game, me, id, players))}${big(me, false)}${planNote(game, me, players, send)}`;
-      else task = html`${planNote(game, me, players, send)}${others.map((id) => askNote(game, me, id, players))}${big(me, true)}${helpers.length > 0 && helpersNote(helpers, players)}
+}
+
+function recipeButton({ camp }, tool) {
+  const { name, cost } = TOOLS[tool];
+  const can = Object.entries(cost).every(([s, n]) => camp[s] >= n);
+  return html`<button class="pa-tool" ${can ? '' : 'disabled'} data-send="${json({ t: 'craft', tool })}">${toolImage(tool)} ${name} <small>${effectOf(TOOLS[tool])}</small><span>${list(cost, STUFF)}</span></button>`;
+}
+
+const hurtTask = ({ game, seat }) => html`<p class="center"><b class="bad">:pawound: Who gets the wound? (${seat.hurt})</b> Tap a person.</p>${game.guards > 0 && guardButton(send, game)}`;
+const healTask = ({ seat }) => html`<p class="center"><b>:paheal: Who gets well? (${seat.heal})</b> Tap a person.</p>`;
+const craftTask = ({ game, seat }) => html`<p class="center"><b>:patools: Make up to ${seat.craft} tools</b></p><div class="pa-tools">${game.recipes.map((t) => recipeButton(game, t))}</div><div class="cta">${send({ t: 'enough' }, 'Enough', 'primary')}</div>`;
+
+// I help a friend: I see that card.
+function helpTask(ui) {
+  const { me, game, players, seat: { help } } = ui;
+  return html`<p class="center">You help <b>${nameOf(players, help)}</b>. You can add tools.</p>${bigCard(ui, help, false)}${voteBar(game, help, me, players)}<div class="cta">${send({ t: 'help', who: null }, 'Stop helping', 'quiet')}</div>`;
+}
+
+// I act with my own card.
+function cardTask(ui) {
+  const { me, game, players, seat } = ui;
+  const { danger } = CARDS[seat.card];
+  const helpers = helpersOf(game, me);
+  const others = Object.keys(game.table).filter((id) => id !== me && !game.table[id].done && !game.table[id].help);
+  const asks = others.map((id) => askNote(game, me, id, players));
+  const note = planNote(game, me, players, send);
+  if (seat.plan) return html`${asks}${bigCard(ui, me, false)}${note}`;
+  return html`${note}${asks}${bigCard(ui, me, true)}${helpers.length > 0 && helpersNote(helpers, players)}
         ${!danger && helpButtons(helpers, others.filter((id) => !asksMe(game, id, me)), send, players)}`;
-    }
-  } else if (phase === 'night') {
-    const open = game.bills.some((b) => b.paid === null);
-    task = html`<p class="center"><b>:pamoon: Night ${game.day}</b><br>${game.hungry ? hungryText(game) : fedText(game)}</p>
-      ${game.bills.map(({ module, paid }, i) => { const { picture, night } = MODULES[module]; return html`<div class="pa-bill"><p>${thumb(picture)} <b>${night.text}</b> ${list(night.cost, STUFF)}</p>${billPanel(paid, plays, send, i, game, module)}</div>`; })}
-      ${!open && plays && morningButton(send)}`;
-  }
+}
 
-  const friend = (id) => {
-    const s = table[id];
-    const state = playerState(game, id, s, phase, players);
-    return html`<div class="seat"><header>${who(players, id)}<small>${state ? stateText(state) : ''}${game.decks[id]} cards</small></header>
-      <p class="pa-have">${skillSums(skillsOf(game, id))}</p>${group(id)}<div class="pa-tools">${tools(id)}</div>
-      ${cardStays(game, id, me) && [big(id, false), voteBar(game, id, me, players)]}</div>`;
-  };
+function faceTask(ui) {
+  const { seat } = ui;
+  if (!seat) return SLEEPS;
+  if (seat.hurt) return hurtTask(ui);
+  if (seat.heal) return healTask(ui);
+  if (seat.craft) return craftTask(ui);
+  if (seat.done) return html`<p class="center">Done. The others are still busy.</p>`;
+  return seat.help ? helpTask(ui) : cardTask(ui);
+}
 
+function billHtml({ game, plays }, { module, paid }, i) {
+  const { picture, night } = MODULES[module];
+  return html`<div class="pa-bill"><p>${thumb(picture)} <b>${night.text}</b> ${list(night.cost, STUFF)}</p>${billPanel(paid, plays, send, i, game, module)}</div>`;
+}
+
+function nightTask(ui) {
+  const { game } = ui;
+  const open = game.bills.some((b) => b.paid === null);
+  return html`<p class="center"><b>:pamoon: Night ${game.day}</b><br>${game.hungry ? hungryText(game) : fedText(game)}</p>
+      ${game.bills.map((bill, i) => billHtml(ui, bill, i))}
+      ${!open && morningButton(send)}`;
+}
+
+const TASKS = { pick: pickTask, face: faceTask, night: nightTask };
+
+// What a tap on my people does now.
+function tapOf({ phase, seat }) {
+  if (phase !== 'face' || !seat) return null;
+  if (seat.hurt) return 'hurt';
+  return seat.heal ? 'heal' : null;
+}
+
+// ---- The parts of the screen ----
+
+function friendHtml(ui, id) {
+  const { me, game, players, phase } = ui;
+  const state = playerState(game, id, game.table[id], phase, players);
+  return html`<div class="seat"><header>${who(players, id)}<small>${state ? stateText(state) : ''}${game.decks[id]} cards</small></header>
+      <p class="pa-have">${skillSums(skillsOf(game, id))}</p>${groupHtml(game, id)}${toolsHtml(ui, id)}
+      ${cardStays(game, id, me) && [bigCard(ui, id, false), voteBar(game, id, me, players)]}</div>`;
+}
+
+function ownHtml(ui) {
+  const { me, game, phase, seat } = ui;
+  const task = TASKS[phase]?.(ui);
+  return html`<div class="own side-bar">${task && taskSheet(phase, seat, task)}
+      <div class="seat"><header>Your group</header><p class="pa-have">${skillSums(skillsOf(game, me))}</p>${groupHtml(game, me, tapOf(ui))}${toolsHtml(ui, me)}</div></div>`;
+}
+
+const QUESTS = { beast: ':pabeast: Hits to go', rescue: ':pasaved: People to save' };
+const campItem = ([s, n]) => html`<span>${STUFF[s][1]} <b>${n}</b><small>${STUFF[s][0]}</small></span>`;
+const packButton = (m) => html`<li><button data-pack="${m}">${thumb(MODULES[m].picture)}<p><b>${MODULES[m].name}</b><br>${MODULES[m].text}</p><i aria-hidden="true">i</i></button></li>`;
+
+function statsHtml(game) {
+  const { phase } = game;
+  return html`<div class="stats">${stat('Day', game.day)}${dots('Win :papaint:', game.paint, GOAL, '#e07b2e')}${dots('Lose :paskull:', game.skulls, GOAL, '#e5484d')}
+      ${Object.entries(game.quests ?? {}).map(([q, n]) => stat(QUESTS[q], n || ':tick:'))}${game.guards > 0 && stat(':paguard: Warriors', game.guards)}${game.mood && stat('Jungle tribe', MOODS[game.mood])}
+      ${phase !== 'over' && steps(['Pick a card', 'Act', 'Night'], ['pick', 'face', 'night'].indexOf(phase))}</div>`;
+}
+
+const resultHtml = (game) => html`<div class="sheet center"><p class="result ${game.won ? 'good' : 'bad'}">${game.won ? 'The cave tells your story!' : 'The tribe is lost.'}</p><p>${game.paint} pictures, ${game.skulls} skulls, ${game.day} days.</p></div>`;
+
+function render({ me, players, game }, local) {
+  const { phase } = game;
+  const over = phase === 'over';
+  const plays = game.players.includes(me);
+  const ui = { me, players, game, local, phase, plays, seat: plays ? game.table[me] : null };
+  const open = plays ? toVote(game, me) : [];
   return html`<div class="felt wide-felt">
-    <div class="stats">${stat('Day', game.day)}${dots('Win :papaint:', game.paint, GOAL, '#e07b2e')}${dots('Lose :paskull:', game.skulls, GOAL, '#e5484d')}
-      ${Object.entries(game.quests ?? {}).map(([q, n]) => stat(q === 'beast' ? ':pabeast: Hits to go' : ':pasaved: People to save', n || ':tick:'))}${game.guards > 0 && stat(':paguard: Warriors', game.guards)}${game.mood && stat('Jungle tribe', MOODS[game.mood])}
-      ${phase !== 'over' && steps(['Pick a card', 'Act', 'Night'], ['pick', 'face', 'night'].indexOf(phase))}</div>
-    <div class="pa-camp">${Object.entries(game.camp).map(([s, n]) => html`<span>${STUFF[s][1]} <b>${n}</b><small>${STUFF[s][0]}</small></span>`)}<span>:patribe: <b>${people(game)}</b><small>People</small></span></div>
-    ${phase !== 'over' && html`<p class="hint center">${tonightText(game)}</p>`}
+    ${statsHtml(game)}
+    <div class="pa-camp">${Object.entries(game.camp).map(campItem)}<span>:patribe: <b>${people(game)}</b><small>People</small></span></div>
+    ${!over && html`<p class="hint center">${tonightText(game)}</p>`}
     <h3 class="pa-tasks">Level Tasks</h3>
-    <ul class="pa-stories">${game.modules.map((m) => html`<li><button data-pack="${m}">${thumb(MODULES[m].picture)}<p><b>${MODULES[m].name}</b><br>${MODULES[m].text}</p><i aria-hidden="true">i</i></button></li>`)}</ul>
-    ${phase === 'over' && html`<div class="sheet center"><p class="result ${game.won ? 'good' : 'bad'}">${game.won ? 'The cave tells your story!' : 'The tribe is lost.'}</p><p>${game.paint} pictures, ${game.skulls} skulls, ${game.day} days.</p></div>`}
-    ${toVote(game, me).length > 0 && plays && html`<p class="pa-wants">${wantsText(players, toVote(game, me))}</p>`}
-    ${plays && html`<div class="own side-bar">${task && taskSheet(phase, seat, task)}
-      <div class="seat"><header>Your group</header><p class="pa-have">${skillSums(skillsOf(game, me))}</p>${group(me, tap)}<div class="pa-tools">${tools(me)}</div></div></div>`}
-    ${game.players.filter((id) => id !== me).map(friend)}
+    <ul class="pa-stories">${game.modules.map(packButton)}</ul>
+    ${over && resultHtml(game)}
+    ${open.length > 0 && html`<p class="pa-wants">${wantsText(players, open)}</p>`}
+    ${plays && ownHtml(ui)}
+    ${game.players.filter((id) => id !== me).map((id) => friendHtml(ui, id))}
   </div>`;
 }
 
