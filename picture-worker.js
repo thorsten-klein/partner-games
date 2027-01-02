@@ -8,9 +8,23 @@ async function markOf(bytes) {
   return [...hash].map((n) => n.toString(16).padStart(2, '0')).join('').slice(0, 10);
 }
 
-async function keep(url, mark, answer) {
+// Reads the picture, and tells the page how much of it is here.
+async function readAll(url, answer, page) {
+  const size = Number(answer.headers.get('content-length'));
+  const pieces = [];
+  let have = 0;
+  const reader = answer.body.getReader();
+  for (let next = await reader.read(); !next.done; next = await reader.read()) {
+    pieces.push(next.value);
+    have += next.value.length;
+    if (size) page?.postMessage({ picture: url, part: Math.min(1, have / size) });
+  }
+  return new Blob(pieces).arrayBuffer();
+}
+
+async function keep(url, mark, answer, page) {
   // Right after an update the server may still send the old picture. Do not keep that one.
-  if (await markOf(await answer.clone().arrayBuffer()) !== mark) return;
+  if (await markOf(await readAll(url, answer.clone(), page)) !== mark) return;
   const store = await caches.open(STORE);
   await store.delete(url, { ignoreSearch: true }); // the older one
   await store.put(url, answer);
@@ -22,7 +36,10 @@ async function picture(event, mark) {
   if (old) return old;
   const answer = await fetch(url);
   // Without free space it is just not kept.
-  if (answer.ok) event.waitUntil(keep(url, mark, answer.clone()).catch(() => {}));
+  if (answer.ok) {
+    const copy = answer.clone(); // at once, before the page reads it
+    event.waitUntil(clients.get(event.clientId).then((page) => keep(url, mark, copy, page)).catch(() => {}));
+  }
   return answer;
 }
 

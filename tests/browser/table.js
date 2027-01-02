@@ -13,6 +13,14 @@ const TYPES = { html: 'text/html', js: 'text/javascript', mjs: 'text/javascript'
 
 export const downloads = []; // all addresses that the server was asked for
 
+// Cards of a theme stop in the middle, until the test calls the function that it gets.
+let gate = null;
+export function holdPictures() {
+  let open;
+  gate = new Promise((done) => { open = done; });
+  return () => { gate = null; open(); };
+}
+
 async function answer(request, response) {
   downloads.push(request.url);
   let path = decodeURIComponent(new URL(request.url, 'http://x').pathname);
@@ -20,8 +28,12 @@ async function answer(request, response) {
   try {
     if (path.includes('..')) throw new Error('outside');
     const file = await readFile(ROOT + path);
-    response.writeHead(200, { 'content-type': TYPES[path.split('.').pop()] ?? 'application/octet-stream' });
-    response.end(file);
+    response.writeHead(200, { 'content-type': TYPES[path.split('.').pop()] ?? 'application/octet-stream', 'content-length': file.length });
+    if (gate && path.includes('/themes/') && path.endsWith('.webp')) {
+      response.write(file.subarray(0, file.length / 2));
+      await gate;
+      response.end(file.subarray(file.length / 2));
+    } else response.end(file);
   } catch {
     response.writeHead(404);
     response.end();
