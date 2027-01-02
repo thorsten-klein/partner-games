@@ -10,6 +10,7 @@ import { createExtras, extraData, isOn, switches, waits } from './shared/extras.
 import { askFirst, bigPictures, setting, signal } from './shared/device.js';
 import { getAllFresh, keepPictures } from './shared/fresh.js';
 import { doneLevels, keepLevels } from './shared/levels.js';
+import { watchPictures } from './shared/loading.js';
 import { createLookUp } from './shared/lookup.js';
 import { createNotes } from './shared/notes.js';
 import { createViewer } from './shared/viewer.js';
@@ -48,6 +49,8 @@ function withGenerate(input) {
   });
   return row;
 }
+
+watchPictures();
 
 // The fixed texts of index.html.
 if (lang !== 'en') {

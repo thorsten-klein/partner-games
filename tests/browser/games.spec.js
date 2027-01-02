@@ -1,7 +1,7 @@
 // Plays each game by touch, upright and sideways, like people would.
 import { GAMES } from '../../games.js';
 import { step } from './people.js';
-import { begin, downloads, expect, inGame, test } from './table.js';
+import { begin, downloads, expect, holdPictures, inGame, test } from './table.js';
 
 const NAMES = ['Thea', 'Ben', 'Ida', 'Kim', 'Leo', 'Mia'];
 const TIME = 15000; // of play for each game
@@ -1364,6 +1364,33 @@ test('a picture is loaded only once, also after "Force reload" and a hard refres
   await host.evaluate(() => fetch('./dixit/themes/dreamland/card/001.webp?0000000000').then((answer) => answer.blob()));
   await host.waitForTimeout(300);
   expect(await kept()).toBe(before);
+});
+
+test('a half picture is hidden, and a text and a bar show that it loads', async ({ table }, info) => {
+  const host = await table.host('Thea');
+  for (let i = 0; i < 3; i++) await host.click('#add-bot');
+  await host.waitForFunction(() => navigator.serviceWorker.controller);
+  const goOn = holdPictures();
+  try {
+    await table.start(host, 'dixit');
+    const loading = host.locator('#table img.own-picture.loading');
+    await expect.poll(() => loading.count()).toBeGreaterThan(3);
+    // The server stops in the middle. So the bars stop there, too.
+    await expect.poll(() => loading.evaluateAll((all) => all.filter((img) => Math.abs(img.style.getPropertyValue('--part') - 0.5) < 0.01).length)).toBeGreaterThan(3);
+    const lookOf = () => loading.first().evaluate((img) => { const { objectPosition, backgroundImage, backgroundPosition } = getComputedStyle(img); return { objectPosition, backgroundImage, backgroundPosition, high: img.clientHeight }; });
+    const look = await lookOf();
+    expect(look.objectPosition).toMatch(/^-\d{3,}/); // the half picture is out of sight
+    expect(decodeURIComponent(look.backgroundImage)).toContain('>Loading …<');
+    expect(look.high).toBeGreaterThan(50); // the place has its size already
+    await host.screenshot({ path: `.local/farm/loading-${info.project.name}.png` });
+    // Without news from the worker, the bar moves.
+    await loading.first().evaluate((img) => img.classList.remove('counted'));
+    const before = await lookOf();
+    await expect.poll(async () => (await lookOf()).backgroundPosition).not.toBe(before.backgroundPosition);
+  } finally { goOn(); }
+  await expect(host.locator('img.loading')).toHaveCount(0);
+  const pictures = host.locator('#table img.own-picture');
+  expect(await pictures.evaluateAll((all) => all.every((img) => img.naturalWidth > 0 && getComputedStyle(img).objectPosition === '50% 50%'))).toBe(true);
 });
 
 test('a green check mark shows the missions that are done', async ({ table }, info) => {
