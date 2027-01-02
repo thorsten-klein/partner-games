@@ -12,7 +12,7 @@ const root = new URL('..', import.meta.url).pathname;
 const CODE = /^(\.\/|\.[a-z-]+( [.>]|\[)|[MmLl]\d|data-|grid-|be-to|chip away|key-|clue\{|rocket-|(icon|foe|hero|goal)-|axis-|flip-|ice-|any bar |lane |goods \{|tribe \{|engine-|modal|zoom-|options-|bot-|img\[|src=|moved-|earth-|transform=|left:|--cols:|\{0\};--turn|tiny blank|rocket-|unknown task|game-card|\[data|o=|m=|c=|a=|\{0\}(::|\{|px|Deck|Pile|From|-\{1\}\.json|\.local)|[a-z]+( [a-z]+){9,}$)/;
 const NAMES = new Set([...GAMES.map((g) => g.name), 'PeerJS did not load', 'Bad address in code', 'Bad code', 'Bad ticket', 'ECDSA', 'AbortError', 'NFD', 'AB', 'Unknown game', 'localhost:8000', 'Partner Games</strong>', ':hand: {0}', ':thumb:', ':coffee:', '{0} :cross:', ':tick:</b>', '<b>&nbsp;</b>', '(free place)', 'count {0}', 'body > :not(script)']);
 
-const files = ['index.html', 'main.js', 'games.js', ...GAMES.flatMap(({ id }) => readdirSync(root + id).filter((f) => /^(game|rules|bot|extras)\.js$/.test(f)).map((f) => `${id}/${f}`)),
+const files = ['index.html', 'main.js', 'games.js', ...GAMES.flatMap(({ id }) => readdirSync(root + id).filter((f) => /^(game|rules|bot|extras|table)\.js$/.test(f)).map((f) => `${id}/${f}`)),
   'targi/cards.js', 'paleo/cards.js', 'dixit/themes/index.js', 'mysterium/themes/index.js', ...['ui', 'pairing', 'decider', 'agree', 'saves', 'chat', 'story', 'notes', 'clock', 'extras', 'device', 'viewer', 'tips', 'screen', 'pack', 'judge', 'judge-screen', 'judge-bot', 'roles'].map((f) => `shared/${f}.js`)];
 
 test('all texts have a German one', () => {
