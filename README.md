@@ -15,7 +15,7 @@ Browser games for players in the same room. No game server, no account.
 | Codenames Duet | 2–8 |
 | Just One | 3–7 |
 | The Crew | 2–5 |
-| The Gang | 3–6 |
+| The Gang | 2–6 |
 | So Kleever | 2–6 |
 | Sky Team | 2 |
 | The Game | 2–5 |

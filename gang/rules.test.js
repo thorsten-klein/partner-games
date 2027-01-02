@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as rules from './rules.js';
 import { seeded } from '../shared/random.js';
 import { PEOPLE, playOut, report } from '../shared/testplay.js';
+import { story, tell } from './game.js';
 
 // 'As Kd' -> cards
 const cards = (text) => text.split(' ').map((c) => ({
@@ -57,6 +58,47 @@ test('equal hands may stand in any order', () => {
   for (const id of ['a', 'b', 'c']) rules.act(state, id, { t: 'ready' });
   assert.equal(state.result.success, true);
   assert.equal(state.vaults, 1);
+});
+
+test('two players: both can move the chip of the secret hand, and see one of its cards', () => {
+  const state = rules.newGame({ players: ['a', 'b'], random: seeded(1) });
+  for (const id of ['a', 'b']) {
+    const [open, hidden] = rules.viewFor(state, id).hands.secret;
+    assert.deepEqual([open, hidden], [state.hands.secret[0], null]);
+  }
+  const take = (id, chip, secret) => rules.act(state, id, { t: 'take', chip, secret });
+  assert.deepEqual([take('a', 3), take('b', 2), take('a', 1, true)], [null, null, null]);
+  assert.deepEqual(state.chips, { a: 3, b: 2, secret: 1 });
+  take('b', 1); // b takes the chip of the secret hand
+  assert.deepEqual(state.chips, { a: 3, b: 1 });
+  assert.ok(rules.act(state, 'a', { t: 'ready' }), 'the secret hand needs a chip, too');
+  take('b', 2, true);
+  take('b', 2, true); // a second tap takes it back
+  assert.deepEqual(state.chips, { a: 3, b: 1 });
+  // In this challenge nobody takes chips from people. The one of the secret hand is free for both.
+  take('a', 2, true);
+  state.challenge = 'hold';
+  assert.ok(take('a', 1) && take('a', 1, true));
+  assert.equal(take('b', 2), null);
+});
+
+test('two players: the secret hand must be in the right place', () => {
+  for (const [chips, success] of [[{ a: 1, secret: 2, b: 3 }, true], [{ a: 1, b: 2, secret: 3 }, false]]) {
+    const state = rules.newGame({ players: ['a', 'b'], random: seeded(1) });
+    Object.assign(state, { round: 3, river: cards('2s 7h 9c Jd Kd'), chips, hands: { a: cards('3h 4h'), secret: cards('2h 3c'), b: cards('Ks Kh') } });
+    for (const id of ['a', 'b']) assert.equal(rules.act(state, id, { t: 'ready' }), null);
+    assert.equal(state.result.success, success);
+    const view = rules.viewFor(state, 'a');
+    assert.deepEqual(view.hands.secret, state.hands.secret);
+    assert.match(tell(story(view), ['a', 'b'].map((id) => ({ id, name: id }))).text, /Secret hand/);
+  }
+});
+
+test('more players have no secret hand', () => {
+  const state = rules.newGame({ players: ['a', 'b', 'c'], random: seeded(1) });
+  assert.deepEqual(Object.keys(state.hands), ['a', 'b', 'c']);
+  rules.act(state, 'a', { t: 'take', chip: 1, secret: true });
+  assert.deepEqual(state.chips, { a: 1 });
 });
 
 function feelingFor(view, hand, kicker) {
